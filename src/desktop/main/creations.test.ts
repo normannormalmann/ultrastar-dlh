@@ -768,6 +768,8 @@ describe("Warnungen aus dem Paketbau", () => {
         (e.payload as { context?: string }).context === "warnung",
     );
     expect(warnung).toBeDefined();
-    expect((warnung?.payload as { code?: string }).code).toBe("coverNotFound");
+    expect((warnung?.payload as { code?: string } | undefined)?.code).toBe(
+      "coverNotFound",
+    );
   });
 });
