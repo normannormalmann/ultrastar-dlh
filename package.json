@@ -2,7 +2,7 @@
   "name": "ultrastar",
   "description": "Download songs from the biggest UltraStar database and create your own with AI",
   "author": "Norman Schönherr",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "type": "module",
   "private": true,
   "main": "out/main/index.js",
