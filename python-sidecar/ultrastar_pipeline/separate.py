@@ -19,10 +19,10 @@ MODELL = modellwahl.SEPARATOR
 def separate_stems(
     audio: Path, work_dir: Path, audio_hash: str, device: str
 ) -> tuple[Path, Path]:
-    """Gesangsspur und Instrumental erzeugen und cachen.
+    """Create and cache the vocals and the instrumental stem.
 
-    Gibt (vocals.wav, instrumental.wav) zurueck. Der Vocals-Cache-Key bleibt
-    unveraendert; das Instrumental liegt daneben mit Suffix .instrumental.wav.
+    Returns (vocals.wav, instrumental.wav). The vocals cache key is unchanged;
+    the instrumental sits next to it with the suffix .instrumental.wav.
     """
     ziel = stage_path(work_dir, audio_hash, "separate", {"model": MODELL}, STAGE_VERSION, ".wav")
     instrumental = ziel.with_suffix(".instrumental.wav")
@@ -55,10 +55,16 @@ def separate_stems(
     vocals = quellen[vocals_idx] * referenz.std() + referenz.mean()
     instr = instr_norm * referenz.std() + referenz.mean()
 
-    for spur, pfad in ((vocals, ziel), (instr, instrumental)):
+    # The instrumental is saved as a float WAV: the default clip="rescale"
+    # would scale it down on its own when the 3-stem sum peaks above 1.0, so
+    # it would end up quieter than the original (USDX crossfades the two).
+    for spur, pfad, optionen in (
+        (vocals, ziel, {}),
+        (instr, instrumental, {"as_float": True}),
+    ):
         roh = pfad.with_suffix(".roh.wav")
         roh.parent.mkdir(parents=True, exist_ok=True)
-        save_audio(spur, str(roh), modell.samplerate)
+        save_audio(spur, str(roh), modell.samplerate, **optionen)
         atomic_write_bytes(pfad, roh.read_bytes())
         roh.unlink(missing_ok=True)
 

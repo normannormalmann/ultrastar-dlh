@@ -51,7 +51,7 @@ def fake(monkeypatch):
         return out[None]
 
     def fake_save(wav, path, samplerate, **kwargs):
-        state["saved"][Path(path).name] = wav.clone()
+        state["saved"][Path(path).name] = (wav.clone(), kwargs)
         Path(path).write_bytes(b"RIFF")
 
     monkeypatch.setattr(modelle, "hole_demucs", hole)
@@ -69,10 +69,13 @@ def _stats():
 def test_instrumental_is_sum_of_non_vocal_sources(fake, tmp_path):
     vocals, instrumental = sep.separate_stems(tmp_path / "a.mp3", tmp_path, "h", "cpu")
     mean, std = _stats()
-    saved = list(fake["saved"].values())
-    voc = next(s for s in saved if torch.allclose(s, torch.full_like(s, 10 * std + mean), atol=1e-4))
-    inst = next(s for s in saved if torch.allclose(s, torch.full_like(s, 6 * std + mean), atol=1e-4))
-    assert voc is not None and inst is not None
+    voc, voc_kwargs = fake["saved"][vocals.name.replace(".wav", ".roh.wav")]
+    inst, inst_kwargs = fake["saved"][instrumental.name.replace(".wav", ".roh.wav")]
+    assert torch.allclose(voc, torch.full_like(voc, 10 * std + mean), atol=1e-4)
+    assert torch.allclose(inst, torch.full_like(inst, 6 * std + mean), atol=1e-4)
+    # Float WAV for the instrumental (no rescale); vocals save is unchanged.
+    assert inst_kwargs == {"as_float": True}
+    assert voc_kwargs == {}
     assert vocals.is_file() and instrumental.is_file()
     assert instrumental.name == vocals.name.replace(".wav", ".instrumental.wav")
 
