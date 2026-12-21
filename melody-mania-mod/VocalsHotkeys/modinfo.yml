@@ -1,0 +1,11 @@
+name: Vocals per Taste
+version: 1.0.0
+description: |
+  Change the volume of the original vocals live while singing:
+  F5 quieter, F6 louder, F7 toggles between singing freely and singing along.
+  Needs separated vocals/instrumental tracks (#VOCALS/#INSTRUMENTAL).
+authors:
+  - UltraStar - Dirty Little Helper
+# Additional assemblies from the app domain that need to be accessed by your mod.
+requiredAssemblies:
+  - Unity.InputSystem

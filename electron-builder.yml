@@ -27,6 +27,9 @@ extraResources:
       - "!tests/**"
       - "!**/__pycache__/**"
       - "!.pipeline-cache/**"
+  # Melody Mania mod the settings install into the game (see melodyMania.ts).
+  - from: melody-mania-mod
+    to: melody-mania-mod
 win:
   artifactName: UltraStar-DLH-Setup-${version}.${ext}
   target:
