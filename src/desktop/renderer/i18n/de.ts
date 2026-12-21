@@ -606,6 +606,8 @@ export const de = {
         "Erzeugt für jeden Song eine Gesangs- und eine Instrumentalspur (OGG) und trägt sie in die song.txt ein.",
       plan: (open: number, alreadyDone: number, gb: string) =>
         `${open} ${open === 1 ? "Song" : "Songs"} offen · ${alreadyDone} bereits fertig · ca. ${gb} GB Speicher`,
+      scratchHint:
+        "Während des Laufs werden zusätzlich ca. 150 MB temporär auf dem Systemlaufwerk gebraucht (ein Song nach dem anderen).",
       checkPlan: "Umfang prüfen",
       planning: "Umfang wird ermittelt …",
       start: (open: number) => `Spuren trennen (${open})`,
@@ -657,6 +659,7 @@ export const de = {
       "bulk-fetch": "Queue",
       binaries: "Tools",
       repair: "Reparatur",
+      stems: "Spuren trennen",
     } as Record<string, string>,
     code: {
       creationBusy:
@@ -703,6 +706,8 @@ export const de = {
         "Die KI-Umgebung ist veraltet — bitte aktualisieren (Einstellungen → KI-Umgebung).",
       workerCrashLimit:
         "Die KI-Pipeline ist dreimal in Folge abgestürzt — die Queue ist pausiert.",
+      stemsCrashLimit:
+        "Die KI-Pipeline ist dreimal in Folge abgestürzt — das Trennen der Spuren wurde abgebrochen.",
       queueSaveFailed: "Die Queue konnte nicht gespeichert werden",
       toolsMissing:
         "yt-dlp oder ffmpeg ist nicht installiert. Downloads sind deaktiviert (Einstellungen → Tools).",

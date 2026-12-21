@@ -1,5 +1,12 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +34,11 @@ const library = async (names: string[]) => {
       `#TITLE:T${name}\n#ARTIST:A${name}\n#MP3:x.mp3\n${body}`,
     );
   }
-  return { root, stateFile: join(base, "userData", "stemRun.json") };
+  return {
+    root,
+    stateFile: join(base, "userData", "stemRun.json"),
+    scratch: join(base, "userData", "stems-scratch"),
+  };
 };
 
 type Fake = {
@@ -40,12 +51,22 @@ type Fake = {
   fail?: unknown;
   /** Called when a job arrives (after it was recorded). */
   onJob?: () => void;
+  /** When set, the worker reports itself dead (a crashed process). */
+  dead?: boolean;
+};
+
+/** The WAVs a separation leaves in its work dir, as the sidecar does. */
+const leaveScratch = async (job: WorkerJob) => {
+  if (!job.workDir) return;
+  await mkdir(job.workDir, { recursive: true });
+  await writeFile(join(job.workDir, `${job.id}.wav`), "wav");
+  await writeFile(join(job.workDir, `${job.id}.instrumental.wav`), "wav");
 };
 
 const fakeWorker = (fake: Fake) => {
   let pending: ((e: unknown) => void) | null = null;
   return {
-    isAlive: () => true,
+    isAlive: () => !fake.dead,
     shutdown: async () => {
       fake.shutdowns++;
     },
@@ -59,6 +80,7 @@ const fakeWorker = (fake: Fake) => {
       onProgress?: (stage: string, percent: number) => void,
     ) => {
       fake.jobs.push(job);
+      await leaveScratch(job);
       if (fake.hang) {
         const hanging = new Promise<void>((_, reject) => {
           pending = reject;
@@ -70,6 +92,8 @@ const fakeWorker = (fake: Fake) => {
       if (fake.fail) throw fake.fail;
       if (!("kind" in job)) throw new Error("expected a stems job");
       onProgress?.("separate", 0.5);
+      onProgress?.("separate", 1);
+      onProgress?.("encode", 0.5);
       await writeFile(join(job.outDir, job.vocalsName), "v");
       await writeFile(join(job.outDir, job.instrumentalName), "i");
     },
@@ -87,7 +111,7 @@ const setup = async (
     libraryRoot: () => lib.root,
     stateFile: () => lib.stateFile,
     newWorker: () => fakeWorker(fake),
-    workDir: () => "C:/cache",
+    scratchDir: () => lib.scratch,
     environmentStatus: async () => ({ state: "ready" }),
     broadcast: (channel, payload) => events.push({ channel, payload }),
     gpu: createGpuLock(),
@@ -115,12 +139,16 @@ test("plan counts open songs, already done songs and the disk estimate", async (
 
 test("start separates every open song, reports progress and deletes the state file", async () => {
   const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
-  const { stems, events, root, stateFile } = await setup(["a", "b"], fake);
+  const { stems, events, root, stateFile, scratch } = await setup(
+    ["a", "b"],
+    fake,
+  );
   await stems.start();
   expect(fake.jobs).toHaveLength(2);
   const job = fake.jobs[0] as WorkerJob & { kind: "stems" };
   expect(job.kind).toBe("stems");
-  expect(job.workDir).toBe("C:/cache");
+  // Library runs never use the creation stage cache (C: would fill up).
+  expect(job.workDir).toBe(scratch);
   expect(await hasStems(join(root, "a", "song.txt"))).toBe(true);
   expect(await hasStems(join(root, "b", "song.txt"))).toBe(true);
   const progress = events.filter((e) => e.channel === "event:stemsProgress");
@@ -355,4 +383,110 @@ test("an unreadable audio file is reported as audio_unreadable", async () => {
       failed: [{ file: join(root, "a", "song.txt"), reason: "audio_unreadable" }],
     },
   ]);
+});
+
+const scratchWavs = async (scratch: string): Promise<string[]> => {
+  try {
+    return (await readdir(scratch, { recursive: true })).filter((f) =>
+      f.toLowerCase().endsWith(".wav"),
+    );
+  } catch {
+    return [];
+  }
+};
+
+test("each group's scratch WAVs are removed before the next group, none remain", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const { stems, scratch } = await setup(["a", "b"], fake);
+  const firstLeftWhenSecondRan: boolean[] = [];
+  fake.onJob = () => {
+    if (fake.jobs.length === 2)
+      firstLeftWhenSecondRan.push(existsSync(join(scratch, "stems-1.wav")));
+  };
+  await stems.start();
+  expect(fake.jobs).toHaveLength(2);
+  expect(firstLeftWhenSecondRan).toEqual([false]);
+  expect(await scratchWavs(scratch)).toEqual([]);
+});
+
+test("no WAV is left in the scratch dir after a failed group", async () => {
+  const fake: Fake = {
+    jobs: [],
+    cancels: 0,
+    shutdowns: 0,
+    fail: { kind: "AudioUnreadable" },
+  };
+  const { stems, scratch } = await setup(["a"], fake);
+  await stems.start();
+  expect(fake.jobs).toHaveLength(1);
+  expect(await scratchWavs(scratch)).toEqual([]);
+});
+
+test("no WAV is left in the scratch dir after a cancelled group", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0, hang: true };
+  const { stems, scratch } = await setup(["a"], fake);
+  fake.onJob = () => stems.cancel();
+  await stems.start();
+  expect(fake.cancels).toBe(1);
+  expect(await scratchWavs(scratch)).toEqual([]);
+});
+
+test("stale scratch is cleared at run start and on shutdown", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const { stems, scratch } = await setup(["a"], fake);
+  await mkdir(scratch, { recursive: true });
+  await writeFile(join(scratch, "stale.wav"), "old");
+  const staleAtFirstJob: boolean[] = [];
+  fake.onJob = () => {
+    staleAtFirstJob.push(existsSync(join(scratch, "stale.wav")));
+  };
+  await stems.start();
+  expect(staleAtFirstJob).toEqual([false]);
+  // A killed app may leave scratch behind; shutdown clears it as well.
+  await mkdir(scratch, { recursive: true });
+  await writeFile(join(scratch, "left.wav"), "old");
+  await stems.shutdown();
+  expect(existsSync(scratch)).toBe(false);
+});
+
+test("progress is weighted per song: separate 0..0.9, encode 0.9..1", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const { stems, events } = await setup(["a"], fake);
+  await stems.start();
+  const percents = events
+    .filter((e) => e.channel === "event:stemsProgress" && e.payload !== null)
+    .map((e) => (e.payload as { percent: number }).percent);
+  const expected = [0, 0.45, 0.9, 0.95];
+  expect(percents).toHaveLength(expected.length);
+  for (const [i, p] of expected.entries()) expect(percents[i]).toBeCloseTo(p, 9);
+});
+
+test("three dead workers in a row end the run with an error event; the last song stays open", async () => {
+  const fake: Fake = {
+    jobs: [],
+    cancels: 0,
+    shutdowns: 0,
+    dead: true,
+    fail: new Error("worker died"),
+  };
+  const { stems, events, root, stateFile } = await setup(
+    ["a", "b", "c", "d"],
+    fake,
+  );
+  await stems.start();
+  // The fourth song is never tried.
+  expect(fake.jobs).toHaveLength(3);
+  expect(
+    events.filter((e) => e.channel === "event:error").map((e) => e.payload),
+  ).toEqual([
+    { context: "stems", code: "stemsCrashLimit", message: "stemsCrashLimit" },
+  ]);
+  const saved = JSON.parse(await readFile(stateFile, "utf8"));
+  // a and b failed; c (the third crash) and d stay open for the resumed run.
+  expect(saved.failed.map((f: { file: string }) => f.file)).toEqual([
+    join(root, "a", "song.txt"),
+    join(root, "b", "song.txt"),
+  ]);
+  expect(await hasStems(join(root, "c", "song.txt"))).toBe(false);
+  expect(stems.isRunning()).toBe(false);
 });

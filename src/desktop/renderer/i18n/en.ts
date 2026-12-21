@@ -593,6 +593,8 @@ export const en: Katalog = {
         "Creates a vocals and an instrumental track (OGG) for every song and links them in the song.txt.",
       plan: (open: number, alreadyDone: number, gb: string) =>
         `${open} ${open === 1 ? "song" : "songs"} open · ${alreadyDone} already done · about ${gb} GB of disk space`,
+      scratchHint:
+        "While it runs, about 150 MB of temporary space on the system drive is needed as well (one song at a time).",
       checkPlan: "Check scope",
       planning: "Working out the scope …",
       start: (open: number) => `Separate tracks (${open})`,
@@ -644,6 +646,7 @@ export const en: Katalog = {
       "bulk-fetch": "Queue",
       binaries: "Tools",
       repair: "Repair",
+      stems: "Separate tracks",
     } as Record<string, string>,
     code: {
       creationBusy:
@@ -688,6 +691,8 @@ export const en: Katalog = {
         "The AI environment is outdated — please update it (Settings → AI environment).",
       workerCrashLimit:
         "The AI pipeline crashed three times in a row — the queue is paused.",
+      stemsCrashLimit:
+        "The AI pipeline crashed three times in a row — track separation was stopped.",
       queueSaveFailed: "The queue could not be saved",
       toolsMissing:
         "yt-dlp or ffmpeg is not installed. Downloads are disabled (Settings → Tools).",

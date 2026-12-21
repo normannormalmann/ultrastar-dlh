@@ -27,6 +27,13 @@ export const creationWorkDir = (): string =>
   join(app.getPath("userData"), "pipeline-cache");
 
 /**
+ * Scratch space for the library stem run's WAVs. Not the stage cache: these
+ * files are thrown away after every song, and the whole dir is app-owned.
+ */
+export const stemScratchDir = (): string =>
+  join(app.getPath("userData"), "stems-scratch");
+
+/**
  * Scratch space for one job's media. Deliberately separate from
  * creationWorkDir(): that one is the sidecar's stage cache, keyed by audio
  * hash and shared across jobs on purpose. Media must not pollute it.

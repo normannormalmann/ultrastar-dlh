@@ -598,6 +598,8 @@ export const es: Katalog = {
         "Crea una pista de voz y una instrumental (OGG) para cada canción y las enlaza en el song.txt.",
       plan: (open: number, alreadyDone: number, gb: string) =>
         `${open} ${open === 1 ? "canción pendiente" : "canciones pendientes"} · ${alreadyDone} ya hechas · unos ${gb} GB de espacio`,
+      scratchHint:
+        "Mientras se ejecuta se necesitan además unos 150 MB temporales en la unidad del sistema (una canción tras otra).",
       checkPlan: "Comprobar alcance",
       planning: "Calculando el alcance …",
       start: (open: number) => `Separar pistas (${open})`,
@@ -649,6 +651,7 @@ export const es: Katalog = {
       "bulk-fetch": "Cola",
       binaries: "Herramientas",
       repair: "Reparación",
+      stems: "Separar pistas",
     } as Record<string, string>,
     code: {
       creationBusy:
@@ -693,6 +696,8 @@ export const es: Katalog = {
         "El entorno de IA está desactualizado; actualízalo (Ajustes → Entorno de IA).",
       workerCrashLimit:
         "La canalización de IA falló tres veces seguidas; la cola está en pausa.",
+      stemsCrashLimit:
+        "La canalización de IA falló tres veces seguidas; se detuvo la separación de pistas.",
       queueSaveFailed: "No se pudo guardar la cola",
       toolsMissing:
         "yt-dlp o ffmpeg no está instalado. Las descargas están desactivadas (Ajustes → Herramientas).",

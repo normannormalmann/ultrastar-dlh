@@ -65,6 +65,11 @@ export const StemTools = () => {
         maximumFractionDigits: 1,
       })
     : "";
+  // The run reports a 0..1 fraction per song.
+  const percent = new Intl.NumberFormat(t.locale, {
+    style: "percent",
+    maximumFractionDigits: 0,
+  });
 
   return (
     <section className="library-tools" aria-label={s.heading}>
@@ -103,6 +108,9 @@ export const StemTools = () => {
       {plan && !running && (
         <p>{plan.open > 0 ? s.plan(plan.open, plan.alreadyDone, gb) : s.nothingToDo}</p>
       )}
+      {plan && !running && plan.open > 0 && (
+        <p className="muted">{s.scratchHint}</p>
+      )}
       {running && progress && (
         <p role="status">
           {s.progress(
@@ -111,7 +119,7 @@ export const StemTools = () => {
             progress.artist,
             progress.title,
           )}{" "}
-          ({Math.round(progress.percent)} %)
+          ({percent.format(progress.percent)})
         </p>
       )}
       {error && (

@@ -66,6 +66,7 @@ import {
   creationJobDir,
   creationWorkDir,
   environmentStatusForApp,
+  stemScratchDir,
   installEnvironmentForApp,
   managedEnvDir,
 } from "./environment.ts";
@@ -244,13 +245,14 @@ export const creations = createCreations({
 
 /**
  * The wired library stem run: library root from the config, the same
- * managed environment and stage cache as song creation, state in userData.
+ * managed environment as song creation, its own scratch dir and state file
+ * in userData.
  */
 export const stems = createStems({
   libraryRoot: () => state.downloadDir,
   stateFile: () => join(app.getPath("userData"), "stemRun.json"),
   newWorker: () => new SidecarWorker({ managedEnvDir: managedEnvDir() }),
-  workDir: creationWorkDir,
+  scratchDir: stemScratchDir,
   environmentStatus: environmentStatusForApp,
   broadcast,
   gpu: gpuLock,

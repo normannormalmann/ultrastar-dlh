@@ -9,6 +9,13 @@
 // creation job (and vice versa) and would tie both crash brakes together.
 // The cost is a cold Demucs load per run, not per song: the worker stays warm
 // for the whole run and is shut down at its end so it holds no VRAM.
+//
+// Scratch: Demucs writes a vocals and a float instrumental WAV per song
+// (~125 MB together). A library run must not keep them, so it never uses the
+// creation stage cache: it gets an app-owned scratch dir, and this module is
+// the single owner of its cleanup - removed after every separation (done,
+// failed or cancelled), at run start and on shutdown. Python cannot be the
+// owner: a cancel kills its process before it could clean up.
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { Effect } from "effect";
@@ -38,8 +45,11 @@ export type StemsDeps = {
   /** stemRun.json in app data. */
   stateFile: () => string;
   newWorker: () => WorkerLike;
-  /** The sidecar's stage cache - the same one song creation uses. */
-  workDir: () => string;
+  /**
+   * App-owned scratch dir for the sidecar's WAVs (userData/stems-scratch).
+   * Never the creation stage cache: it is deleted whole, rm -rf style.
+   */
+  scratchDir: () => string;
   environmentStatus: () => Promise<{ state: EnvironmentState }>;
   broadcast: <C extends EventChannel>(
     channel: C,
@@ -61,6 +71,16 @@ const reasonOf = (error: unknown): string => {
       ? (error as { kind: unknown }).kind
       : undefined;
   return (typeof kind === "string" && REASONS[kind]) || "pipeline_failed";
+};
+
+/**
+ * The sidecar reports per-stage fractions (0..1). One song's bar runs
+ * separate over 0..0.9 and encode over 0.9..1, so it never jumps back.
+ */
+const songPercent = (stage: string, percent: number): number => {
+  if (stage === "separate") return percent * 0.9;
+  if (stage === "encode") return 0.9 + percent * 0.1;
+  return percent;
 };
 
 const isState = (value: unknown): value is StemRunState => {
@@ -95,6 +115,19 @@ export const createStems = (deps: StemsDeps) => {
   deps.gpu.onYield("stems", async () => {
     if (!workerBusy) await worker?.shutdown();
   });
+
+  /**
+   * Best effort: a file the dying worker still holds after a cancel stays
+   * until the next clear (run end, next start or shutdown).
+   */
+  const clearScratch = async (): Promise<void> => {
+    await rm(deps.scratchDir(), {
+      recursive: true,
+      force: true,
+      maxRetries: 3,
+      retryDelay: 100,
+    }).catch(() => {});
+  };
 
   /** A missing or unreadable state file means a fresh run, never an error. */
   const loadState = async (): Promise<StemRunState | null> => {
@@ -144,7 +177,7 @@ export const createStems = (deps: StemsDeps) => {
             kind: "stems",
             id: `stems-${++jobNo}`,
             ...job,
-            workDir: deps.workDir(),
+            workDir: deps.scratchDir(),
           },
           onProgress,
         );
@@ -159,14 +192,15 @@ export const createStems = (deps: StemsDeps) => {
             controller.abort();
             deps.broadcast("event:error", {
               context: "stems",
-              code: "workerCrashLimit",
-              message: "workerCrashLimit",
+              code: "stemsCrashLimit",
+              message: "stemsCrashLimit",
             });
           }
         }
         throw { kind: reasonOf(error) };
       } finally {
         workerBusy = false;
+        await clearScratch();
       }
     };
     // Cancelled while another GPU job holds the lock: the call leaves the
@@ -174,6 +208,7 @@ export const createStems = (deps: StemsDeps) => {
     const separate: StemSeparator = (job, onProgress) =>
       deps.gpu.withGpu("stems", () => separateNow(job, onProgress), signal);
 
+    await clearScratch();
     const initial = await loadState();
     const p = await Effect.runPromise(
       planStemRun(deps.libraryRoot(), initial),
@@ -193,7 +228,11 @@ export const createStems = (deps: StemsDeps) => {
         });
       },
       onProgress: (stage, percent) =>
-        deps.broadcast("event:stemsProgress", { ...current, stage, percent }),
+        deps.broadcast("event:stemsProgress", {
+          ...current,
+          stage,
+          percent: songPercent(stage, percent),
+        }),
     });
     if (signal.aborted) {
       // Kept for the resumed run; saved once more so a cancel before the
@@ -234,6 +273,8 @@ export const createStems = (deps: StemsDeps) => {
       workerBusy = false;
       try {
         await idle?.shutdown();
+        // After the shutdown: no python process holds a scratch file now.
+        await clearScratch();
       } finally {
         // Only now: shutdown() promises no python process is left behind.
         active = null;
@@ -258,6 +299,7 @@ export const createStems = (deps: StemsDeps) => {
     const done = active?.done;
     cancel();
     await done;
+    await clearScratch();
   };
 
   return { plan, start, cancel, shutdown, isRunning: () => active !== null };
