@@ -1,0 +1,107 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  encodeWindows1252,
+  stemState,
+  withStemHeaders,
+} from "./stemHeaders";
+
+const enc = (s: string) => new TextEncoder().encode(s);
+const dec = (b: Uint8Array) => new TextDecoder("latin1").decode(b);
+const files = { vocals: "a [VOC].mp3", instrumental: "a [INSTR].mp3" };
+const run = (b: Uint8Array) => {
+  const r = withStemHeaders(b, files);
+  if (!r.ok) throw new Error("encoding");
+  return r.bytes;
+};
+
+describe("withStemHeaders", () => {
+  test("onlyTwoLinesChange", () => {
+    const src = enc("#TITLE:T\n#BPM:120\n: 0 4 0 la\nE\n");
+    const out = run(src);
+    const ins = enc("#VOCALS:a [VOC].mp3\n#INSTRUMENTAL:a [INSTR].mp3\n");
+    const at = enc("#TITLE:T\n#BPM:120\n").length;
+    expect(out.length).toBe(src.length + ins.length);
+    expect(out.subarray(0, at)).toEqual(src.subarray(0, at));
+    expect(out.subarray(at, at + ins.length)).toEqual(ins);
+    expect(out.subarray(at + ins.length)).toEqual(src.subarray(at));
+  });
+
+  test("keepsCrlfAndBom", () => {
+    const src = Uint8Array.from([
+      0xef,
+      0xbb,
+      0xbf,
+      ...enc("#TITLE:T\r\n#BPM:120\r\n: 0 4 0 la\r\nE\r\n"),
+    ]);
+    const out = run(src);
+    expect(Array.from(out.subarray(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+    const text = dec(out);
+    expect(text).toContain("#VOCALS:a [VOC].mp3\r\n#INSTRUMENTAL:");
+    expect(text.replace(/\r\n/g, "")).not.toContain("\n");
+  });
+
+  test("replacesDanglingStemHeader", () => {
+    const src = enc("#TITLE:T\n#VOCALS:old.mp3\n#BPM:1\n: 0 4 0 la\nE\n");
+    const text = dec(run(src));
+    expect(text.match(/#VOCALS:/g)?.length).toBe(1);
+    expect(text.match(/#INSTRUMENTAL:/g)?.length).toBe(1);
+    expect(text).toContain("#VOCALS:a [VOC].mp3\n#INSTRUMENTAL:a [INSTR].mp3\n#BPM:1");
+  });
+
+  test("replacesBothInPlace", () => {
+    const src = enc("#instrumental:x\n#TITLE:T\n#Vocals:y\n: 0 4 0 la\n");
+    const text = dec(run(src));
+    expect(text).toBe(
+      "#INSTRUMENTAL:a [INSTR].mp3\n#TITLE:T\n#VOCALS:a [VOC].mp3\n: 0 4 0 la\n",
+    );
+  });
+
+  test("cp1252KeepsEncoding", () => {
+    const src = Uint8Array.from([
+      ...enc("#TITLE:K"),
+      0xfc,
+      ...enc("he\r\n: 0 4 0 la\r\nE\r\n"),
+    ]);
+    const out = run(src);
+    expect(out.indexOf(0xfc)).toBe(8);
+    expect(out.includes(0xc3)).toBe(false);
+  });
+
+  test("cp1252WithUnrepresentableNameIsSkipped", () => {
+    const src = Uint8Array.from([...enc("#TITLE:K"), 0xfc, ...enc("\n: 0 4 0 la\n")]);
+    const ok = withStemHeaders(src, { vocals: "€.mp3", instrumental: "i.mp3" });
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.bytes.includes(0x80)).toBe(true);
+    const bad = withStemHeaders(src, { vocals: "ł.mp3", instrumental: "i.mp3" });
+    expect(bad).toEqual({ ok: false, reason: "encoding" });
+  });
+});
+
+describe("encodeWindows1252", () => {
+  test("maps latin1 and 0x80-0x9F, rejects others", () => {
+    expect(Array.from(encodeWindows1252("é€”") ?? [])).toEqual([0xe9, 0x80, 0x94]);
+    expect(encodeWindows1252("ł")).toBeNull();
+  });
+});
+
+describe("stemState", () => {
+  const setup = async () => {
+    const dir = await mkdtemp(join(tmpdir(), "stem-"));
+    await writeFile(join(dir, "v.mp3"), "x");
+    return dir;
+  };
+  test("stemStateDoneWhenAnyStemFileExists", async () => {
+    const dir = await setup();
+    expect(await stemState(enc("#TITLE:T\n#INSTRUMENTAL:v.mp3\n: 0 4 0 a\n"), dir)).toBe("done");
+    expect(await stemState(enc("#vocals:v.mp3\n#INSTRUMENTAL:no.mp3\n: 0 4 0 a\n"), dir)).toBe("done");
+  });
+  test("stemStateOpenWhenDanglingOrMissing", async () => {
+    const dir = await setup();
+    expect(await stemState(enc("#VOCALS:no.mp3\n#INSTRUMENTAL:no2.mp3\n: 0 4 0 a\n"), dir)).toBe("open");
+    expect(await stemState(enc("#TITLE:T\n: 0 4 0 a\n"), dir)).toBe("open");
+    expect(await stemState(enc("#VOCALS:..\\x.mp3\n: 0 4 0 a\n"), dir)).toBe("open");
+  });
+});
