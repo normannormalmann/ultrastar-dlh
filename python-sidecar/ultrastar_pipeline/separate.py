@@ -58,10 +58,12 @@ def separate_stems(
     # The instrumental is saved as an unclipped float WAV: the default clip="rescale"
     # would scale it down on its own when the 3-stem sum peaks above 1.0, so
     # it would end up quieter than the original (USDX crossfades the two).
-    for spur, pfad, optionen in (
-        (vocals, ziel, {}),
-        (instr, instrumental, {"clip": "none", "as_float": True}),
-    ):
+    # An existing vocals cache entry stays untouched: Demucs is not
+    # deterministic, and those files are the inputs of the regression gate.
+    spuren = [(instr, instrumental, {"clip": "none", "as_float": True})]
+    if not ziel.is_file():
+        spuren.insert(0, (vocals, ziel, {}))
+    for spur, pfad, optionen in spuren:
         roh = pfad.with_suffix(".roh.wav")
         roh.parent.mkdir(parents=True, exist_ok=True)
         save_audio(spur, str(roh), modell.samplerate, **optionen)

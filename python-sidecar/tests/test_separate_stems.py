@@ -89,8 +89,23 @@ def test_missing_instrumental_triggers_reseparation(fake, tmp_path):
     vocals = stage_path(tmp_path, "h", "separate", {"model": sep.MODELL}, sep.STAGE_VERSION, ".wav")
     vocals.parent.mkdir(parents=True, exist_ok=True)
     vocals.write_bytes(b"RIFF")
-    sep.separate_stems(tmp_path / "a.mp3", tmp_path, "h", "cpu")
+    _, instrumental = sep.separate_stems(tmp_path / "a.mp3", tmp_path, "h", "cpu")
     assert fake["model_calls"] == 1
+    assert instrumental.is_file()
+
+
+def test_existing_vocals_cache_is_kept_untouched(fake, tmp_path):
+    # The vocals cache feeds the regression gate: a re-separation for the
+    # missing instrumental must not replace it (Demucs is not deterministic).
+    vocals = stage_path(tmp_path, "h", "separate", {"model": sep.MODELL}, sep.STAGE_VERSION, ".wav")
+    vocals.parent.mkdir(parents=True, exist_ok=True)
+    original = b"RIFF-cached-vocals"
+    vocals.write_bytes(original)
+    got_vocals, instrumental = sep.separate_stems(tmp_path / "a.mp3", tmp_path, "h", "cpu")
+    assert got_vocals == vocals
+    assert vocals.read_bytes() == original
+    assert instrumental.is_file()
+    assert vocals.name.replace(".wav", ".roh.wav") not in fake["saved"]
 
 
 def test_fully_cached_skips_model(fake, tmp_path):
