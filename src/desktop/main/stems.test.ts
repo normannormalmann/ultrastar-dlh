@@ -490,3 +490,19 @@ test("three dead workers in a row end the run with an error event; the last song
   expect(await hasStems(join(root, "c", "song.txt"))).toBe(false);
   expect(stems.isRunning()).toBe(false);
 });
+
+test("a state file with an unknown failure reason counts as no state", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const { stems, root, stateFile } = await setup(["a"], fake);
+  await mkdir(join(stateFile, ".."), { recursive: true });
+  await writeFile(
+    stateFile,
+    JSON.stringify({
+      root,
+      done: [],
+      failed: [{ file: join(root, "a", "song.txt"), reason: "mystery" }],
+    }),
+  );
+  // Ignored, so the song is open again instead of skipped as failed.
+  expect((await stems.plan()).open).toBe(1);
+});

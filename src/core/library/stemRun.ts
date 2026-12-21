@@ -12,15 +12,36 @@ import {
   withStemHeaders,
 } from "./stemHeaders.ts";
 
+/** Error kinds a separator may report; anything else is `pipeline_failed`. */
+const SEPARATOR_REASONS = [
+  "audio_unreadable",
+  "device_error",
+  "env_missing",
+  "pipeline_failed",
+] as const;
+
 /**
- * Why a txt did not get stems. Reasons: a separator error `kind`
- * (`audio_unreadable`, `device_error`, `env_missing`, `pipeline_failed`, or
- * whatever kind the separator reports), `pipeline_failed` for errors without
- * a kind, `encoding` (headers not representable in the txt's encoding),
- * `unreadable` / `writeFailed` (txt I/O), and the scan skips `noAudioHeader`
- * / `audioMissing`.
+ * Every reason a txt can fail with: the separator kinds above, `encoding`
+ * (stem names not representable in the txt's encoding), `unreadable` /
+ * `writeFailed` (txt I/O) and the scan skips `noAudioHeader` /
+ * `audioMissing`.
  */
-export type StemFailure = { file: string; reason: string };
+export const STEM_FAILURE_REASONS = [
+  ...SEPARATOR_REASONS,
+  "encoding",
+  "unreadable",
+  "writeFailed",
+  "noAudioHeader",
+  "audioMissing",
+] as const;
+
+export type StemFailureReason = (typeof STEM_FAILURE_REASONS)[number];
+
+export const isStemFailureReason = (v: unknown): v is StemFailureReason =>
+  (STEM_FAILURE_REASONS as readonly unknown[]).includes(v);
+
+/** Why a txt did not get stems. */
+export type StemFailure = { file: string; reason: StemFailureReason };
 
 /**
  * Progress of one run, persisted after every group. `done` and `failed` hold
@@ -70,7 +91,11 @@ export const estimateBytes = (songs: number): number => songs * 10 * MB;
 const win32 = process.platform === "win32";
 const pathKey = (path: string): string => (win32 ? path.toLowerCase() : path);
 
-const addFailure = (state: StemRunState, file: string, reason: string) => {
+const addFailure = (
+  state: StemRunState,
+  file: string,
+  reason: StemFailureReason,
+) => {
   state.failed = state.failed.filter((f) => f.file !== file);
   state.failed.push({ file, reason });
 };
@@ -226,14 +251,15 @@ const pickNames = async (
   }
 };
 
-const errorKind = (error: unknown): string =>
-  typeof error === "object" &&
-  error !== null &&
-  "kind" in error &&
-  typeof error.kind === "string" &&
-  error.kind
-    ? error.kind
+const errorKind = (error: unknown): StemFailureReason => {
+  const kind =
+    typeof error === "object" && error !== null && "kind" in error
+      ? error.kind
+      : undefined;
+  return (SEPARATOR_REASONS as readonly unknown[]).includes(kind)
+    ? (kind as StemFailureReason)
     : "pipeline_failed";
+};
 
 /**
  * Processes the groups in order: separate once (or adopt orphans), then

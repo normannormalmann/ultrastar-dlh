@@ -169,6 +169,17 @@ test("separatorErrorWithoutKindIsPipelineFailed", async () => {
   ]);
 });
 
+test("an unknown separator error kind is reported as pipeline_failed", async () => {
+  const root = await tmp();
+  await song(root, "a", { "song.txt": ["#TITLE:B", "#ARTIST:A", "#MP3:x.mp3"] });
+  const { state } = await run(root, async () => {
+    throw { kind: "SomethingNew" };
+  });
+  expect(state.failed).toEqual([
+    { file: join(root, "a", "song.txt"), reason: "pipeline_failed" },
+  ]);
+});
+
 test("abortStopsBeforeNextGroupAndResumes", async () => {
   const root = await tmp();
   for (const dir of ["a", "b", "c"])

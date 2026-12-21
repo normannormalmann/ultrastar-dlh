@@ -59,6 +59,13 @@ export const StemTools = () => {
     }
   };
 
+  // The run's reasons are typed, but the text comes over IPC: an unknown
+  // code (own key only, never a prototype member) falls back to the code.
+  const reasonText = (reason: string): string =>
+    Object.hasOwn(s.reason, reason)
+      ? s.reason[reason as keyof typeof s.reason]
+      : s.reasonUnknown(reason);
+
   const gb = plan
     ? (plan.estimateBytes / BYTES_PER_GB).toLocaleString(t.locale, {
         minimumFractionDigits: 1,
@@ -136,7 +143,7 @@ export const StemTools = () => {
               <ul>
                 {result.failed.map((failure) => (
                   <li key={`${failure.file}|${failure.reason}`}>
-                    {s.reason[failure.reason] ?? s.reasonUnknown(failure.reason)}
+                    {reasonText(failure.reason)}
                     <br />
                     <small>{failure.file}</small>
                   </li>

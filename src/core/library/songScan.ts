@@ -14,7 +14,7 @@ export type ScannedSong = {
 };
 export type ScanSkip = {
   file: string;
-  reason: "unparsable" | "noAudioHeader" | "audioMissing";
+  reason: "noAudioHeader" | "audioMissing";
 };
 
 /** Like scanSongFiles (no directory symlinks), but takes every *.txt. */

@@ -2,6 +2,7 @@
 // Source of truth: the shape inferred here types the English and Spanish
 // catalogs, so a key that exists only in German fails to compile.
 import type { LibraryIssue } from "../../../core/library/inspect.ts";
+import type { StemFailureReason } from "../../../core/library/stemRun.ts";
 
 /** The values a library finding carries; see core/library/inspect.ts. */
 type IssueInfo = Pick<
@@ -619,17 +620,19 @@ export const de = {
         `${done} ${done === 1 ? "Song" : "Songs"} getrennt · ${failed} fehlgeschlagen`,
       failedHeading: "Fehlgeschlagen",
       reason: {
-        encoding: "Die Textdatei hat eine unlesbare Zeichenkodierung.",
+        encoding:
+          "Die Namen der Spurdateien lassen sich in der Zeichenkodierung dieser Textdatei nicht schreiben.",
         audioMissing: "Die Audiodatei fehlt.",
         noAudioHeader: "Die song.txt verweist auf keine Audiodatei.",
-        unparsable: "Die song.txt konnte nicht gelesen werden.",
         unreadable: "Die Datei konnte nicht gelesen werden.",
-        writeFailed: "Die Spuren konnten nicht gespeichert werden.",
-        audio_unreadable: "Die Audiodatei ist beschädigt oder nicht lesbar.",
+        writeFailed:
+          "Die Spuren wurden erzeugt, aber die song.txt konnte nicht aktualisiert werden.",
+        audio_unreadable:
+          "Das Audio konnte nicht gelesen oder kodiert werden (z. B. Datei beschädigt, ffmpeg fehlt oder Speicher voll).",
         device_error: "Die Grafikkarte meldete einen Fehler.",
         env_missing: "Die KI-Umgebung ist unvollständig.",
         pipeline_failed: "Die Trennung ist fehlgeschlagen.",
-      } as Record<string, string>,
+      } satisfies Record<StemFailureReason, string>,
       reasonUnknown: (code: string) => `Unbekannter Fehler (${code}).`,
     },
     noUpdates: "Bei den geprüften Songs wurden keine USDB-Änderungen gefunden.",

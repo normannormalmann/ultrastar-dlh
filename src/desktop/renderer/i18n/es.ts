@@ -611,17 +611,19 @@ export const es: Katalog = {
         `${done} ${done === 1 ? "canción separada" : "canciones separadas"} · ${failed} con error`,
       failedHeading: "Con error",
       reason: {
-        encoding: "El archivo de texto tiene una codificación ilegible.",
+        encoding:
+          "Los nombres de los archivos de pista no se pueden escribir en la codificación de este archivo de texto.",
         audioMissing: "Falta el archivo de audio.",
         noAudioHeader: "El song.txt no apunta a ningún archivo de audio.",
-        unparsable: "No se pudo leer el song.txt.",
         unreadable: "No se pudo leer el archivo.",
-        writeFailed: "No se pudieron guardar las pistas.",
-        audio_unreadable: "El archivo de audio está dañado o no se puede leer.",
+        writeFailed:
+          "Las pistas se crearon, pero no se pudo actualizar el song.txt.",
+        audio_unreadable:
+          "No se pudo leer ni codificar el audio (p. ej. archivo dañado, falta ffmpeg o disco lleno).",
         device_error: "La tarjeta gráfica informó de un error.",
         env_missing: "El entorno de IA está incompleto.",
         pipeline_failed: "La separación ha fallado.",
-      } as Record<string, string>,
+      },
       reasonUnknown: (code: string) => `Error desconocido (${code}).`,
     },
     noUpdates: "No se encontraron cambios de USDB en las canciones comprobadas.",

@@ -22,8 +22,10 @@ import { Effect } from "effect";
 import type { EnvironmentState } from "../../core/create/environment.ts";
 import {
   estimateBytes,
+  isStemFailureReason,
   planStemRun,
   runStemGroups,
+  type StemFailureReason,
   type StemRunState,
   type StemSeparator,
 } from "../../core/library/stemRun.ts";
@@ -59,13 +61,13 @@ export type StemsDeps = {
 };
 
 /** The sidecar's error kinds, as the worker reports them, back to stem reasons. */
-const REASONS: Record<string, string> = {
+const REASONS: Record<string, StemFailureReason> = {
   DeviceError: "device_error",
   EnvMissing: "env_missing",
   AudioUnreadable: "audio_unreadable",
 };
 
-const reasonOf = (error: unknown): string => {
+const reasonOf = (error: unknown): StemFailureReason => {
   const kind =
     typeof error === "object" && error !== null && "kind" in error
       ? (error as { kind: unknown }).kind
@@ -96,7 +98,7 @@ const isState = (value: unknown): value is StemRunState => {
         typeof f === "object" &&
         f !== null &&
         typeof (f as Record<string, unknown>).file === "string" &&
-        typeof (f as Record<string, unknown>).reason === "string",
+        isStemFailureReason((f as Record<string, unknown>).reason),
     )
   );
 };
