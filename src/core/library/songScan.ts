@@ -58,11 +58,11 @@ export const scanUltraStarSongs = (
       const artist = headerValue(song, "ARTIST")?.trim() ?? "";
       const title = headerValue(song, "TITLE")?.trim() ?? "";
       if (!artist || !title) continue;
-      const audio = (
-        headerValue(song, "AUDIO") ??
-        headerValue(song, "MP3") ??
-        ""
-      ).trim();
+      // A blank #AUDIO counts as absent, so foreign txts fall back to #MP3.
+      const audio =
+        headerValue(song, "AUDIO")?.trim() ||
+        headerValue(song, "MP3")?.trim() ||
+        "";
       if (!audio) {
         skipped.push({ file, reason: "noAudioHeader" });
         continue;

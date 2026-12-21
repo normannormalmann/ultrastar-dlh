@@ -75,3 +75,12 @@ test("rejectsAudioOutsideFolder", async () => {
   expect(songs).toEqual([]);
   expect(skipped.map((s) => s.reason)).toEqual(["audioMissing"]);
 });
+
+test("blankAudioFallsBackToMp3", async () => {
+  const root = await tmp();
+  await writeFile(join(root, "song.txt"), txt(["#TITLE:T", "#ARTIST:A", "#AUDIO:  ", "#MP3:x.mp3"]));
+  await writeFile(join(root, "x.mp3"), "audio");
+  const { songs, skipped } = await scan(root);
+  expect(skipped).toEqual([]);
+  expect(songs[0]?.audioPath.endsWith("x.mp3")).toBe(true);
+});
