@@ -2,11 +2,15 @@
 
 # UltraStar - Dirty Little Helper
 
-**The desktop app that builds, maintains, and makes your UltraStar karaoke collection searchable.**
+**The desktop app that builds, maintains, and makes your UltraStar karaoke collection searchable — and turns any track into a singable song.**
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/normanschou)
 
 Search the largest UltraStar database (USDB), download complete, ready-to-sing song folders — lyrics, cover, and video in one go — and manage tens of thousands of songs with real filters. No manual assembling, no broken folders. Search, download, sing.
+
+Your favourite song isn't in the database? Then **create it yourself:** the AI separates the vocals, aligns the lyrics to the singing, and detects the pitches — the result is a finished song with notes that you can fine-tune in the editor.
+
+🎤 **Built for [Melody Mania](https://store.steampowered.com/search/?term=Melody%20Mania) on Steam** — and just as much for UltraStar Deluxe, Vocaluxe, and UltraStar Play.
 
 ➡️ **New here? [Go to the step-by-step tutorial](docs/TUTORIAL.en.md)**
 
@@ -96,7 +100,7 @@ bunx --bun github:normannormalmann/ultrastar-dlh
 1. **Search:** The app authenticates with USDB and queries the database.
 2. **Resolve:** Video links come from USDB comments (including any VIDEOGAP corrections stored there); if one is missing, the app searches YouTube directly.
 3. **Download:** Video/audio via `yt-dlp` at the configured quality, merged with `ffmpeg`.
-4. **Assemble:** Cover and lyrics are fetched and saved as a standard-compliant `song.txt` — compatible with UltraStar Deluxe, Vocaluxe, and UltraStar Play.
+4. **Assemble:** Cover and lyrics are fetched and saved as a standard-compliant `song.txt` — compatible with Melody Mania, UltraStar Deluxe, Vocaluxe, and UltraStar Play.
 5. **Track:** Successes and failures are logged locally (`downloaded.json`, `failed-downloads.xlsx`) — for duplicate protection and easy retries.
 
 ---
