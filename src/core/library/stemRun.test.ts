@@ -282,3 +282,104 @@ test("scanSkipsAreReportedAsFailures", async () => {
 test("estimateBytesIsTenMegabytesPerSong", () => {
   expect(estimateBytes(3)).toBe(3 * 10 * 1024 * 1024);
 });
+
+test("siblingAddedAfterFinishedRunReusesExistingStems", async () => {
+  const root = await tmp();
+  await song(root, "a", { "song.txt": ["#TITLE:B", "#ARTIST:A", "#MP3:x.mp3"] });
+  const first = fakeSeparator();
+  await run(root, first.separate);
+  expect(first.calls).toHaveLength(1);
+  await writeFile(join(root, "a", "song (2).txt"), txt(["#TITLE:B", "#ARTIST:A", "#MP3:x.mp3"]));
+  const second = fakeSeparator();
+  const { state } = await run(root, second.separate);
+  expect(second.calls).toHaveLength(0);
+  expect(state.done).toEqual([join(root, "a", "song (2).txt")]);
+  expect(await headersOf(join(root, "a", "song (2).txt"))).toEqual([
+    "#VOCALS:A_-_B [Vocals].ogg",
+    "#INSTRUMENTAL:A_-_B [Instrumental].ogg",
+  ]);
+  const oggs = (await readdir(join(root, "a"))).filter((f) => f.endsWith(".ogg"));
+  expect(oggs).toHaveLength(2);
+});
+
+test("crashBetweenTxtsResumesWithoutSeparating", async () => {
+  const root = await tmp();
+  // State after a crash: stems written, only txt 1 got its headers.
+  await song(root, "a", {
+    "a.txt": [
+      "#TITLE:B",
+      "#ARTIST:A",
+      "#MP3:x.mp3",
+      "#VOCALS:A_-_B [Vocals].ogg",
+      "#INSTRUMENTAL:A_-_B [Instrumental].ogg",
+    ],
+    "b.txt": ["#TITLE:B (Duet)", "#ARTIST:A", "#MP3:x.mp3"],
+  });
+  await writeFile(join(root, "a", "A_-_B [Vocals].ogg"), "v");
+  await writeFile(join(root, "a", "A_-_B [Instrumental].ogg"), "i");
+  const fake = fakeSeparator();
+  const state: StemRunState = { root, done: [join(root, "a", "a.txt")], failed: [] };
+  const { state: after } = await run(root, fake.separate, { state });
+  expect(fake.calls).toHaveLength(0);
+  expect(after.done).toEqual([join(root, "a", "a.txt"), join(root, "a", "b.txt")]);
+  expect(await headersOf(join(root, "a", "b.txt"))).toEqual([
+    "#VOCALS:A_-_B [Vocals].ogg",
+    "#INSTRUMENTAL:A_-_B [Instrumental].ogg",
+  ]);
+});
+
+test("siblingWithOnlyOneStemHeaderIsNotReused", async () => {
+  const root = await tmp();
+  await song(root, "a", {
+    "a.txt": ["#TITLE:B", "#ARTIST:A", "#MP3:x.mp3", "#VOCALS:mine.ogg"],
+    "b.txt": ["#TITLE:B", "#ARTIST:A", "#MP3:x.mp3"],
+  });
+  await writeFile(join(root, "a", "mine.ogg"), "v");
+  const fake = fakeSeparator();
+  await run(root, fake.separate);
+  expect(fake.calls).toHaveLength(1);
+  expect(fake.calls[0]?.vocalsName).toBe("A_-_B [Vocals].ogg");
+});
+
+test("abortDuringSeparationLeavesTxtsOpen", async () => {
+  const root = await tmp();
+  await song(root, "a", { "song.txt": ["#TITLE:B", "#ARTIST:A", "#MP3:x.mp3"] });
+  await song(root, "b", { "song.txt": ["#TITLE:D", "#ARTIST:C", "#MP3:x.mp3"] });
+  const controller = new AbortController();
+  const killed: StemSeparator = async () => {
+    controller.abort();
+    throw Object.assign(new Error("killed"), { kind: "pipeline_failed" });
+  };
+  const one = await run(root, killed, { signal: controller.signal });
+  expect(one.state.failed).toEqual([]);
+  expect(one.state.done).toEqual([]);
+  const fake = fakeSeparator();
+  const two = await run(root, fake.separate, { state: one.saved.at(-1) });
+  expect(two.plan.groups).toHaveLength(2);
+  expect(fake.calls).toHaveLength(2);
+  expect(two.state.done).toHaveLength(2);
+});
+
+test("stemsProducedThisRunAreNeverAdopted", async () => {
+  const root = await tmp();
+  await song(root, "a", { "a.txt": ["#TITLE:B", "#ARTIST:A", "#MP3:x.mp3"] });
+  await writeFile(join(root, "a", "y.mp3"), "audio 2");
+  await writeFile(join(root, "a", "b.txt"), txt(["#TITLE:B", "#ARTIST:A", "#MP3:y.mp3"]));
+  // The first group's only txt cannot be written: it vanishes during
+  // separation (same effect as an encoding failure: stems stay unreferenced).
+  const fake = fakeSeparator();
+  const separate: StemSeparator = async (job, onProgress) => {
+    await fake.separate(job, onProgress);
+    if (job.audioPath.endsWith("x.mp3")) await rm(join(root, "a", "a.txt"));
+  };
+  const { state } = await run(root, separate);
+  expect(fake.calls.map((c) => c.vocalsName)).toEqual([
+    "A_-_B [Vocals].ogg",
+    "A_-_B (2) [Vocals].ogg",
+  ]);
+  expect(state.failed).toEqual([{ file: join(root, "a", "a.txt"), reason: "unreadable" }]);
+  expect(await headersOf(join(root, "a", "b.txt"))).toEqual([
+    "#VOCALS:A_-_B (2) [Vocals].ogg",
+    "#INSTRUMENTAL:A_-_B (2) [Instrumental].ogg",
+  ]);
+});

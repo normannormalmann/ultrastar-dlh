@@ -4,8 +4,9 @@ import { Effect } from "effect";
 import { sanitizeForPath } from "../download/naming.ts";
 import { decodeSongBytes } from "../edit/songFile.ts";
 import { atomicWrite } from "../storage/atomicFile.ts";
+import { safeSongFile } from "./inspect.ts";
 import { type ScannedSong, scanUltraStarSongs } from "./songScan.ts";
-import { stemState, withStemHeaders } from "./stemHeaders.ts";
+import { type StemFiles, stemState, withStemHeaders } from "./stemHeaders.ts";
 
 /**
  * Why a txt did not get stems. Reasons: a separator error `kind`
@@ -41,6 +42,12 @@ export type StemGroup = {
   audioPath: string;
   songDir: string;
   songs: ScannedSong[];
+  /**
+   * Header values of "done" txts in the same folder with the same audio
+   * that set both stems: reused (after re-checking the files) instead of
+   * separating again.
+   */
+  existing?: StemFiles[];
 };
 
 export type StemPlan = {
@@ -90,6 +97,7 @@ export const planStemRun = (
     const failed = new Set(next.failed.map((f) => f.file));
 
     const groups = new Map<string, StemGroup>();
+    const existing = new Map<string, StemFiles[]>();
     let alreadyDone = 0;
     for (const song of songs) {
       const bytes = yield* Effect.promise(() =>
@@ -99,12 +107,14 @@ export const planStemRun = (
         addFailure(next, song.file, "unreadable");
         continue;
       }
+      const key = `${pathKey(song.songDir)}\0${pathKey(song.audioPath)}`;
       if ((yield* Effect.promise(() => stemState(bytes, song.songDir))) === "done") {
         alreadyDone++;
+        const files = stemHeaderValues(bytes);
+        if (files) existing.set(key, [...(existing.get(key) ?? []), files]);
         continue;
       }
       if (failed.has(song.file)) continue;
-      const key = `${pathKey(song.songDir)}\0${pathKey(song.audioPath)}`;
       const group = groups.get(key);
       if (group) group.songs.push(song);
       else
@@ -114,10 +124,44 @@ export const planStemRun = (
           songs: [song],
         });
     }
+    for (const [key, group] of groups) {
+      const files = existing.get(key);
+      if (files) group.existing = files;
+    }
     return { groups: [...groups.values()], alreadyDone, state: next };
   });
 
 const HEADER = /^#\s*(VOCALS|INSTRUMENTAL)\s*:(.*)$/i;
+
+/** Both stem header values of a txt's header block, or null if one is missing. */
+const stemHeaderValues = (bytes: Uint8Array): StemFiles | null => {
+  let vocals = "";
+  let instrumental = "";
+  for (const line of decodeSongBytes(bytes).text.split(/\r?\n/)) {
+    if (!line.startsWith("#")) {
+      if (line.trim()) break;
+      continue;
+    }
+    const match = HEADER.exec(line);
+    const value = match?.[2]?.trim();
+    if (!match || !value) continue;
+    if (match[1]?.toUpperCase() === "VOCALS") vocals ||= value;
+    else instrumental ||= value;
+  }
+  return vocals && instrumental ? { vocals, instrumental } : null;
+};
+
+/** The first recorded sibling pair whose two files both still exist. */
+const reusableStems = async (group: StemGroup): Promise<StemFiles | null> => {
+  for (const files of group.existing ?? []) {
+    const [v, i] = await Promise.all([
+      safeSongFile(group.songDir, files.vocals),
+      safeSongFile(group.songDir, files.instrumental),
+    ]);
+    if (v && i) return files;
+  }
+  return null;
+};
 
 /** Paths (pathKey'd) named by a #VOCALS/#INSTRUMENTAL line of any txt in dir. */
 const referencedFiles = async (dir: string): Promise<Set<string>> => {
@@ -154,10 +198,13 @@ const entryAt = async (path: string): Promise<Entry> => {
  * sanitized folder names are built), with " (2)", " (3)" … on both names
  * together while either is taken. A pair that exists completely and is
  * referenced by no txt in the folder is an orphan from an interrupted run and
- * is adopted instead of separating again.
+ * is adopted instead of separating again — unless this run produced it
+ * (`produced`, pathKey'd): then it holds another audio's stems whose txt
+ * writes failed, and adopting it would give a txt the wrong stems.
  */
 const pickNames = async (
   group: StemGroup,
+  produced: ReadonlySet<string>,
 ): Promise<{ vocals: string; instrumental: string; adopt: boolean }> => {
   const first = group.songs[0] as ScannedSong;
   const base = sanitizeForPath(`${first.artist} - ${first.title}`);
@@ -169,7 +216,10 @@ const pickNames = async (
     const paths = [vocals, instrumental].map((f) => join(group.songDir, f));
     const [v, i] = await Promise.all(paths.map(entryAt));
     if (v === "free" && i === "free") return { vocals, instrumental, adopt: false };
-    const unreferenced = paths.every((p) => !refs.has(pathKey(resolve(p))));
+    const unreferenced = paths.every((p) => {
+      const key = pathKey(resolve(p));
+      return !refs.has(key) && !produced.has(key);
+    });
     if (v === "file" && i === "file" && unreferenced)
       return { vocals, instrumental, adopt: true };
   }
@@ -206,10 +256,16 @@ export const runStemGroups = async (opts: {
     failed: [...opts.state.failed],
   };
   const onProgress = opts.onProgress ?? (() => {});
+  const produced = new Set<string>();
   for (const [index, group] of opts.groups.entries()) {
     if (opts.signal.aborted) break;
     opts.onSong(index, opts.groups.length, group.songs[0] as ScannedSong);
-    await runGroup(group, state, opts.separate, onProgress);
+    await runGroup(group, state, {
+      separate: opts.separate,
+      onProgress,
+      signal: opts.signal,
+      produced,
+    });
     await opts.saveState(state);
   }
   return state;
@@ -229,26 +285,40 @@ const openSongs = async (songs: ScannedSong[]): Promise<ScannedSong[]> => {
 const runGroup = async (
   group: StemGroup,
   state: StemRunState,
-  separate: StemSeparator,
-  onProgress: (stage: string, percent: number) => void,
+  ctx: {
+    separate: StemSeparator;
+    onProgress: (stage: string, percent: number) => void;
+    signal: AbortSignal;
+    produced: Set<string>;
+  },
 ): Promise<void> => {
   const open = await openSongs(group.songs);
   if (open.length === 0) return;
-  let names: { vocals: string; instrumental: string };
+  let names: StemFiles;
   try {
-    const picked = await pickNames(group);
-    if (!picked.adopt)
-      await separate(
-        {
-          audioPath: group.audioPath,
-          outDir: group.songDir,
-          vocalsName: picked.vocals,
-          instrumentalName: picked.instrumental,
-        },
-        onProgress,
-      );
-    names = picked;
+    // Stems a sibling txt already uses for this audio: just reference them.
+    const reused = await reusableStems(group);
+    if (reused) names = reused;
+    else {
+      const picked = await pickNames(group, ctx.produced);
+      if (!picked.adopt)
+        await ctx.separate(
+          {
+            audioPath: group.audioPath,
+            outDir: group.songDir,
+            vocalsName: picked.vocals,
+            instrumentalName: picked.instrumental,
+          },
+          ctx.onProgress,
+        );
+      names = picked;
+      for (const name of [picked.vocals, picked.instrumental])
+        ctx.produced.add(pathKey(resolve(group.songDir, name)));
+    }
   } catch (error) {
+    // A cancel kills the worker mid-separation: not a failure of the song,
+    // so the txts stay open and the resumed run handles them.
+    if (ctx.signal.aborted) return;
     const reason = errorKind(error);
     for (const song of open) addFailure(state, song.file, reason);
     return;
