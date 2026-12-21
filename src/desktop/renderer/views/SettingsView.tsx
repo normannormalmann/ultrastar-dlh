@@ -451,20 +451,36 @@ export const SettingsView: FC<{
           </div>
           {envProgress && (
             <div className="row" style={{ marginTop: 8 }}>
-              <span className="muted">
+              <span className="muted" id="env-step">
                 {(t.settings.step as Record<string, string>)[
                   envProgress.schritt
                 ] ?? envProgress.schritt}
                 {envProgress.detail ? ` – ${envProgress.detail}` : ""}
               </span>
-              {envProgress.prozent !== null && (
-                <div className="progress-track">
+              {envProgress.prozent !== null ? (
+                <div
+                  className="progress-track"
+                  role="progressbar"
+                  aria-labelledby="env-step"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(envProgress.prozent * 100)}
+                >
                   <div
                     className="progress-fill"
                     style={{
                       width: `${Math.round(envProgress.prozent * 100)}%`,
                     }}
                   />
+                </div>
+              ) : (
+                // Steps like the package install report no percentage.
+                <div
+                  className="progress-track"
+                  role="progressbar"
+                  aria-labelledby="env-step"
+                >
+                  <div className="progress-fill indeterminate" />
                 </div>
               )}
             </div>

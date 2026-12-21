@@ -186,6 +186,27 @@ body,
   box-shadow: 0 0 10px rgba(232, 121, 255, 0.6);
   transition: width 120ms linear;
 }
+/* A step with no measurable progress: a segment sweeps the track so the
+   user can see that work is still going on. */
+.progress-fill.indeterminate {
+  width: 35%;
+  animation: progress-sweep 1.4s ease-in-out infinite;
+}
+@keyframes progress-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-fill.indeterminate {
+    width: 100%;
+    opacity: 0.5;
+    animation: none;
+  }
+}
 .btn {
   background: var(--surface0);
   color: var(--text);
