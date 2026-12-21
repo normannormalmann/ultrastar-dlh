@@ -114,3 +114,30 @@ def test_worker_dispatches_stems_kind(monkeypatch, capsys):
     assert calls["stems"][0] == (
         Path("a.mp3"), Path("o"), "v.ogg", "i.ogg", Path("w"), "cpu"
     )
+
+
+@needs_ffmpeg
+def test_second_encode_failure_leaves_no_final_or_part_files(
+    stub_separation, tmp_path, monkeypatch, capsys
+):
+    src = tmp_path / "song.wav"
+    _write_wav(src, 44100)
+    out = tmp_path / "out"
+    out.mkdir()
+    real_run = subprocess.run
+    encodes = []
+
+    def fake_run(cmd, *a, **kw):
+        if cmd[0] == "ffmpeg":
+            encodes.append(cmd)
+            if len(encodes) == 2:
+                Path(cmd[-1]).write_bytes(b"partial")
+                raise subprocess.CalledProcessError(1, cmd, stderr=b"second failed\n")
+        return real_run(cmd, *a, **kw)
+
+    monkeypatch.setattr(stems.subprocess, "run", fake_run)
+    rc = stems.export_stems(src, out, "v.ogg", "i.ogg", tmp_path / "work", "cpu")
+    assert rc == 1
+    assert len(encodes) == 2
+    assert not list(out.glob("*.ogg"))
+    assert "audio_unreadable" in capsys.readouterr().out

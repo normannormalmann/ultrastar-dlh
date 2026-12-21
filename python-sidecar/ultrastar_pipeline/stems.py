@@ -68,6 +68,7 @@ def export_stems(
         emit_error("audio_unreadable", path=str(audio))
         return 1
     names = (vocals_name, instrumental_name)
+    created: list[Path] = []
     tmps = [out_dir / f".{n}.part.ogg" for n in names]
     try:
         dev = _waehle_device(device, [])
@@ -77,10 +78,16 @@ def export_stems(
         )
         out_dir.mkdir(parents=True, exist_ok=True)
         emit_progress("encode", 0.0)
-        for i, (wav, name, tmp) in enumerate(zip((vocals, instrumental), names, tmps)):
+        for i, (wav, tmp) in enumerate(zip((vocals, instrumental), tmps)):
             _encode(wav, rate, tmp)
-            os.replace(tmp, out_dir / name)
             emit_progress("encode", (i + 1) / 2)
+        # Both encodes succeeded: publish the pair back to back so a failure
+        # never leaves a lone stem behind.
+        for name, tmp in zip(names, tmps):
+            final = out_dir / name
+            if not final.exists():
+                created.append(final)
+            os.replace(tmp, final)
         return 0
     except StemEncodeError as exc:
         emit_error("audio_unreadable", path=str(audio), detail=str(exc))
@@ -94,7 +101,9 @@ def export_stems(
             emit_error("device_error", detail="GPU-Speicher voll. Mit --device cpu erneut versuchen.")
         else:
             emit_error("pipeline_failed", detail=f"{art}: {exc}")
-    finally:
-        for tmp in tmps:
-            tmp.unlink(missing_ok=True)
+    # Failure: drop part files and any final file this call created.
+    for tmp in tmps:
+        tmp.unlink(missing_ok=True)
+    for final in created:
+        final.unlink(missing_ok=True)
     return 1
