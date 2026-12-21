@@ -178,6 +178,104 @@ const extractArchive = async (
   await execFileAsync("tar", ["-xJf", archivePath, "-C", destDir]);
 };
 
+const versionParts = (v: string): number[] | null => {
+  const parts = v.trim().split(".");
+  return parts.every((p) => /^\d+$/.test(p)) ? parts.map(Number) : null;
+};
+
+/**
+ * yt-dlp versions are dates ("2026.12.15", nightlies add a fourth part).
+ * An unknown latest version never triggers an update; a missing or
+ * unreadable installed one always does.
+ */
+export const needsYtDlpUpdate = (
+  installed: string | null,
+  latest: string | null,
+): boolean => {
+  const want = latest === null ? null : versionParts(latest);
+  if (!want) return false;
+  const have = installed === null ? null : versionParts(installed);
+  if (!have) return true;
+  for (let i = 0; i < Math.max(have.length, want.length); i++) {
+    const a = have[i] ?? 0;
+    const b = want[i] ?? 0;
+    if (a !== b) return a < b;
+  }
+  return false;
+};
+
+const installedYtDlpVersion = async (): Promise<string | null> => {
+  try {
+    const { stdout } = await execFileAsync("yt-dlp", ["--version"], {
+      timeout: 15_000,
+      windowsHide: true,
+    });
+    return stdout.trim() || null;
+  } catch {
+    return null;
+  }
+};
+
+const latestYtDlpVersion = async (): Promise<string | null> => {
+  try {
+    const res = await fetch(
+      "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest",
+      {
+        headers: { Accept: "application/vnd.github+json" },
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    if (!res.ok) return null;
+    const { tag_name } = (await res.json()) as { tag_name?: unknown };
+    return typeof tag_name === "string" ? tag_name : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * YouTube changes often and an old yt-dlp then fails on every download, so
+ * the yt-dlp in use is kept current: if it is older than the latest release
+ * (or missing), the latest one is installed into the app's bin folder, which
+ * comes first on PATH. A system installation is shadowed, never touched.
+ * Failures are logged only; the next scheduled check tries again (on
+ * Windows the exe cannot be replaced while a download is running it).
+ */
+export const updateYtDlpIfOutdated = async (): Promise<void> => {
+  const config = resolvePlatformBinaries(process.platform);
+  if (!config || installRunning) return;
+  const [installed, latest] = await Promise.all([
+    installedYtDlpVersion(),
+    latestYtDlpVersion(),
+  ]);
+  if (!needsYtDlpUpdate(installed, latest)) return;
+  installRunning = true;
+  try {
+    const bin = managedBinDir();
+    await mkdir(bin, { recursive: true });
+    const dest = join(bin, config.ytDlp.exeName);
+    await downloadFile(config.ytDlp.url, dest, "yt-dlp");
+    if (process.platform === "linux") await chmod(dest, 0o755);
+    const after = await binariesStatus();
+    broadcast("event:binariesStatus", after);
+    state.setStatus({ ytDlpAvailable: after.ytDlp !== "missing" });
+    console.info(`yt-dlp updated: ${installed ?? "none"} -> ${latest}`);
+  } catch (err) {
+    console.warn("yt-dlp update failed:", err);
+  } finally {
+    broadcast("event:binariesProgress", null);
+    installRunning = false;
+  }
+};
+
+const YT_DLP_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+/** Checks now and every six hours while the app runs. */
+export const scheduleYtDlpUpdates = (): void => {
+  void updateYtDlpIfOutdated();
+  setInterval(() => void updateYtDlpIfOutdated(), YT_DLP_CHECK_INTERVAL_MS);
+};
+
 /**
  * Install missing binaries (Windows/Linux). Throws if the platform is
  * unsupported.

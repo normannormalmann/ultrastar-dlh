@@ -14,6 +14,7 @@ import {
 import {
   installMissingBinaries,
   prependManagedBinToPath,
+  scheduleYtDlpUpdates,
   resolvePlatformBinaries,
 } from "./binaries.ts";
 import {
@@ -170,6 +171,9 @@ if (primaryInstance)
           });
         });
       }
+      // Skipped while the missing-tools install above runs: that one
+      // fetches the latest yt-dlp anyway.
+      if (process.env.ULTRASTAR_OFFLINE !== "1") scheduleYtDlpUpdates();
     });
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

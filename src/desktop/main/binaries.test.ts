@@ -41,3 +41,20 @@ test("linux config uses extension-less binaries and tar.xz", () => {
 test("darwin has no auto-install config", () => {
   expect(resolvePlatformBinaries("darwin")).toBeUndefined();
 });
+
+const { needsYtDlpUpdate } = await import("./binaries.ts");
+
+test("yt-dlp update: older date versions update, equal or newer do not", () => {
+  expect(needsYtDlpUpdate("2025.01.15", "2026.12.15")).toBe(true);
+  expect(needsYtDlpUpdate("2026.1.2", "2026.01.10")).toBe(true);
+  expect(needsYtDlpUpdate("2026.12.15", "2026.12.15")).toBe(false);
+  // Nightly builds carry a fourth part and are newer than the release.
+  expect(needsYtDlpUpdate("2026.12.15.232850", "2026.12.15")).toBe(false);
+  expect(needsYtDlpUpdate("2027.01.01", "2026.12.15")).toBe(false);
+});
+
+test("yt-dlp update: missing binary updates, unknown latest never does", () => {
+  expect(needsYtDlpUpdate(null, "2026.12.15")).toBe(true);
+  expect(needsYtDlpUpdate("2025.01.15", null)).toBe(false);
+  expect(needsYtDlpUpdate("kaputt", "2026.12.15")).toBe(true);
+});
