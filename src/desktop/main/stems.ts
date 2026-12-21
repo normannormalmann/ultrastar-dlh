@@ -28,7 +28,7 @@ import type {
   StemPlanSummary,
 } from "../shared/ipcContract.ts";
 import type { WorkerLike } from "./creations.ts";
-import type { WithGpu } from "./gpuLock.ts";
+import type { GpuLock } from "./gpuLock.ts";
 
 /** Three dead workers in a row end the run instead of failing every song. */
 const CRASH_LIMIT = 3;
@@ -45,13 +45,14 @@ export type StemsDeps = {
     channel: C,
     payload: EventPayloads[C],
   ) => void;
-  withGpu: WithGpu;
+  gpu: GpuLock;
 };
 
 /** The sidecar's error kinds, as the worker reports them, back to stem reasons. */
 const REASONS: Record<string, string> = {
   DeviceError: "device_error",
   EnvMissing: "env_missing",
+  AudioUnreadable: "audio_unreadable",
 };
 
 const reasonOf = (error: unknown): string => {
@@ -88,6 +89,12 @@ export const createStems = (deps: StemsDeps) => {
   let worker: WorkerLike | null = null;
   /** True only while the worker holds a separation - see cancel(). */
   let workerBusy = false;
+
+  // Another GPU label is next: free Demucs from VRAM, but never mid-job. The
+  // object stays, a later separation restarts its process.
+  deps.gpu.onYield("stems", async () => {
+    if (!workerBusy) await worker?.shutdown();
+  });
 
   /** A missing or unreadable state file means a fresh run, never an error. */
   const loadState = async (): Promise<StemRunState | null> => {
@@ -126,44 +133,46 @@ export const createStems = (deps: StemsDeps) => {
     let crashes = 0;
     let jobNo = 0;
     let current = { index: 0, total: 0, artist: "", title: "" };
-    const separate: StemSeparator = (job, onProgress) =>
-      deps.withGpu("stems", async () => {
-        // Cancelled while another GPU job held the lock: never start.
-        if (signal.aborted) throw { kind: "Cancelled" };
-        worker ??= deps.newWorker();
-        const own = worker;
-        workerBusy = true;
-        try {
-          await own.submitJob(
-            {
-              kind: "stems",
-              id: `stems-${++jobNo}`,
-              ...job,
-              workDir: deps.workDir(),
-            },
-            onProgress,
-          );
-          crashes = 0;
-        } catch (error) {
-          if (!signal.aborted && !own.isAlive()) {
-            if (worker === own) worker = null;
-            crashes += 1;
-            // Aborting before the rethrow keeps this song open rather than
-            // failed: a broken worker says nothing about the song.
-            if (crashes >= CRASH_LIMIT) {
-              controller.abort();
-              deps.broadcast("event:error", {
-                context: "stems",
-                code: "workerCrashLimit",
-                message: "workerCrashLimit",
-              });
-            }
+    const separateNow: StemSeparator = async (job, onProgress) => {
+      if (signal.aborted) throw { kind: "Cancelled" };
+      worker ??= deps.newWorker();
+      const own = worker;
+      workerBusy = true;
+      try {
+        await own.submitJob(
+          {
+            kind: "stems",
+            id: `stems-${++jobNo}`,
+            ...job,
+            workDir: deps.workDir(),
+          },
+          onProgress,
+        );
+        crashes = 0;
+      } catch (error) {
+        if (!signal.aborted && !own.isAlive()) {
+          if (worker === own) worker = null;
+          crashes += 1;
+          // Aborting before the rethrow keeps this song open rather than
+          // failed: a broken worker says nothing about the song.
+          if (crashes >= CRASH_LIMIT) {
+            controller.abort();
+            deps.broadcast("event:error", {
+              context: "stems",
+              code: "workerCrashLimit",
+              message: "workerCrashLimit",
+            });
           }
-          throw { kind: reasonOf(error) };
-        } finally {
-          workerBusy = false;
         }
-      });
+        throw { kind: reasonOf(error) };
+      } finally {
+        workerBusy = false;
+      }
+    };
+    // Cancelled while another GPU job holds the lock: the call leaves the
+    // queue at once and core keeps the song open.
+    const separate: StemSeparator = (job, onProgress) =>
+      deps.gpu.withGpu("stems", () => separateNow(job, onProgress), signal);
 
     const initial = await loadState();
     const p = await Effect.runPromise(
@@ -219,12 +228,17 @@ export const createStems = (deps: StemsDeps) => {
         throw new CodedError("aiEnvNotReady");
       await run(controller);
     } finally {
+      deps.broadcast("event:stemsProgress", null);
       const idle = worker;
       worker = null;
       workerBusy = false;
-      active = null;
-      release();
-      await idle?.shutdown();
+      try {
+        await idle?.shutdown();
+      } finally {
+        // Only now: shutdown() promises no python process is left behind.
+        active = null;
+        release();
+      }
     }
   };
 

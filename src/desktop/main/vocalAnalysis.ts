@@ -56,27 +56,39 @@ export const analyzeForEditor = (
       if (!audio) throw new CodedError("analysisNoAudio");
       const analysisVersion = await sidecarFingerprint(sidecarDir());
       // Waits behind a stem separation or a creation job instead of
-      // loading a second set of models into the same VRAM.
-      await withGpu("vocalAnalysis", async () => {
-        if (controller.signal.aborted)
+      // loading a second set of models into the same VRAM. No yield hook:
+      // the analysis is a one-shot process that frees its VRAM on exit.
+      // A cancel while waiting leaves the lock queue at once.
+      await withGpu(
+        "vocalAnalysis",
+        async () => {
+          if (controller.signal.aborted)
+            throw new CodedError("analysisCancelled");
+          await Effect.runPromise(
+            analyzeOriginalVocal({
+              songDir: real,
+              audioPath: audio,
+              midiOffset,
+              python: envPythonBin(managedEnvDir()),
+              workDir: creationWorkDir(),
+              analysisVersion,
+              signal: controller.signal,
+              onProgress: (stage, percent) =>
+                broadcast("event:vocalAnalysis", {
+                  songDir: folder,
+                  stage,
+                  percent,
+                }),
+            }),
+          );
+        },
+        controller.signal,
+      ).catch((error: unknown) => {
+        // The lock rejects a dropped waiter with kind Cancelled; the
+        // renderer knows the coded error.
+        if (controller.signal.aborted && !(error instanceof CodedError))
           throw new CodedError("analysisCancelled");
-        await Effect.runPromise(
-          analyzeOriginalVocal({
-            songDir: real,
-            audioPath: audio,
-            midiOffset,
-            python: envPythonBin(managedEnvDir()),
-            workDir: creationWorkDir(),
-            analysisVersion,
-            signal: controller.signal,
-            onProgress: (stage, percent) =>
-              broadcast("event:vocalAnalysis", {
-                songDir: folder,
-                stage,
-                percent,
-              }),
-          }),
-        );
+        throw error;
       });
       return await loadForEditor(library, folder);
     } finally {

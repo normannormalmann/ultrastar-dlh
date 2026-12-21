@@ -90,7 +90,7 @@ const setup = async (
     workDir: () => "C:/cache",
     environmentStatus: async () => ({ state: "ready" }),
     broadcast: (channel, payload) => events.push({ channel, payload }),
-    withGpu: createGpuLock().withGpu,
+    gpu: createGpuLock(),
     ...extra,
   });
   return { ...lib, stems, events };
@@ -186,7 +186,7 @@ test("cancelAbortsAndKeepsState: kills the in-flight job, keeps the song open an
   expect(stems.isRunning()).toBe(false);
 });
 
-test("a cancel while waiting for the GPU never submits the job", async () => {
+test("a cancel while waiting for the GPU ends the run at once and never submits", async () => {
   const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
   const lock = createGpuLock();
   let release!: () => void;
@@ -197,14 +197,16 @@ test("a cancel while waiting for the GPU never submits the job", async () => {
     }),
   );
   const { stems, root, stateFile } = await setup(["a"], fake, {
-    withGpu: lock.withGpu,
+    gpu: lock,
   });
   const run = stems.start();
   await new Promise((r) => setTimeout(r, 20));
   stems.cancel();
+  // Resolves while the other job still holds the GPU.
+  await run;
+  expect(stems.isRunning()).toBe(false);
   release();
   await busy;
-  await run;
   expect(fake.jobs).toHaveLength(0);
   expect(await hasStems(join(root, "a", "song.txt"))).toBe(false);
   expect(existsSync(stateFile)).toBe(true);
@@ -215,13 +217,86 @@ test("every separation takes the GPU lock with the label stems", async () => {
   const labels: string[] = [];
   const lock = createGpuLock();
   const { stems } = await setup(["a", "b"], fake, {
-    withGpu: (label, fn) => {
-      labels.push(label);
-      return lock.withGpu(label, fn);
+    gpu: {
+      onYield: lock.onYield,
+      withGpu: (label, fn, signal) => {
+        labels.push(label);
+        return lock.withGpu(label, fn, signal);
+      },
     },
   });
   await stems.start();
   expect(labels).toEqual(["stems", "stems"]);
+});
+
+test("progress ends with null, after the finished event", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const { stems, events } = await setup(["a"], fake);
+  await stems.start();
+  const last = events.at(-1);
+  expect(last).toEqual({ channel: "event:stemsProgress", payload: null });
+});
+
+test("progress is reset to null also when the start is refused", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const { stems, events } = await setup(["a"], fake, {
+    environmentStatus: async () => ({ state: "broken" }),
+  });
+  await expect(stems.start()).rejects.toThrow("aiEnvNotReady");
+  expect(events.at(-1)).toEqual({ channel: "event:stemsProgress", payload: null });
+});
+
+test("shutdown resolves only after the idle worker has shut down", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  let finishShutdown!: () => void;
+  const { stems } = await setup(["a"], fake, {
+    newWorker: () => ({
+      ...fakeWorker(fake),
+      shutdown: () =>
+        new Promise<void>((r) => {
+          finishShutdown = () => {
+            fake.shutdowns++;
+            r();
+          };
+        }),
+    }),
+  });
+  const run = stems.start();
+  await new Promise((r) => setTimeout(r, 30));
+  let settled = false;
+  const down = stems.shutdown().then(() => {
+    settled = true;
+  });
+  await new Promise((r) => setTimeout(r, 20));
+  expect(settled).toBe(false);
+  expect(stems.isRunning()).toBe(true);
+  finishShutdown();
+  await down;
+  await run;
+  expect(fake.shutdowns).toBe(1);
+  expect(stems.isRunning()).toBe(false);
+});
+
+test("the idle stems worker is released when another GPU label is next", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const lock = createGpuLock();
+  const { stems, root } = await setup(["a", "b"], fake, { gpu: lock });
+  let shutdownsSeenByCreate = -1;
+  let creation: Promise<void> | null = null;
+  fake.onJob = () => {
+    // A creation job queues up behind the separation of song a.
+    if (fake.jobs.length === 1)
+      creation = lock.withGpu("create", async () => {
+        shutdownsSeenByCreate = fake.shutdowns;
+      });
+  };
+  await stems.start();
+  await creation;
+  // The idle stems worker was shut down before the creation job ran.
+  expect(shutdownsSeenByCreate).toBe(1);
+  expect(await hasStems(join(root, "b", "song.txt"))).toBe(true);
+  // Released once for the creation job, once more at the end of the run.
+  expect(fake.shutdowns).toBe(2);
 });
 
 test("a second start while a run is active is ignored", async () => {
@@ -263,4 +338,21 @@ test("start refuses without a ready AI environment", async () => {
   expect(fake.jobs).toHaveLength(0);
   expect(finished(events)).toHaveLength(0);
   expect(stems.isRunning()).toBe(false);
+});
+
+test("an unreadable audio file is reported as audio_unreadable", async () => {
+  const fake: Fake = {
+    jobs: [],
+    cancels: 0,
+    shutdowns: 0,
+    fail: { kind: "AudioUnreadable", detail: "x.mp3" },
+  };
+  const { stems, events, root } = await setup(["a"], fake);
+  await stems.start();
+  expect(finished(events)).toEqual([
+    {
+      done: 0,
+      failed: [{ file: join(root, "a", "song.txt"), reason: "audio_unreadable" }],
+    },
+  ]);
 });

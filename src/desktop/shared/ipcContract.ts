@@ -354,7 +354,8 @@ export type EventPayloads = {
     enriched: number;
   } | null;
   "event:update": UpdateState;
-  "event:stemsProgress": StemProgress;
+  /** null once the run has ended (finished, cancelled or refused). */
+  "event:stemsProgress": StemProgress | null;
   "event:stemsFinished": StemFinished;
 };
 

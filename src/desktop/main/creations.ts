@@ -10,7 +10,7 @@ import type { EnvironmentStatus } from "../../core/create/environment.ts";
 import type { AcquiredMedia } from "../../core/create/media.ts";
 import type { FolderLayout } from "../../core/download/naming.ts";
 import { CodedError } from "../shared/appErrors.ts";
-import { type WithGpu, withGpu } from "./gpuLock.ts";
+import { type GpuLock, gpuLock } from "./gpuLock.ts";
 import type {
   CreateJobRequest,
   CreationEntry,
@@ -72,7 +72,7 @@ export type CreationsDeps = {
     payload: EventPayloads[C],
   ) => void;
   /** Defaults to the app-wide GPU lock; tests pass their own. */
-  withGpu?: WithGpu;
+  gpu?: GpuLock;
 };
 
 const toWorkerJob = (
@@ -117,6 +117,15 @@ export const createCreations = (deps: CreationsDeps) => {
   let laufenderAbbruch: AbortController | null = null;
   /** True only while the worker actually holds a job - see cancel(). */
   let workerHatAuftrag = false;
+
+  const gpu = deps.gpu ?? gpuLock;
+  // Another GPU label is next: free the warm models, but never while the
+  // worker holds a job. The object stays (a running start() still holds it
+  // as `aktiv`, and cancel() must reach it); its next job restarts the
+  // process.
+  gpu.onYield("create", async () => {
+    if (!workerHatAuftrag) await worker?.shutdown();
+  });
 
   const melde = (): void =>
     deps.broadcast("event:creations", [...eintraege.values()]);
@@ -286,20 +295,25 @@ export const createCreations = (deps: CreationsDeps) => {
           melde();
           // Only the worker part holds the GPU: acquisition and packaging
           // leave it free for a stem separation or a vocal analysis.
-          await (deps.withGpu ?? withGpu)("create", async () => {
-            // Cancelled while waiting for the GPU: the worker is idle and
-            // stays warm (workerHatAuftrag is still false for cancel()).
-            if (abbruch.signal.aborted) throw { kind: "Cancelled" };
-            workerHatAuftrag = true;
-            await aktiv.submitJob(
-              toWorkerJob(jobDef, medien, dateien, deps.workDir(), jobDir),
-              (stage, percent) => {
-                eintrag.stage = stage;
-                eintrag.progress = 0.25 + percent * 0.65;
-                melde();
-              },
-            );
-          });
+          // A cancel while waiting leaves the lock queue at once (rejecting
+          // with kind Cancelled); the worker is idle and stays warm, since
+          // workerHatAuftrag is still false for cancel().
+          await gpu.withGpu(
+            "create",
+            async () => {
+              if (abbruch.signal.aborted) throw { kind: "Cancelled" };
+              workerHatAuftrag = true;
+              await aktiv.submitJob(
+                toWorkerJob(jobDef, medien, dateien, deps.workDir(), jobDir),
+                (stage, percent) => {
+                  eintrag.stage = stage;
+                  eintrag.progress = 0.25 + percent * 0.65;
+                  melde();
+                },
+              );
+            },
+            abbruch.signal,
+          );
           // Cleared here, not after assemble: from now on the worker is
           // idle again, so a cancel during packaging must not cost the next
           // job a cold start.

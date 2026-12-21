@@ -188,9 +188,13 @@ app.on("before-quit", (event) => {
   event.preventDefault();
   void (async () => {
     await state.flushQueue();
-    await creations.shutdown();
-    await stems.shutdown();
-    await shutdownVocalAnalysis();
+    // Started together: each shutdown cancels synchronously before its first
+    // await, so nothing still waiting for the GPU lock delays the exit.
+    await Promise.all([
+      creations.shutdown(),
+      stems.shutdown(),
+      shutdownVocalAnalysis(),
+    ]);
     await flushWrites();
     quitting = true;
     app.quit();

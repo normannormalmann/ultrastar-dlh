@@ -75,3 +75,77 @@ test("a synchronous throw inside fn also releases the lock", async () => {
   await expect(failing).rejects.toThrow("sync");
   expect(await withGpu("create", async () => "ok")).toBe("ok");
 });
+
+test("the yield hook of the previous label fires before a different label runs", async () => {
+  const { withGpu, onYield } = createGpuLock();
+  const log: string[] = [];
+  onYield("stems", async () => {
+    log.push("release stems");
+  });
+  onYield("create", async () => {
+    log.push("release create");
+  });
+  await withGpu("stems", async () => {
+    log.push("stems 1");
+  });
+  await withGpu("stems", async () => {
+    log.push("stems 2");
+  });
+  await withGpu("create", async () => {
+    log.push("create");
+  });
+  expect(log).toEqual(["stems 1", "stems 2", "release stems", "create"]);
+});
+
+test("same-label succession stays warm, also when queued back to back", async () => {
+  const { withGpu, onYield } = createGpuLock();
+  let released = 0;
+  onYield("stems", async () => {
+    released++;
+  });
+  await Promise.all([
+    withGpu("stems", async () => {}),
+    withGpu("stems", async () => {}),
+    withGpu("stems", async () => {}),
+  ]);
+  expect(released).toBe(0);
+});
+
+test("a failing yield hook does not block the next job", async () => {
+  const { withGpu, onYield } = createGpuLock();
+  onYield("create", async () => {
+    throw new Error("shutdown failed");
+  });
+  await withGpu("create", async () => {});
+  expect(await withGpu("stems", async () => "ran")).toBe("ran");
+});
+
+test("an aborted waiter leaves the queue at once with kind Cancelled", async () => {
+  const { withGpu } = createGpuLock();
+  let release!: () => void;
+  const busy = withGpu(
+    "vocalAnalysis",
+    () =>
+      new Promise<void>((r) => {
+        release = r;
+      }),
+  );
+  const controller = new AbortController();
+  let ran = false;
+  const waiting = withGpu(
+    "stems",
+    async () => {
+      ran = true;
+    },
+    controller.signal,
+  );
+  controller.abort();
+  await expect(waiting).rejects.toEqual({ kind: "Cancelled" });
+  release();
+  await busy;
+  expect(ran).toBe(false);
+  // An already aborted signal never runs either.
+  await expect(
+    withGpu("stems", async () => {}, controller.signal),
+  ).rejects.toEqual({ kind: "Cancelled" });
+});

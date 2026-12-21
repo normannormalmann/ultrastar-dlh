@@ -75,7 +75,7 @@ import { assemblePackage } from "../../core/create/packageSong.ts";
 import { parseSongData } from "../../core/create/songData.ts";
 import { createCreations } from "./creations.ts";
 import { createStems } from "./stems.ts";
-import { withGpu } from "./gpuLock.ts";
+import { gpuLock } from "./gpuLock.ts";
 import {
   type CoverKandidat,
   holeCoverKandidatenIn,
@@ -253,7 +253,7 @@ export const stems = createStems({
   workDir: creationWorkDir,
   environmentStatus: environmentStatusForApp,
   broadcast,
-  withGpu,
+  gpu: gpuLock,
 });
 
 // biome-ignore lint/suspicious/noExplicitAny: central IPC boundary, types are per-channel in the contract

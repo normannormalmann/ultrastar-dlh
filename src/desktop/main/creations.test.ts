@@ -814,9 +814,12 @@ describe("creation queue and the GPU lock", () => {
     const { deps, bearbeitet } = fakeDeps();
     const labels: string[] = [];
     const lock = createGpuLock();
-    deps.withGpu = (label, fn) => {
-      labels.push(label);
-      return lock.withGpu(label, fn);
+    deps.gpu = {
+      onYield: lock.onYield,
+      withGpu: (label, fn, signal) => {
+        labels.push(label);
+        return lock.withGpu(label, fn, signal);
+      },
     };
     const c = createCreations(deps);
     c.queueAdd([job("a"), job("b")]);
@@ -825,10 +828,10 @@ describe("creation queue and the GPU lock", () => {
     expect(labels).toEqual(["create", "create"]);
   });
 
-  it("waits for the GPU, and a cancel while waiting never submits the job", async () => {
+  it("a cancel while waiting for the GPU ends the job at once and never submits it", async () => {
     const { deps, bearbeitet } = fakeDeps();
     const lock = createGpuLock();
-    deps.withGpu = lock.withGpu;
+    deps.gpu = lock;
     let release!: () => void;
     const stems = lock.withGpu(
       "stems",
@@ -848,12 +851,69 @@ describe("creation queue and the GPU lock", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(bearbeitet).toEqual([]);
     c.cancel();
-    release();
-    await stems;
+    // Resolves while the stem separation still holds the GPU.
     await running;
     expect(bearbeitet).toEqual([]);
     // The idle worker was not holding the job, so it is not killed.
     expect(killed).toBe(0);
     expect(c.alleEintraege()[0]?.status).toBe("cancelled");
+    release();
+    await stems;
+  });
+
+  it("shuts the idle worker down when another GPU label is next", async () => {
+    const { deps } = fakeDeps();
+    const lock = createGpuLock();
+    deps.gpu = lock;
+    let shutdowns = 0;
+    const worker = deps.newWorker();
+    worker.shutdown = async () => {
+      shutdowns++;
+    };
+    const c = createCreations(deps);
+    c.queueAdd([job("a")]);
+    await c.start();
+    expect(shutdowns).toBe(0);
+    await lock.withGpu("create", async () => {});
+    expect(shutdowns).toBe(0);
+    let seen = -1;
+    await lock.withGpu("stems", async () => {
+      seen = shutdowns;
+    });
+    expect(seen).toBe(1);
+  });
+
+  it("never shuts the worker down while it holds a job", async () => {
+    const { deps } = fakeDeps();
+    const lock = createGpuLock();
+    const hooks: Array<() => Promise<void>> = [];
+    deps.gpu = {
+      withGpu: lock.withGpu,
+      onYield: (label, hook) => {
+        if (label === "create") hooks.push(hook);
+        return () => {};
+      },
+    };
+    let shutdowns = 0;
+    let finishJob!: () => void;
+    const worker = deps.newWorker();
+    worker.shutdown = async () => {
+      shutdowns++;
+    };
+    worker.submitJob = () =>
+      new Promise<void>((r) => {
+        finishJob = r;
+      });
+    const c = createCreations(deps);
+    c.queueAdd([job("a")]);
+    const running = c.start();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(hooks).toHaveLength(1);
+    await hooks[0]?.();
+    expect(shutdowns).toBe(0);
+    finishJob();
+    await running;
+    await hooks[0]?.();
+    expect(shutdowns).toBe(1);
   });
 });

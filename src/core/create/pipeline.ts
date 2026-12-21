@@ -11,6 +11,9 @@ export type PipelineErrorKind =
   | "LanguageUnsupported"
   | "AlignmentFailed"
   | "DeviceError"
+  // Kept apart for the stem run, which reports it per song; song creation
+  // shows detail ?? kind, so its output is unchanged.
+  | "AudioUnreadable"
   | "Cancelled"
   | "ContractMismatch"
   | "PipelineFailed";
@@ -48,7 +51,7 @@ export const FEHLER_ABBILDUNG: Record<string, PipelineErrorKind> = {
   alignment_failed: "AlignmentFailed",
   device_error: "DeviceError",
   env_missing: "EnvMissing",
-  audio_unreadable: "PipelineFailed",
+  audio_unreadable: "AudioUnreadable",
   lyrics_unreadable: "PipelineFailed",
   lyrics_empty: "PipelineFailed",
   lyrics_unresolved: "PipelineFailed",

@@ -225,6 +225,18 @@ describe("runPipeline", () => {
     else throw new Error("haette fehlschlagen muessen");
   });
 
+  it("keeps audio_unreadable apart as AudioUnreadable (the stem run reports it)", async () => {
+    const { bin, dir } = await fakeSidecar(`
+      console.log('@@ERROR {"kind":"audio_unreadable","detail":"x.mp3"}');
+      process.exit(1);
+    `);
+    const e = await Effect.runPromise(
+      Effect.either(runPipeline({ ...basis(dir), pythonBin: bin })),
+    );
+    if (e._tag === "Left") expect(e.left.kind).toBe("AudioUnreadable");
+    else throw new Error("haette fehlschlagen muessen");
+  });
+
   it("meldet PipelineFailed mit sichtbarem Exitcode, wenn keine @@ERROR-Zeile kommt", async () => {
     const { bin, dir } = await fakeSidecar(`
       console.log("nur Log-Rauschen, kein Fehler-Marker");
