@@ -161,6 +161,18 @@ public class VocalsHotkeysBehaviour : MonoBehaviour, INeedInjection
 
     private void Ramp()
     {
+        int actual = settings.VocalsAudioVolumePercent;
+        if (Mathf.Approximately(current, target) && actual != Mathf.RoundToInt(current))
+        {
+            // Changed outside the mod (the game's own vocals slider): glide on
+            // from there instead of jumping back to the stale value.
+            current = Mathf.Clamp(actual, 0, MaxPercent);
+            target = current;
+            if (current > 0)
+            {
+                lastNonZero = Mathf.RoundToInt(current);
+            }
+        }
         if (!Mathf.Approximately(current, target))
         {
             current = Mathf.MoveTowards(current, target, rampPerSecond * Time.unscaledDeltaTime);

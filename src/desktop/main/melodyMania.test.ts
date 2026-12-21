@@ -61,3 +61,34 @@ describe("installModForApp", () => {
     ).rejects.toThrow("melodyManiaMissing");
   });
 });
+
+const { isMelodyManiaRunning } = await import("./melodyMania.ts");
+
+describe("isMelodyManiaRunning", () => {
+  test("failedProbeCountsAsRunning", async () => {
+    // A probe that cannot run must not let the app edit a live game's settings.
+    expect(await isMelodyManiaRunning("win32", async () => null)).toBe(true);
+    expect(await isMelodyManiaRunning("linux", async () => null)).toBe(true);
+  });
+
+  test("probeResults", async () => {
+    expect(
+      await isMelodyManiaRunning("win32", async () => ({
+        code: 0,
+        stdout: "Melody Mania.exe  17136 Console  1  1.425.408 K",
+      })),
+    ).toBe(true);
+    expect(
+      await isMelodyManiaRunning("win32", async () => ({
+        code: 0,
+        stdout: "INFO: No tasks are running which match the specified criteria.",
+      })),
+    ).toBe(false);
+    expect(
+      await isMelodyManiaRunning("linux", async () => ({ code: 1, stdout: "" })),
+    ).toBe(false);
+    expect(
+      await isMelodyManiaRunning("linux", async () => ({ code: 0, stdout: "123" })),
+    ).toBe(true);
+  });
+});

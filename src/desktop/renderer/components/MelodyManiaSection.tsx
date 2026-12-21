@@ -6,6 +6,7 @@ import type {
 } from "../../shared/ipcContract.ts";
 import { thrownErrorText } from "../errorText.ts";
 import { useT } from "../i18n/index.tsx";
+import { installHint } from "../melodyManiaHint.ts";
 
 /** Settings section that installs the live vocals hotkeys into Melody Mania. */
 export const MelodyManiaSection = () => {
@@ -91,7 +92,13 @@ export const MelodyManiaSection = () => {
       )}
       {result && (
         <p className="muted" role="status">
-          {result.gameRunning ? m.doneGameRunning : m.done}
+          {
+            {
+              done: m.done,
+              manual: m.doneManual,
+              gameRunning: m.doneGameRunning,
+            }[installHint(result)]
+          }
         </p>
       )}
       <p className="muted" style={{ marginTop: 8 }}>

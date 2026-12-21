@@ -22,25 +22,40 @@ const bundledModDir = (): string =>
 const dataDir = (): string | null =>
   melodyManiaDataDir(process.platform, homedir());
 
-const run = (file: string, args: string[]): Promise<string | null> =>
+export type ProbeResult = { code: number; stdout: string } | null;
+export type Probe = (file: string, args: string[]) => Promise<ProbeResult>;
+
+/** Runs a command; null when it could not be started at all. */
+const probe: Probe = (file, args) =>
   new Promise((resolve) => {
-    execFile(file, args, { windowsHide: true }, (error, stdout) =>
-      resolve(error ? null : stdout),
-    );
+    execFile(file, args, { windowsHide: true }, (error, stdout) => {
+      if (!error) return resolve({ code: 0, stdout });
+      const code = (error as { code?: unknown }).code;
+      resolve(typeof code === "number" ? { code, stdout } : null);
+    });
   });
 
-/** Whether the game is running; false when that cannot be determined. */
-export const isMelodyManiaRunning = async (): Promise<boolean> => {
-  if (process.platform === "win32") {
+/**
+ * Whether the game is running. A probe that fails counts as running: the
+ * app then leaves the game's settings alone and shows the manual hint,
+ * instead of editing a file the running game overwrites on exit.
+ */
+export const isMelodyManiaRunning = async (
+  platform: NodeJS.Platform = process.platform,
+  run: Probe = probe,
+): Promise<boolean> => {
+  if (platform === "win32") {
     const out = await run("tasklist", [
       "/FI",
       "IMAGENAME eq Melody Mania.exe",
       "/NH",
     ]);
-    return out?.includes("Melody Mania.exe") ?? false;
+    return out === null || out.code !== 0 || out.stdout.includes("Melody Mania.exe");
   }
-  if (process.platform === "linux") {
-    return (await run("pgrep", ["-f", "Melody Mania"])) !== null;
+  if (platform === "linux") {
+    // pgrep exits 1 when nothing matches.
+    const out = await run("pgrep", ["-f", "Melody Mania"]);
+    return out === null || out.code !== 1;
   }
   return false;
 };
@@ -78,5 +93,5 @@ export const melodyManiaInstallMod = () =>
   installModForApp({
     dataDir: dataDir(),
     bundledDir: bundledModDir(),
-    isRunning: isMelodyManiaRunning,
+    isRunning: () => isMelodyManiaRunning(),
   });
