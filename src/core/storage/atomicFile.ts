@@ -20,14 +20,23 @@ export const serializeFile = <T>(
   return next;
 };
 
-/** A unique sibling temporary file keeps the previous file intact on failed writes. */
+/**
+ * A unique sibling temporary file keeps the previous file intact on failed
+ * writes. Strings are written as UTF-8, bytes verbatim.
+ */
 export const atomicWrite = async (
   path: string,
-  contents: string,
+  contents: string | Uint8Array,
 ): Promise<void> => {
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temporary, contents, { encoding: "utf8", mode: 0o600 });
+    await writeFile(
+      temporary,
+      contents,
+      typeof contents === "string"
+        ? { encoding: "utf8", mode: 0o600 }
+        : { mode: 0o600 },
+    );
     await rename(temporary, path);
   } finally {
     await rm(temporary, { force: true });
