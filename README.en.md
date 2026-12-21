@@ -48,6 +48,7 @@ Your favourite song isn't in the database? Then **create it yourself:** the AI s
 - **Faceted filters:** language, genre, year range, and text search can be combined; dropdown counts adapt to the current selection; multilingual songs appear under each of their languages. Sort A–Z, by year, or newest first. Infinite scrolling instead of page limits.
 - **Genre enrichment:** fill in missing genres (and years) via an online database — choose Deezer (no login), Last.fm (API key), or MusicBrainz. Runs in the background, can be cancelled at any time, and resumes seamlessly on next launch. Can write directly back into the song.txt files (#GENRE) on request.
 - **Video repair:** finds missing/broken videos and re-downloads only those — metadata stays untouched.
+- **Separate tracks:** Creates a vocals and an instrumental track (OGG) for every song and links them in the song.txt. Runs from the library tools, can be cancelled and resumes later.
 
 ### Convenience
 - **Everything automatic:** the app sets up your USDB account, yt-dlp, and ffmpeg itself — no manual setup needed.

@@ -587,6 +587,36 @@ export const en: Katalog = {
     duplicateHint:
       "Identical names can also stand for different versions or duets. Please compare before deleting.",
     openFolder: "Open folder",
+    stems: {
+      heading: "Separate tracks",
+      intro:
+        "Creates a vocals and an instrumental track (OGG) for every song and links them in the song.txt.",
+      plan: (open: number, alreadyDone: number, gb: string) =>
+        `${open} ${open === 1 ? "song" : "songs"} open · ${alreadyDone} already done · about ${gb} GB of disk space`,
+      checkPlan: "Check scope",
+      planning: "Working out the scope …",
+      start: (open: number) => `Separate tracks (${open})`,
+      nothingToDo: "All songs already have separated tracks.",
+      cancel: "Cancel",
+      progress: (i: number, n: number, artist: string, title: string) =>
+        `Song ${i} of ${n}: ${artist} – ${title}`,
+      result: (done: number, failed: number) =>
+        `${done} ${done === 1 ? "song" : "songs"} separated · ${failed} failed`,
+      failedHeading: "Failed",
+      reason: {
+        encoding: "The text file has an unreadable character encoding.",
+        audioMissing: "The audio file is missing.",
+        noAudioHeader: "The song.txt does not point to an audio file.",
+        unparsable: "The song.txt could not be read.",
+        unreadable: "The file could not be read.",
+        writeFailed: "The tracks could not be saved.",
+        audio_unreadable: "The audio file is damaged or unreadable.",
+        device_error: "The graphics card reported an error.",
+        env_missing: "The AI environment is incomplete.",
+        pipeline_failed: "The separation failed.",
+      } as Record<string, string>,
+      reasonUnknown: (code: string) => `Unknown error (${code}).`,
+    },
     noUpdates: "No USDB changes were found for the checked songs.",
     status: {
       available: "New USDB version",

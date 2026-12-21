@@ -600,6 +600,36 @@ export const de = {
     duplicateHint:
       "Gleiche Namen können auch verschiedene Versionen oder Duette bezeichnen. Bitte vor dem Löschen vergleichen.",
     openFolder: "Ordner öffnen",
+    stems: {
+      heading: "Spuren trennen",
+      intro:
+        "Erzeugt für jeden Song eine Gesangs- und eine Instrumentalspur (OGG) und trägt sie in die song.txt ein.",
+      plan: (open: number, alreadyDone: number, gb: string) =>
+        `${open} ${open === 1 ? "Song" : "Songs"} offen · ${alreadyDone} bereits fertig · ca. ${gb} GB Speicher`,
+      checkPlan: "Umfang prüfen",
+      planning: "Umfang wird ermittelt …",
+      start: (open: number) => `Spuren trennen (${open})`,
+      nothingToDo: "Alle Songs haben bereits getrennte Spuren.",
+      cancel: "Abbrechen",
+      progress: (i: number, n: number, artist: string, title: string) =>
+        `Song ${i} von ${n}: ${artist} – ${title}`,
+      result: (done: number, failed: number) =>
+        `${done} ${done === 1 ? "Song" : "Songs"} getrennt · ${failed} fehlgeschlagen`,
+      failedHeading: "Fehlgeschlagen",
+      reason: {
+        encoding: "Die Textdatei hat eine unlesbare Zeichenkodierung.",
+        audioMissing: "Die Audiodatei fehlt.",
+        noAudioHeader: "Die song.txt verweist auf keine Audiodatei.",
+        unparsable: "Die song.txt konnte nicht gelesen werden.",
+        unreadable: "Die Datei konnte nicht gelesen werden.",
+        writeFailed: "Die Spuren konnten nicht gespeichert werden.",
+        audio_unreadable: "Die Audiodatei ist beschädigt oder nicht lesbar.",
+        device_error: "Die Grafikkarte meldete einen Fehler.",
+        env_missing: "Die KI-Umgebung ist unvollständig.",
+        pipeline_failed: "Die Trennung ist fehlgeschlagen.",
+      } as Record<string, string>,
+      reasonUnknown: (code: string) => `Unbekannter Fehler (${code}).`,
+    },
     noUpdates: "Bei den geprüften Songs wurden keine USDB-Änderungen gefunden.",
     status: {
       available: "Neue USDB-Fassung",

@@ -592,6 +592,36 @@ export const es: Katalog = {
     duplicateHint:
       "Los mismos nombres también pueden corresponder a versiones distintas o a duetos. Compara antes de borrar.",
     openFolder: "Abrir carpeta",
+    stems: {
+      heading: "Separar pistas",
+      intro:
+        "Crea una pista de voz y una instrumental (OGG) para cada canción y las enlaza en el song.txt.",
+      plan: (open: number, alreadyDone: number, gb: string) =>
+        `${open} ${open === 1 ? "canción pendiente" : "canciones pendientes"} · ${alreadyDone} ya hechas · unos ${gb} GB de espacio`,
+      checkPlan: "Comprobar alcance",
+      planning: "Calculando el alcance …",
+      start: (open: number) => `Separar pistas (${open})`,
+      nothingToDo: "Todas las canciones ya tienen pistas separadas.",
+      cancel: "Cancelar",
+      progress: (i: number, n: number, artist: string, title: string) =>
+        `Canción ${i} de ${n}: ${artist} – ${title}`,
+      result: (done: number, failed: number) =>
+        `${done} ${done === 1 ? "canción separada" : "canciones separadas"} · ${failed} con error`,
+      failedHeading: "Con error",
+      reason: {
+        encoding: "El archivo de texto tiene una codificación ilegible.",
+        audioMissing: "Falta el archivo de audio.",
+        noAudioHeader: "El song.txt no apunta a ningún archivo de audio.",
+        unparsable: "No se pudo leer el song.txt.",
+        unreadable: "No se pudo leer el archivo.",
+        writeFailed: "No se pudieron guardar las pistas.",
+        audio_unreadable: "El archivo de audio está dañado o no se puede leer.",
+        device_error: "La tarjeta gráfica informó de un error.",
+        env_missing: "El entorno de IA está incompleto.",
+        pipeline_failed: "La separación ha fallado.",
+      } as Record<string, string>,
+      reasonUnknown: (code: string) => `Error desconocido (${code}).`,
+    },
     noUpdates: "No se encontraron cambios de USDB en las canciones comprobadas.",
     status: {
       available: "Nueva versión en USDB",

@@ -7,6 +7,7 @@ import type {
 import type { UsdbUpdate } from "../../../core/library/usdbUpdates.ts";
 import { thrownErrorText } from "../errorText.ts";
 import { type Katalog, useT } from "../i18n/index.tsx";
+import { StemTools } from "./StemTools.tsx";
 
 type Update = UsdbUpdate & { proposedText?: string };
 
@@ -276,6 +277,7 @@ export const LibraryTools = ({ entries }: { entries: DownloadedEntry[] }) => {
           )}
         </details>
       ))}
+      <StemTools />
     </section>
   );
 };
