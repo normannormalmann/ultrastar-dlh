@@ -5,6 +5,7 @@ source sample rate and are neither trimmed nor padded (no -af / -ss).
 """
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from .verarbeitung import _waehle_device
 
 
 class StemEncodeError(Exception):
-    """ffmpeg/ffprobe could not read or encode the audio."""
+    """ffmpeg could not read or encode the audio."""
 
 
 def _last_line(raw: bytes | str | None, fallback: str) -> str:
@@ -25,21 +26,29 @@ def _last_line(raw: bytes | str | None, fallback: str) -> str:
     return lines[-1] if lines else fallback
 
 
+# The first audio stream's rate in ffmpeg's input banner; line-bounded so a
+# video stream's numbers never match. Same pattern as core/create/media.ts.
+_AUDIO_RATE = re.compile(r"Stream #\d+:\d+[^\n]*?: Audio: [^\n]*?, (\d+) Hz")
+
+
 def _source_rate(audio: Path) -> str:
+    """Read via ffmpeg, not ffprobe: the managed tools ship ffmpeg only.
+
+    Without an output file ffmpeg exits non-zero by design, so only the
+    banner on stderr decides.
+    """
     try:
         out = subprocess.run(
-            ["ffprobe", "-v", "error", "-select_streams", "a:0",
-             "-show_entries", "stream=sample_rate", "-of", "csv=p=0", str(audio)],
-            capture_output=True, check=True, text=True,
+            ["ffmpeg", "-hide_banner", "-nostdin", "-i", str(audio)],
+            capture_output=True,
         )
     except FileNotFoundError as exc:
-        raise StemEncodeError("ffprobe wurde nicht gefunden.") from exc
-    except subprocess.CalledProcessError as exc:
-        raise StemEncodeError(_last_line(exc.stderr, f"Exit-Code {exc.returncode}")) from exc
-    rate = out.stdout.strip().splitlines()[0] if out.stdout.strip() else ""
-    if not rate.isdigit():
+        raise StemEncodeError("ffmpeg wurde nicht gefunden.") from exc
+    banner = out.stderr.decode("utf8", errors="replace") if out.stderr else ""
+    match = _AUDIO_RATE.search(banner)
+    if match is None:
         raise StemEncodeError("Abtastrate der Quelle nicht lesbar.")
-    return rate
+    return match.group(1)
 
 
 def _encode(wav: Path, rate: str, tmp: Path) -> None:
