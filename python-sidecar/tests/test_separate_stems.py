@@ -74,7 +74,7 @@ def test_instrumental_is_sum_of_non_vocal_sources(fake, tmp_path):
     assert torch.allclose(voc, torch.full_like(voc, 10 * std + mean), atol=1e-4)
     assert torch.allclose(inst, torch.full_like(inst, 6 * std + mean), atol=1e-4)
     # Float WAV for the instrumental (no rescale); vocals save is unchanged.
-    assert inst_kwargs == {"as_float": True}
+    assert inst_kwargs == {"clip": "none", "as_float": True}
     assert voc_kwargs == {}
     assert vocals.is_file() and instrumental.is_file()
     assert instrumental.name == vocals.name.replace(".wav", ".instrumental.wav")

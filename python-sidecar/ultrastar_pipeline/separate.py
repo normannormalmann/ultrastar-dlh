@@ -55,12 +55,12 @@ def separate_stems(
     vocals = quellen[vocals_idx] * referenz.std() + referenz.mean()
     instr = instr_norm * referenz.std() + referenz.mean()
 
-    # The instrumental is saved as a float WAV: the default clip="rescale"
+    # The instrumental is saved as an unclipped float WAV: the default clip="rescale"
     # would scale it down on its own when the 3-stem sum peaks above 1.0, so
     # it would end up quieter than the original (USDX crossfades the two).
     for spur, pfad, optionen in (
         (vocals, ziel, {}),
-        (instr, instrumental, {"as_float": True}),
+        (instr, instrumental, {"clip": "none", "as_float": True}),
     ):
         roh = pfad.with_suffix(".roh.wav")
         roh.parent.mkdir(parents=True, exist_ok=True)
