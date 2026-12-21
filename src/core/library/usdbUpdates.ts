@@ -61,6 +61,9 @@ const LOCAL_HEADERS = new Set([
   "BACKGROUND",
   "ENCODING",
   "RELATIVE",
+  // Stem tracks are produced locally (library tools), USDB never has them.
+  "VOCALS",
+  "INSTRUMENTAL",
 ]);
 
 /** Compare musical content, preserving meaningful syllable spaces and duet tracks. */
@@ -107,6 +110,8 @@ export const mergeUsdbText = (
     "VIDEOGAP",
     "COVER",
     "BACKGROUND",
+    "VOCALS",
+    "INSTRUMENTAL",
   ]) {
     song = withoutHeader(song, key);
     const value = headerValue(local, key);
