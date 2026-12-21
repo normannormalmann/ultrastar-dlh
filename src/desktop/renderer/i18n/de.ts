@@ -380,7 +380,7 @@ export const de = {
       done: "Fertig. Beim nächsten Start von Melody Mania aktiv.",
       doneManual: "Installiert, aber nicht automatisch eingeschaltet: bitte im Spiel unter Optionen → Mods „Vocals per Taste“ einschalten.",
       doneGameRunning: "Installiert. Melody Mania läuft gerade: im Spiel unter Optionen → Mods „Vocals per Taste“ einschalten, oder das Spiel schließen und hier erneut installieren.",
-      keys: "Im Song: F5 leiser · F6 lauter · F7 frei singen ↔ mitsingen",
+      keys: "Im Song: F5 leiser · F6 lauter · F9 frei singen ↔ mitsingen",
     },
     aiEnv: "KI-Umgebung (Song-Erstellung)",
     statusLabel: "Status:",

@@ -49,7 +49,7 @@ Your favourite song isn't in the database? Then **create it yourself:** the AI s
 - **Genre enrichment:** fill in missing genres (and years) via an online database — choose Deezer (no login), Last.fm (API key), or MusicBrainz. Runs in the background, can be cancelled at any time, and resumes seamlessly on next launch. Can write directly back into the song.txt files (#GENRE) on request.
 - **Video repair:** finds missing/broken videos and re-downloads only those — metadata stays untouched.
 - **Separate tracks:** Creates a vocals and an instrumental track (OGG) for every song and links them in the song.txt. Runs from the library tools, can be cancelled and resumes later.
-- **Live vocals in Melody Mania:** A mod the app installs controls the original vocals during a song with F5/F6/F7: quieter, louder, sing freely ↔ sing along.
+- **Live vocals in Melody Mania:** A mod the app installs controls the original vocals during a song with F5/F6/F9: quieter, louder, sing freely ↔ sing along.
 
 ### Convenience
 - **Everything automatic:** the app sets up your USDB account, yt-dlp, and ffmpeg itself — no manual setup needed.

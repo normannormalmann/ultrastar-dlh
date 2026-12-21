@@ -105,7 +105,7 @@ public class VocalsHotkeysBehaviour : MonoBehaviour, INeedInjection
     {
         bool pressed = keyboard.f5Key.wasPressedThisFrame
                        || keyboard.f6Key.wasPressedThisFrame
-                       || keyboard.f7Key.wasPressedThisFrame;
+                       || keyboard.f9Key.wasPressedThisFrame;
         if (pressed && !hasStems)
         {
             NotificationManager.CreateNotification(Translation.Of("Keine getrennten Spuren für diesen Song"));
@@ -116,7 +116,7 @@ public class VocalsHotkeysBehaviour : MonoBehaviour, INeedInjection
             return;
         }
 
-        if (keyboard.f7Key.wasPressedThisFrame)
+        if (keyboard.f9Key.wasPressedThisFrame)
         {
             if (target > 0)
             {

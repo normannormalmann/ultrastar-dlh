@@ -48,11 +48,11 @@ Tasten den Gesangsanteil darin.
 - Tasten (in den Mod-Einstellungen des Spiels änderbar):
   - **F5:** Vocals −10 %.
   - **F6:** Vocals +10 %.
-  - **F7:** Umschalter. Steht der Wert über 0, geht er auf 0 („frei singen“). Steht er auf 0,
+  - **F9:** Umschalter. Steht der Wert über 0, geht er auf 0 („frei singen“). Steht er auf 0,
     geht er auf den letzten Wert über 0 zurück, auf 99 %, wenn es keinen gab.
 - **Weich statt sprunghaft** (Wunsch des Nutzers: „Das soll wirklich smooth werden“):
   - Jede Änderung setzt nur einen Zielwert. Die Mod führt `VocalsAudioVolumePercent` Bild für
-    Bild dorthin: F5/F6 brauchen etwa 150 ms, der Umschalter F7 blendet in etwa 400 ms über.
+    Bild dorthin: F5/F6 brauchen etwa 150 ms, der Umschalter F9 blendet in etwa 400 ms über.
     Damit gibt es weder Klicks noch harte Sprünge; die Gesangsspur läuft bei 0 % stumm weiter.
   - Taste gedrückt halten regelt weiter: etwa 25 % pro Sekunde, nach einer kurzen
     Anlaufverzögerung von 300 ms.
@@ -82,7 +82,7 @@ Tasten den Gesangsanteil darin.
 
 ## Meine Entscheidungen (bitte prüfen)
 
-- Tasten F5/F6/F7 und Schritte von 10 %.
+- Tasten F5/F6/F9 und Schritte von 10 %.
 - Der Wert ist global, nicht pro Sänger. Die Einblendung beim Songstart gleicht das aus.
 - Installation über die App, damit andere Nutzer der App die Mod nicht von Hand kopieren müssen.
 
@@ -98,14 +98,14 @@ Tasten den Gesangsanteil darin.
 - Datenordner von Melody Mania (auf dem Rechner geprüft):
   `%USERPROFILE%\AppData\LocalLow\melodymania\Melody Mania` (Linux:
   `~/.config/unity3d/melodymania/Melody Mania`); Mods liegen in `Mods/<Name>/` mit `modinfo.yml`.
-- F5, F6, F7 sind im Spiel unbelegt (belegt sind F1, F2, F8, F10, F11).
+- F5, F6, F9 sind im Spiel unbelegt (belegt sind F1, F2, F8, F10, F11).
 - `NotificationManager` stapelt Meldungen und kann keine aktualisieren. Deshalb erscheint eine
   Meldung erst, wenn das Gleiten zur Ruhe gekommen ist: höchstens eine pro Tastendruck bzw. pro
   Halten.
 - Bei ≥ 100 % spielt das Spiel das Original. Der Wechsel von 100 % abwärts startet die Spuren neu
   und springt an die Songstelle (möglicher Knackser). Deshalb regelt die Mod höchstens bis 99 %.
   Beim Songstart setzt sie 100 % still auf 99 %, wenn der Song Spuren hat; 99 % und 100 % klingen
-  gleich. F7 „voll“ heißt 99 %.
+  gleich. F9 „voll“ heißt 99 %.
 - `modinfo.yml` braucht `requiredAssemblies: [Unity.InputSystem]` für die Tastatur.
 
 ## Prüfung

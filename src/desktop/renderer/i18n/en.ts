@@ -369,7 +369,7 @@ export const en: Katalog = {
       done: "Done. Active the next time Melody Mania starts.",
       doneManual: "Installed, but not enabled automatically: please enable “Vocals per Taste” in the game under Options → Mods.",
       doneGameRunning: "Installed. Melody Mania is running: enable “Vocals per Taste” in the game under Options → Mods, or close the game and install again here.",
-      keys: "During a song: F5 quieter · F6 louder · F7 sing freely ↔ sing along",
+      keys: "During a song: F5 quieter · F6 louder · F9 sing freely ↔ sing along",
     },
     aiEnv: "AI environment (song creation)",
     statusLabel: "Status:",
