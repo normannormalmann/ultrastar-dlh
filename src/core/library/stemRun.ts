@@ -1,12 +1,16 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
-import { sanitizeForPath } from "../download/naming.ts";
 import { decodeSongBytes } from "../edit/songFile.ts";
 import { atomicWrite } from "../storage/atomicFile.ts";
 import { safeSongFile } from "./inspect.ts";
 import { type ScannedSong, scanUltraStarSongs } from "./songScan.ts";
-import { type StemFiles, stemState, withStemHeaders } from "./stemHeaders.ts";
+import {
+  type StemFiles,
+  stemFileNames,
+  stemState,
+  withStemHeaders,
+} from "./stemHeaders.ts";
 
 /**
  * Why a txt did not get stems. Reasons: a separator error `kind`
@@ -207,12 +211,9 @@ const pickNames = async (
   produced: ReadonlySet<string>,
 ): Promise<{ vocals: string; instrumental: string; adopt: boolean }> => {
   const first = group.songs[0] as ScannedSong;
-  const base = sanitizeForPath(`${first.artist} - ${first.title}`);
   const refs = await referencedFiles(group.songDir);
   for (let n = 1; ; n++) {
-    const suffix = n === 1 ? "" : ` (${n})`;
-    const vocals = `${base}${suffix} [Vocals].ogg`;
-    const instrumental = `${base}${suffix} [Instrumental].ogg`;
+    const { vocals, instrumental } = stemFileNames(first.artist, first.title, n);
     const paths = [vocals, instrumental].map((f) => join(group.songDir, f));
     const [v, i] = await Promise.all(paths.map(entryAt));
     if (v === "free" && i === "free") return { vocals, instrumental, adopt: false };

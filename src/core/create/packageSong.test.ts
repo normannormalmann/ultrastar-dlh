@@ -365,3 +365,127 @@ describe("assemblePackage", () => {
     expect(txt).not.toContain("#VIDEO");
   });
 });
+
+describe("assemblePackage stems", () => {
+  const VOCALS_OGG = "Interpret_-_Titel [Vocals].ogg";
+  const INSTRUMENTAL_OGG = "Interpret_-_Titel [Instrumental].ogg";
+
+  /** Writes "ogg(<input bytes>)" to the last argument, like an encode would. */
+  const fakeFfmpeg = (aufrufe: string[][], scheitertBei?: string) =>
+    async (args: string[]) => {
+      aufrufe.push(args);
+      const eingabe = args[args.indexOf("-i") + 1] as string;
+      if (scheitertBei && eingabe.endsWith(scheitertBei)) {
+        throw new Error("ffmpeg endete mit 1");
+      }
+      await writeFile(
+        args[args.length - 1] as string,
+        `ogg(${await readFile(eingabe, "utf8")})`,
+      );
+    };
+
+  const mitStems = async () => {
+    const { library, jobDir } = await aufbau();
+    await writeFile(join(jobDir, "vocals.wav"), "voc");
+    await writeFile(join(jobDir, "instrumental.wav"), "inst");
+    return { library, jobDir };
+  };
+
+  it("packageSongCopiesBothStems: encodes both WAVs at the source rate and references them", async () => {
+    const { library, jobDir } = await mitStems();
+    const aufrufe: string[][] = [];
+    const proben: string[] = [];
+    const ergebnis = await Effect.runPromise(
+      assemblePackage({
+        ...basis(library, jobDir),
+        deps: {
+          findCoverFn: () => Effect.succeed(null),
+          runFfmpeg: fakeFfmpeg(aufrufe),
+          probeSampleRate: async (pfad: string) => {
+            proben.push(pfad);
+            return 48000;
+          },
+        },
+      }),
+    );
+    expect(proben).toEqual([join(jobDir, "audio.m4a")]);
+    expect(
+      await readFile(join(ergebnis.songDir, VOCALS_OGG), "utf8"),
+    ).toBe("ogg(voc)");
+    expect(
+      await readFile(join(ergebnis.songDir, INSTRUMENTAL_OGG), "utf8"),
+    ).toBe("ogg(inst)");
+    for (const args of aufrufe) {
+      expect(args.join(" ")).toContain("-ar 48000 -c:a libvorbis -q:a 5 -f ogg");
+    }
+    const dateien = await readdir(ergebnis.songDir);
+    expect(dateien.some((d) => d.includes(".part"))).toBe(false);
+    const txt = await readFile(join(ergebnis.songDir, "song.txt"), "utf8");
+    expect(txt).toContain(
+      `#MP3:video.mp4\n#VOCALS:${VOCALS_OGG}\n#INSTRUMENTAL:${INSTRUMENTAL_OGG}\n`,
+    );
+    expect(ergebnis.warnungen).not.toContain("stemsNotCreated");
+  });
+
+  it("ships neither stem nor header when one encode fails", async () => {
+    const { library, jobDir } = await mitStems();
+    const ergebnis = await Effect.runPromise(
+      assemblePackage({
+        ...basis(library, jobDir),
+        deps: {
+          findCoverFn: () => Effect.succeed(null),
+          runFfmpeg: fakeFfmpeg([], "instrumental.wav"),
+          probeSampleRate: async () => 44100,
+        },
+      }),
+    );
+    const dateien = await readdir(ergebnis.songDir);
+    expect(dateien.filter((d) => d.endsWith(".ogg"))).toEqual([]);
+    expect(dateien.some((d) => d.includes(".part"))).toBe(false);
+    const txt = await readFile(join(ergebnis.songDir, "song.txt"), "utf8");
+    expect(txt).not.toContain("#VOCALS:");
+    expect(txt).not.toContain("#INSTRUMENTAL:");
+    expect(ergebnis.warnungen).toContain("stemsNotCreated");
+  });
+
+  it("skips stems without the instrumental WAV and still packages the song", async () => {
+    const { library, jobDir } = await aufbau();
+    await writeFile(join(jobDir, "vocals.wav"), "voc");
+    const aufrufe: string[][] = [];
+    const ergebnis = await Effect.runPromise(
+      assemblePackage({
+        ...basis(library, jobDir),
+        deps: {
+          findCoverFn: () => Effect.succeed(null),
+          runFfmpeg: fakeFfmpeg(aufrufe),
+          probeSampleRate: async () => 44100,
+        },
+      }),
+    );
+    expect(aufrufe).toEqual([]);
+    const txt = await readFile(join(ergebnis.songDir, "song.txt"), "utf8");
+    expect(txt).not.toContain("#VOCALS:");
+    expect(ergebnis.warnungen).toContain("stemsNotCreated");
+  });
+
+  it("skips stems when the source sample rate cannot be read", async () => {
+    const { library, jobDir } = await mitStems();
+    const aufrufe: string[][] = [];
+    const ergebnis = await Effect.runPromise(
+      assemblePackage({
+        ...basis(library, jobDir),
+        deps: {
+          findCoverFn: () => Effect.succeed(null),
+          runFfmpeg: fakeFfmpeg(aufrufe),
+          probeSampleRate: async () => {
+            throw new Error("no audio stream");
+          },
+        },
+      }),
+    );
+    expect(aufrufe).toEqual([]);
+    const dateien = await readdir(ergebnis.songDir);
+    expect(dateien.filter((d) => d.endsWith(".ogg"))).toEqual([]);
+    expect(ergebnis.warnungen).toContain("stemsNotCreated");
+  });
+});

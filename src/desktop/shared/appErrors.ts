@@ -20,6 +20,7 @@ export const APP_ERROR_CODES = [
   // without the piece named here.
   "coverChosenMissing",
   "coverNotFound",
+  "stemsNotCreated",
   "coverDownloadFailed",
   "trackingFailed",
   "creationBusy",

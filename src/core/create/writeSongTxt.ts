@@ -6,6 +6,9 @@ export type TxtHeaderInput = {
   artist: string;
   title: string;
   mp3: string;
+  /** Bare stem file names; both or neither (the packager guarantees it). */
+  vocals?: string;
+  instrumental?: string;
   language?: string;
   genre?: string;
   year?: number;
@@ -29,6 +32,10 @@ export const renderSongTxt = (
     `#ARTIST:${headers.artist}`,
     `#MP3:${headers.mp3}`,
   ];
+  if (headers.vocals && headers.instrumental) {
+    zeilen.push(`#VOCALS:${headers.vocals}`);
+    zeilen.push(`#INSTRUMENTAL:${headers.instrumental}`);
+  }
 
   // Der Job traegt den ISO-Code, weil die Pipeline ihn braucht; die
   // Kopfzeile will den Namen, wie ihn die Songdatenbank schreibt.

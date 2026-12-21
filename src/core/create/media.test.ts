@@ -3,7 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
-import { acquireMedia, videoIdAusLink } from "./media.ts";
+import {
+  acquireMedia,
+  sampleRateFromBanner,
+  videoIdAusLink,
+} from "./media.ts";
 
 const jobDir = async (): Promise<string> =>
   mkdtemp(join(tmpdir(), "media-test-"));
@@ -209,5 +213,21 @@ describe("acquireMedia", () => {
     if (fehler._tag === "Left") {
       expect(fehler.left.kind).toBe("UnreadableFile");
     }
+  });
+});
+
+describe("sampleRateFromBanner", () => {
+  it("reads the first audio stream's rate, past a video stream", () => {
+    const banner = [
+      "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'video.mp4':",
+      "  Stream #0:0[0x1](und): Video: h264 (High), yuv420p, 1920x1080, 30000 Hz, 25 fps",
+      "  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 128 kb/s (default)",
+      "At least one output file must be specified",
+    ].join("\n");
+    expect(sampleRateFromBanner(banner)).toBe(48000);
+  });
+
+  it("returns null without an audio stream", () => {
+    expect(sampleRateFromBanner("Stream #0:0: Video: h264, 25 fps")).toBeNull();
   });
 });

@@ -1,8 +1,28 @@
+import { sanitizeForPath } from "../download/naming";
 import { decodeSongBytes } from "../edit/songFile";
 import { safeSongFile } from "./inspect";
 
 export type StemFiles = { vocals: string; instrumental: string }; // bare file names
 export type StemState = "done" | "open";
+
+/**
+ * The agreed stem names: "<Artist> - <Title> [Vocals].ogg" and
+ * "… [Instrumental].ogg", sanitized like folder names. n > 1 adds " (n)" to
+ * both, for when a name is already taken. Shared by the library run and the
+ * creation packager so both produce the same files.
+ */
+export const stemFileNames = (
+  artist: string,
+  title: string,
+  n = 1,
+): StemFiles => {
+  const base = sanitizeForPath(`${artist} - ${title}`);
+  const suffix = n === 1 ? "" : ` (${n})`;
+  return {
+    vocals: `${base}${suffix} [Vocals].ogg`,
+    instrumental: `${base}${suffix} [Instrumental].ogg`,
+  };
+};
 
 // Windows-1252 code points in 0x80-0x9F that differ from Latin-1.
 const CP1252_HIGH: Record<number, number> = {

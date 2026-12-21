@@ -30,10 +30,17 @@ def test_verarbeite_auftrag_happy_path_smoke(tmp_path, monkeypatch, capsys, conf
     monkeypatch.setattr("ultrastar_pipeline.verarbeitung._erkenne_bpm", lambda _: 120.0)
     monkeypatch.setattr("ultrastar_pipeline.verarbeitung.audio_fingerprint", lambda _: "hashX")
 
-    # Stub separate to return a dummy file
+    # Stub separate_stems to return dummy files; the instrumental sits in a
+    # cache dir like the real one, so it has to be copied next to the output.
     dummy_vocals = tmp_path / "vocals.wav"
     dummy_vocals.write_bytes(b"vocal")
-    monkeypatch.setattr("ultrastar_pipeline.verarbeitung.separate", lambda *_: dummy_vocals)
+    dummy_instrumental = tmp_path / "cache_stub" / "x.instrumental.wav"
+    dummy_instrumental.parent.mkdir()
+    dummy_instrumental.write_bytes(b"instrumental")
+    monkeypatch.setattr(
+        "ultrastar_pipeline.verarbeitung.separate_stems",
+        lambda *_: (dummy_vocals, dummy_instrumental),
+    )
 
     # Stub transcribe module with SimpleNamespace
     def stub_transcribe(*_):
@@ -117,6 +124,7 @@ def test_verarbeite_auftrag_happy_path_smoke(tmp_path, monkeypatch, capsys, conf
     assert all(n["pitchStatus"] == "missing" and n["confidence"] == 0 for n in data["notes"])
     assert all(n["timingConfidence"] == 0.8 for n in data["notes"])
     assert (out.parent / "vocals.wav").read_bytes() == dummy_vocals.read_bytes()
+    assert (out.parent / "instrumental.wav").read_bytes() == b"instrumental"
 
 
 def _auftrag_ohne_bpm(tmp_path: Path) -> Auftrag:

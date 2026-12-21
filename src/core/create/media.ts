@@ -64,7 +64,7 @@ export const videoIdAusLink = (url: string): string | null => {
 };
 
 /** ffmpeg lives on PATH: managedBinDir() is prepended by the desktop main. */
-const ffmpegStandard = (args: string[], signal?: AbortSignal): Promise<void> =>
+export const ffmpegStandard = (args: string[], signal?: AbortSignal): Promise<void> =>
   new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(new Error("Cancelled"));
@@ -91,6 +91,43 @@ const ffmpegStandard = (args: string[], signal?: AbortSignal): Promise<void> =>
     kind.on("close", (code) =>
       code === 0 ? resolve() : reject(new Error(`ffmpeg endete mit ${code}`)),
     );
+  });
+
+/** The "48000 Hz" of the first audio stream in ffmpeg's input banner. */
+export const sampleRateFromBanner = (banner: string): number | null => {
+  const treffer = /Stream #\d+:\d+[^\n]*?: Audio: [^\n]*?, (\d+) Hz/.exec(
+    banner,
+  );
+  return treffer ? Number(treffer[1]) : null;
+};
+
+/**
+ * The sample rate of a file's first audio stream. Read from ffmpeg's banner
+ * rather than ffprobe: the managed tools ship ffmpeg only. ffmpeg without an
+ * output exits non-zero by design, so only the banner decides.
+ */
+export const probeSampleRateStandard = (pfad: string): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const kind = spawn("ffmpeg", ["-hide_banner", "-nostdin", "-i", pfad], {
+      stdio: ["ignore", "ignore", "pipe"],
+      windowsHide: true,
+    });
+    let stderr = "";
+    const timer = setTimeout(() => kind.kill(), 30_000);
+    kind.stderr?.setEncoding("utf8");
+    kind.stderr?.on("data", (teil: string) => {
+      stderr += teil;
+    });
+    kind.on("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+    kind.on("close", () => {
+      clearTimeout(timer);
+      const rate = sampleRateFromBanner(stderr);
+      if (rate) resolve(rate);
+      else reject(new Error("Abtastrate der Quelle nicht lesbar."));
+    });
   });
 
 /** Best-effort: a missing thumbnail costs a warning, never the job. */

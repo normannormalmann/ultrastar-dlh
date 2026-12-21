@@ -25,7 +25,7 @@ from .contract import baue_song_data
 from .notes import build_notes, export_bpm, NoteTimingError, STAGE_VERSION as NOTES_STAGE_VERSION
 from .pitch import STAGE_VERSION as PITCH_STAGE_VERSION, track_pitch
 from .progress import emit_error, emit_progress
-from .separate import STAGE_VERSION as SEPARATE_STAGE_VERSION, separate
+from .separate import STAGE_VERSION as SEPARATE_STAGE_VERSION, separate_stems
 from .syllables import has_dictionary
 from .tempo import korrigiere_tempo
 from .transcribe import STAGE_VERSION as TRANSCRIBE_STAGE_VERSION
@@ -235,7 +235,7 @@ def verarbeite_auftrag(auftrag: Auftrag) -> int:
         emit_progress("tempo", 1.0)
 
         fingerprint = audio_fingerprint(auftrag.audio)
-        vocals = separate(auftrag.audio, auftrag.work_dir, fingerprint, device)
+        vocals, instrumental = separate_stems(auftrag.audio, auftrag.work_dir, fingerprint, device)
 
         transkript = transcribe.transcribe(vocals, auftrag.language, auftrag.work_dir, fingerprint, device)
         flach = [wort for zeile in zeilen for wort in zeile.split()]
@@ -361,6 +361,11 @@ def verarbeite_auftrag(auftrag: Auftrag) -> int:
     stem = auftrag.out.parent / "vocals.wav"
     if vocals.resolve() != stem.resolve():
         copyfile(vocals, stem)
+    # The instrumental rides along for the packager, which encodes both stems
+    # to OGG for #VOCALS/#INSTRUMENTAL. Readers of vocals.wav are unaffected.
+    begleitung = auftrag.out.parent / "instrumental.wav"
+    if instrumental.resolve() != begleitung.resolve():
+        copyfile(instrumental, begleitung)
     trace = {"midiOffset": MIDI_NULLAGE, "points": [
         {"ms": round(p.time * 1000, 3), "pitch": p.midi - MIDI_NULLAGE}
         for p in verlauf if p.voiced

@@ -693,6 +693,8 @@ export const en: Katalog = {
         "yt-dlp or ffmpeg is not installed. Downloads are disabled (Settings → Tools).",
       coverChosenMissing: "The chosen image no longer exists — package without a cover.",
       coverNotFound: "No cover found — package without a cover.",
+      stemsNotCreated:
+        "The vocal and instrumental tracks could not be created — song saved without them (“Separate tracks” can add them later).",
       coverDownloadFailed: "Cover could not be downloaded",
       trackingFailed: "Download ok, but the library entry could not be saved",
     },

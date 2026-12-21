@@ -170,3 +170,22 @@ describe("renderSongTxt", () => {
     );
   });
 });
+
+describe("renderSongTxt stem headers", () => {
+  it("writesStemHeadersWhenGiven: #VOCALS and #INSTRUMENTAL follow #MP3", () => {
+    const zeilen = renderSongTxt(daten, {
+      ...headers,
+      vocals: "A - B [Vocals].ogg",
+      instrumental: "A - B [Instrumental].ogg",
+    }).split("\n");
+    const mp3 = zeilen.indexOf("#MP3:Testlied.ogg");
+    expect(zeilen[mp3 + 1]).toBe("#VOCALS:A - B [Vocals].ogg");
+    expect(zeilen[mp3 + 2]).toBe("#INSTRUMENTAL:A - B [Instrumental].ogg");
+  });
+
+  it("omitsStemHeadersWhenAbsent", () => {
+    const txt = renderSongTxt(daten, headers);
+    expect(txt).not.toContain("#VOCALS:");
+    expect(txt).not.toContain("#INSTRUMENTAL:");
+  });
+});

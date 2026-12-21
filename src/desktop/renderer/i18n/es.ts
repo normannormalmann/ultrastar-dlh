@@ -698,6 +698,8 @@ export const es: Katalog = {
         "yt-dlp o ffmpeg no está instalado. Las descargas están desactivadas (Ajustes → Herramientas).",
       coverChosenMissing: "La imagen elegida ya no existe; paquete sin portada.",
       coverNotFound: "No se encontró portada; paquete sin portada.",
+      stemsNotCreated:
+        "No se pudieron crear las pistas de voz e instrumental; canción guardada sin ellas («Separar pistas» puede añadirlas después).",
       coverDownloadFailed: "No se pudo descargar la portada",
       trackingFailed: "Descarga correcta, pero no se pudo guardar la entrada en la biblioteca",
     },

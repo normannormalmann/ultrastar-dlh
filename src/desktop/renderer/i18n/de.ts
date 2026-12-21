@@ -708,6 +708,8 @@ export const de = {
         "yt-dlp oder ffmpeg ist nicht installiert. Downloads sind deaktiviert (Einstellungen → Tools).",
       coverChosenMissing: "Das gewählte Bild ist nicht mehr vorhanden — Paket ohne Cover.",
       coverNotFound: "Kein Cover gefunden — Paket ohne Cover.",
+      stemsNotCreated:
+        "Gesangs- und Instrumentalspur konnten nicht erzeugt werden — Song ohne Spuren gespeichert („Spuren trennen“ holt das nach).",
       coverDownloadFailed: "Cover konnte nicht geladen werden",
       trackingFailed: "Download ok, aber der Bibliothekseintrag konnte nicht gespeichert werden",
     },

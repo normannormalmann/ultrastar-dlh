@@ -5,12 +5,25 @@
 // song behind for the library scan to trip over.
 import { ORIGINAL_PITCH_FILE, VOCALS_FILE } from "../edit/originalVocal.ts";
 import { existsSync } from "node:fs";
-import { copyFile, cp, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  cp,
+  mkdir,
+  rename,
+  rm,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
 import { Effect } from "effect";
 import { findCover } from "../api/artwork/coverArtArchive.ts";
 import { type FolderLayout, songRelativePath } from "../download/naming.ts";
-import type { AcquiredMedia } from "./media.ts";
+import { type StemFiles, stemFileNames } from "../library/stemHeaders.ts";
+import {
+  type AcquiredMedia,
+  ffmpegStandard,
+  probeSampleRateStandard,
+} from "./media.ts";
 import type { SongData } from "./songData.ts";
 import { renderSongTxt } from "./writeSongTxt.ts";
 import {
@@ -36,7 +49,14 @@ export type PackageDeps = {
   findCoverFn?: typeof findCover;
   /** Injected so the test can make the move fail without a full disk. */
   verschiebe?: (von: string, nach: string) => Promise<void>;
+  /** The stem encode; tests pass a fake ffmpeg. */
+  runFfmpeg?: (args: string[]) => Promise<void>;
+  /** Sample rate of the song's audio, which the stems keep. */
+  probeSampleRate?: (pfad: string) => Promise<number>;
 };
+
+/** Written by the sidecar next to song_data.json, beside vocals.wav. */
+export const INSTRUMENTAL_FILE = "instrumental.wav";
 
 export type PackageOptions = {
   songData: SongData;
@@ -119,7 +139,67 @@ export const verschiebeStandard = async (
  * sentence. "coverChosenMissing": the user picked an image that is gone;
  * "coverNotFound": no candidate at all.
  */
-export type PackageWarning = "coverChosenMissing" | "coverNotFound";
+export type PackageWarning =
+  | "coverChosenMissing"
+  | "coverNotFound"
+  | "stemsNotCreated";
+
+/**
+ * Encodes the pipeline's vocals and instrumental WAVs into the song folder
+ * as OGG, the same way the library stem run does (libvorbis q5 at the source
+ * audio's sample rate, neither trimmed nor padded). Best-effort: any failure
+ * returns null and leaves no stem behind - both files or neither, so the txt
+ * never references a lone stem. The library run picks such a song up later.
+ * The part files sit in the target folder, so the renames never cross a drive.
+ */
+const packStems = async (
+  jobDir: string,
+  zielDir: string,
+  quellAudio: string,
+  namen: StemFiles,
+  runFfmpeg: (args: string[]) => Promise<void>,
+  probeSampleRate: (pfad: string) => Promise<number>,
+): Promise<StemFiles | null> => {
+  const wavs = [VOCALS_FILE, INSTRUMENTAL_FILE].map((f) => join(jobDir, f));
+  if (!wavs.every((w) => existsSync(w))) return null;
+  const ziele = [namen.vocals, namen.instrumental].map((n) => join(zielDir, n));
+  const teile = [namen.vocals, namen.instrumental].map((n) =>
+    join(zielDir, `.${n}.part.ogg`),
+  );
+  const fertig: string[] = [];
+  try {
+    const rate = String(await probeSampleRate(quellAudio));
+    for (const [i, wav] of wavs.entries()) {
+      await runFfmpeg([
+        "-nostdin",
+        "-loglevel",
+        "error",
+        "-i",
+        wav,
+        "-ar",
+        rate,
+        "-c:a",
+        "libvorbis",
+        "-q:a",
+        "5",
+        "-f",
+        "ogg",
+        teile[i] as string,
+      ]);
+    }
+    // Both encodes succeeded: publish the pair back to back.
+    for (const [i, teil] of teile.entries()) {
+      await rename(teil, ziele[i] as string);
+      fertig.push(ziele[i] as string);
+    }
+    return namen;
+  } catch {
+    for (const datei of [...teile, ...fertig]) {
+      await unlink(datei).catch(() => {});
+    }
+    return null;
+  }
+};
 
 export const assemblePackage = (
   opts: PackageOptions,
@@ -131,6 +211,10 @@ export const assemblePackage = (
     const warnungen: PackageWarning[] = [];
     const findCoverFn = opts.deps?.findCoverFn ?? findCover;
     const verschiebe = opts.deps?.verschiebe ?? verschiebeStandard;
+    const runFfmpeg =
+      opts.deps?.runFfmpeg ?? ((args: string[]) => ffmpegStandard(args));
+    const probeSampleRate =
+      opts.deps?.probeSampleRate ?? probeSampleRateStandard;
     const rohbau = join(opts.jobDir, "paket");
 
     // The Cover Art Archive outranks the thumbnail: a real album cover is
@@ -183,10 +267,24 @@ export const assemblePackage = (
           if (existsSync(source))
             await copyFile(source, join(rohbau, artifact));
         }
+        // The folder is fresh, so the agreed names cannot be taken: the
+        // song's own files are song.txt, video.mp4/audio.*, cover.jpg and
+        // the pipeline artifacts.
+        const stems = await packStems(
+          opts.jobDir,
+          rohbau,
+          opts.medien.audioPath,
+          stemFileNames(opts.meta.artist, opts.meta.title),
+          runFfmpeg,
+          probeSampleRate,
+        );
+        if (!stems) warnungen.push("stemsNotCreated");
         const txt = renderSongTxt(opts.songData, {
           artist: opts.meta.artist,
           title: opts.meta.title,
           mp3: mediendatei,
+          vocals: stems?.vocals,
+          instrumental: stems?.instrumental,
           genre: opts.meta.genre,
           year: opts.meta.year,
           creator: opts.meta.creator,
