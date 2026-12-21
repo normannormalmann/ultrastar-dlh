@@ -1,0 +1,77 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
+import { scanUltraStarSongs } from "./songScan.ts";
+
+const roots: string[] = [];
+afterAll(async () => {
+  for (const root of roots) await rm(root, { recursive: true, force: true });
+});
+
+const body = "#BPM:120\n#GAP:0\n: 0 4 5 la\nE\n";
+const txt = (headers: string[]) => `${headers.join("\n")}\n${body}`;
+const tmp = async () => {
+  const root = await mkdtemp(join(tmpdir(), "ultrastar-songscan-"));
+  roots.push(root);
+  return root;
+};
+const scan = (root: string) => Effect.runPromise(scanUltraStarSongs(root));
+
+test("findsSongTxtAndForeignNames", async () => {
+  const root = await tmp();
+  await mkdir(join(root, "a"));
+  await mkdir(join(root, "b"));
+  await writeFile(join(root, "a", "song.txt"), txt(["#TITLE:T1", "#ARTIST:A1", "#MP3:x.mp3"]));
+  await writeFile(join(root, "a", "x.mp3"), "audio");
+  await writeFile(join(root, "b", "A - B.txt"), txt(["#TITLE:B", "#ARTIST:A", "#MP3:y.mp3"]));
+  await writeFile(join(root, "b", "y.mp3"), "audio");
+  const { songs, skipped } = await scan(root);
+  expect(skipped).toEqual([]);
+  expect(songs.map((s) => s.title)).toEqual(["T1", "B"]);
+  expect(songs[0]?.artist).toBe("A1");
+  expect(songs[0]?.songDir).toBe(join(root, "a"));
+});
+
+test("ignoresReadme", async () => {
+  const root = await tmp();
+  await writeFile(join(root, "readme.txt"), "just some words\n");
+  const { songs, skipped } = await scan(root);
+  expect(songs).toEqual([]);
+  expect(skipped).toEqual([]);
+});
+
+test("audioWinsOverMp3", async () => {
+  const root = await tmp();
+  await writeFile(join(root, "song.txt"), txt(["#TITLE:T", "#ARTIST:A", "#MP3:old.mp3", "#AUDIO:new.ogg"]));
+  await writeFile(join(root, "old.mp3"), "a");
+  await writeFile(join(root, "new.ogg"), "b");
+  const { songs } = await scan(root);
+  expect(songs[0]?.audioPath.endsWith("new.ogg")).toBe(true);
+});
+
+test("reportsMissingAudio", async () => {
+  const root = await tmp();
+  await writeFile(join(root, "song.txt"), txt(["#TITLE:T", "#ARTIST:A", "#MP3:gone.mp3"]));
+  const { songs, skipped } = await scan(root);
+  expect(songs).toEqual([]);
+  expect(skipped).toEqual([{ file: join(root, "song.txt"), reason: "audioMissing" }]);
+});
+
+test("reportsNoAudioHeader", async () => {
+  const root = await tmp();
+  await writeFile(join(root, "song.txt"), txt(["#TITLE:T", "#ARTIST:A"]));
+  const { skipped } = await scan(root);
+  expect(skipped.map((s) => s.reason)).toEqual(["noAudioHeader"]);
+});
+
+test("rejectsAudioOutsideFolder", async () => {
+  const root = await tmp();
+  await mkdir(join(root, "s"));
+  await writeFile(join(root, "x.mp3"), "audio");
+  await writeFile(join(root, "s", "song.txt"), txt(["#TITLE:T", "#ARTIST:A", "#AUDIO:../x.mp3"]));
+  const { songs, skipped } = await scan(root);
+  expect(songs).toEqual([]);
+  expect(skipped.map((s) => s.reason)).toEqual(["audioMissing"]);
+});
