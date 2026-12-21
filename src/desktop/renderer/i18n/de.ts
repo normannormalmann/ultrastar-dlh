@@ -1,6 +1,14 @@
 // src/desktop/renderer/i18n/de.ts
 // Source of truth: the shape inferred here types the English and Spanish
 // catalogs, so a key that exists only in German fails to compile.
+import type { LibraryIssue } from "../../../core/library/inspect.ts";
+
+/** The values a library finding carries; see core/library/inspect.ts. */
+type IssueInfo = Pick<
+  LibraryIssue,
+  "media" | "value" | "track" | "note" | "detail"
+>;
+
 export const de = {
   app: {
     initialising: "Initialisiere…",
@@ -97,6 +105,12 @@ export const de = {
   /** Number formatting follows the UI language, not the system. */
   locale: "de-DE",
   search: {
+    preview: "Anhören",
+    previewLabel: "Songvorschau",
+    previewLoading: "Vorschau wird geladen …",
+    previewUnavailable:
+      "Die Vorschau ist nicht verfügbar. Bitte erneut versuchen.",
+    previewClose: "Vorschau schließen",
     title: "Suche",
     artistPlaceholder: "Interpret…",
     titlePlaceholder: "Titel…",
@@ -397,6 +411,34 @@ export const de = {
     never: "Nicht mehr anzeigen",
   },
   editor: {
+    legend: {
+      normal: "Normal",
+      golden: "Golden / goldener Rap",
+      rap: "Rap",
+      freestyle: "Freestyle (transparent)",
+      overlap: "Überlappung",
+      check: "Timing / Tonhöhe prüfen",
+      sung: "Eingesungen",
+    },
+    showReference: "Originalgesang (türkise Linie)",
+    vocalOnly: "Nur Gesang",
+    analyze: "Originalgesang analysieren",
+    analyzeUpdate: "Gesangsanalyse aktualisieren",
+    pitchBase: "Tonhöhenbezug",
+    pitchBaseStandard: "Standard (C4 = 0)",
+    pitchBaseLegacy: "Ältere KI-Erstellung (C3 = 0)",
+    analysisStage: {
+      separate: "Gesang trennen …",
+      pitch: "Tonhöhen messen …",
+      prepare: "Analyse vorbereiten …",
+    },
+    analysisCancel: "Analyse abbrechen",
+    unsurePitch:
+      "Tonhöhe nicht gemessen. Freestyle wird nicht bewertet. Tonhöhe und Notentyp nach der Korrektur prüfen.",
+    unsurePitchAndTiming:
+      "Tonhöhe nicht gemessen; auch das Timing ist unsicher. Freestyle wird nicht bewertet.",
+    rate: "Tempo",
+    rateLabel: "Abspieltempo",
     open: "Bearbeiten",
     openTitle: "Noten und Sync im Korrektur-Editor bearbeiten",
     loading: "Lade Song…",
@@ -515,6 +557,67 @@ export const de = {
     voiceHint: "Die andere Stimme ist blass im Hintergrund zu sehen.",
     relativeHint: "Die Datei ist im RELATIVE-Format und wird so auch wieder gespeichert.",
   },
+  library: {
+    label: "Bibliotheksprüfung",
+    inspect: "Gültigkeit & Duplikate prüfen",
+    inspecting: "Bibliothek wird geprüft …",
+    checkUpdates: (n: number) => `USDB-Updates prüfen (${n})`,
+    stopCheck: "Prüfung stoppen",
+    usdbProgress: (current: number, total: number, running: boolean) =>
+      `USDB: ${current} / ${total}${running ? " …" : " geprüft"}`,
+    scope:
+      "Die Dateiprüfung umfasst die gesamte Bibliothek. USDB prüft die aktuell gefilterten Songs mit bekannter USDB-ID.",
+    summary: (scanned: number, issues: number, duplicates: number) =>
+      `${scanned} ${scanned === 1 ? "Song" : "Songs"} geprüft · ${issues} ${issues === 1 ? "Hinweis" : "Hinweise"} · ${duplicates} ${duplicates === 1 ? "mögliche Duplikatgruppe" : "mögliche Duplikatgruppen"}`,
+    noIssues: "Keine Fehler in den geprüften Dateien gefunden.",
+    severity: { error: "Fehler", warning: "Hinweis" },
+    media: {
+      audio: "Audio",
+      video: "Video",
+      cover: "Cover",
+      background: "Hintergrund",
+    },
+    issue: {
+      trackedMissing: (_i: IssueInfo) =>
+        "Erfasster Song: song.txt oder der Songordner fehlt.",
+      endMarkerMissing: (_i: IssueInfo) => "Abschlussmarkierung E fehlt.",
+      artistTitleMissing: (_i: IssueInfo) => "ARTIST oder TITLE fehlt.",
+      bpmInvalid: (_i: IssueInfo) => "BPM fehlt oder ist ungültig.",
+      gapInvalid: (_i: IssueInfo) => "GAP ist ungültig.",
+      audioMissing: (_i: IssueInfo) => "AUDIO/MP3 fehlt.",
+      mediaMissing: (i: IssueInfo, media: string) =>
+        `${media}: Datei fehlt, ist leer oder liegt außerhalb des Songordners (${i.value ?? ""}).`,
+      noteInvalid: (i: IssueInfo) =>
+        `Spur ${i.track ?? "?"}, Note ${i.note ?? "?"}: ungültige Notenwerte.`,
+      noteOverlap: (i: IssueInfo) =>
+        `Spur ${i.track ?? "?"}, Note ${i.note ?? "?"}: Überlappung oder falsche Reihenfolge.`,
+      unreadable: (i: IssueInfo) =>
+        `Datei kann nicht gelesen werden: ${i.detail ?? ""}`,
+    },
+    moreIssues: "Weitere Hinweise anzeigen",
+    moreDuplicates: "Weitere Duplikate anzeigen",
+    folders: (n: number) => (n === 1 ? "1 Ordner" : `${n} Ordner`),
+    duplicateHint:
+      "Gleiche Namen können auch verschiedene Versionen oder Duette bezeichnen. Bitte vor dem Löschen vergleichen.",
+    openFolder: "Ordner öffnen",
+    noUpdates: "Bei den geprüften Songs wurden keine USDB-Änderungen gefunden.",
+    status: {
+      available: "Neue USDB-Fassung",
+      unknown: "Unterschied zur aktuellen USDB-Fassung (Erstabgleich)",
+      error: "Prüfung fehlgeschlagen",
+    },
+    baseVersion: "Gespeicherte USDB-Ausgangsfassung",
+    localVersion: "Meine lokale Fassung",
+    conflict:
+      "Konflikt: Sowohl die lokale Fassung als auch USDB unterscheiden sich von der gespeicherten Ausgangsfassung. Bitte vor dem Übernehmen vergleichen.",
+    unknownBaseHint:
+      "Ohne gespeicherte Ausgangsfassung lässt sich nicht feststellen, ob USDB seit dem Download geändert wurde.",
+    replaceHint:
+      "Die folgende Fassung ersetzt Noten und Timing. Lokale Mediendateien bleiben zugeordnet. Eigene Notenkorrekturen werden ersetzt; zuvor entsteht eine datierte Sicherung von song.txt.",
+    applying: "Wird übernommen …",
+    apply: "Diese Fassung übernehmen und Original sichern",
+    keepLocal: "Lokale Fassung behalten und USDB ab jetzt beobachten",
+  },
   errors: {
     context: {
       erstellen: "Erstellen",
@@ -526,10 +629,38 @@ export const de = {
       repair: "Reparatur",
     } as Record<string, string>,
     code: {
+      creationBusy:
+        "Bitte zuerst die laufende Songerstellung abschließen oder abbrechen.",
+      vocalAnalysisRunning: "Eine Gesangsanalyse läuft bereits.",
+      vocalAnalysisBusy:
+        "Bitte zuerst die Gesangsanalyse abschließen oder abbrechen.",
+      aiEnvNotReady:
+        "Bitte die KI-Umgebung in den Einstellungen einrichten oder aktualisieren.",
+      analysisNoAudio: "Keine Audiodatei für die Analyse gefunden.",
+      folderOutsideLibrary: "Der Ordner liegt nicht in deiner Bibliothek.",
+      previewBusy: "Eine Vorschau wird bereits geladen.",
+      previewNotFound: "Keine YouTube-Vorschau gefunden.",
+      usdbLoginRequired: "Bitte zuerst bei USDB anmelden.",
+      usdbUnknownSong: "Kein bekannter USDB-Song.",
+      usdbCheckFirst: "Bitte zuerst die aktuelle USDB-Fassung prüfen.",
+      analysisCancelled: "Analyse abgebrochen.",
+      analysisTimeout:
+        "Die Analyse hat das Zeitlimit von 30 Minuten überschritten.",
+      analysisFailed: "Analyse fehlgeschlagen",
+      analysisNoPitch: "Keine verlässliche Gesangstonhöhe gefunden.",
+      analysisAudioChanged:
+        "Das Audio wurde während der Analyse geändert. Bitte erneut starten.",
+      previewInvalidId: "Ungültige YouTube-ID.",
+      previewLoadFailed:
+        "Die Vorschau konnte nicht geladen werden. Prüfe yt-dlp und die Erreichbarkeit von YouTube.",
+      previewUnsupported: "YouTube lieferte keine unterstützte Vorschau.",
+      usdbNoSong: "USDB liefert keine Songfassung.",
+      usdbLocalChanged:
+        "Der Song wurde zwischenzeitlich bearbeitet. Bitte erneut nach Updates suchen.",
       archiveImportBusy:
         "Import nicht möglich, während Downloads, eine Reparatur oder Genre-Anreicherung laufen. Bitte warten und erneut versuchen.",
       repairBusy:
-        "Reparatur nicht möglich, während der Archiv-Import oder die Genre-Anreicherung läuft. Bitte warten und erneut versuchen.",
+        "Reparatur nicht möglich, während Downloads, der Archiv-Import oder die Genre-Anreicherung laufen. Bitte warten und erneut versuchen.",
       genreEnrichRunning: "Die Genre-Anreicherung läuft bereits.",
       genreEnrichBusy:
         "Anreicherung nicht möglich, während Downloads, Import oder Reparatur laufen.",

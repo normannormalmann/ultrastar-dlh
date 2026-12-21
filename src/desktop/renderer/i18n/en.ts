@@ -97,6 +97,11 @@ export const en: Katalog = {
   /** Number formatting follows the UI language, not the system. */
   locale: "en-GB",
   search: {
+    preview: "Listen",
+    previewLabel: "Song preview",
+    previewLoading: "Loading preview …",
+    previewUnavailable: "The preview is not available. Please try again.",
+    previewClose: "Close preview",
     title: "Search",
     artistPlaceholder: "Artist…",
     titlePlaceholder: "Title…",
@@ -396,6 +401,34 @@ export const en: Katalog = {
     never: "Don't show again",
   },
   editor: {
+    legend: {
+      normal: "Normal",
+      golden: "Golden / golden rap",
+      rap: "Rap",
+      freestyle: "Freestyle (transparent)",
+      overlap: "Overlap",
+      check: "Check timing / pitch",
+      sung: "Sung in",
+    },
+    showReference: "Original vocals (turquoise line)",
+    vocalOnly: "Vocals only",
+    analyze: "Analyse original vocals",
+    analyzeUpdate: "Update vocal analysis",
+    pitchBase: "Pitch reference",
+    pitchBaseStandard: "Standard (C4 = 0)",
+    pitchBaseLegacy: "Older AI creation (C3 = 0)",
+    analysisStage: {
+      separate: "Separating vocals …",
+      pitch: "Measuring pitches …",
+      prepare: "Preparing analysis …",
+    },
+    analysisCancel: "Cancel analysis",
+    unsurePitch:
+      "Pitch not measured. Freestyle is not scored. Check pitch and note type after correcting.",
+    unsurePitchAndTiming:
+      "Pitch not measured; the timing is uncertain too. Freestyle is not scored.",
+    rate: "Speed",
+    rateLabel: "Playback speed",
     open: "Edit",
     openTitle: "Edit notes and sync in the correction editor",
     loading: "Loading song…",
@@ -512,6 +545,66 @@ export const en: Katalog = {
     voiceHint: "The other voice is shown faintly in the background.",
     relativeHint: "The file is in RELATIVE format and is saved that way again.",
   },
+  library: {
+    label: "Library check",
+    inspect: "Check validity & duplicates",
+    inspecting: "Checking the library …",
+    checkUpdates: (n) => `Check for USDB updates (${n})`,
+    stopCheck: "Stop checking",
+    usdbProgress: (current, total, running) =>
+      `USDB: ${current} / ${total}${running ? " …" : " checked"}`,
+    scope:
+      "The file check covers the whole library. The USDB check covers the currently filtered songs with a known USDB ID.",
+    summary: (scanned, issues, duplicates) =>
+      `${scanned} ${scanned === 1 ? "song" : "songs"} checked · ${issues} ${issues === 1 ? "finding" : "findings"} · ${duplicates} ${duplicates === 1 ? "possible duplicate group" : "possible duplicate groups"}`,
+    noIssues: "No errors found in the checked files.",
+    severity: { error: "Error", warning: "Note" },
+    media: {
+      audio: "Audio",
+      video: "Video",
+      cover: "Cover",
+      background: "Background",
+    },
+    issue: {
+      trackedMissing: () =>
+        "Tracked song: song.txt or the song folder is missing.",
+      endMarkerMissing: () => "The end marker E is missing.",
+      artistTitleMissing: () => "ARTIST or TITLE is missing.",
+      bpmInvalid: () => "BPM is missing or invalid.",
+      gapInvalid: () => "GAP is invalid.",
+      audioMissing: () => "AUDIO/MP3 is missing.",
+      mediaMissing: (i, media) =>
+        `${media}: the file is missing, empty or outside the song folder (${i.value ?? ""}).`,
+      noteInvalid: (i) =>
+        `Track ${i.track ?? "?"}, note ${i.note ?? "?"}: invalid note values.`,
+      noteOverlap: (i) =>
+        `Track ${i.track ?? "?"}, note ${i.note ?? "?"}: overlap or wrong order.`,
+      unreadable: (i) => `The file cannot be read: ${i.detail ?? ""}`,
+    },
+    moreIssues: "Show more findings",
+    moreDuplicates: "Show more duplicates",
+    folders: (n) => (n === 1 ? "1 folder" : `${n} folders`),
+    duplicateHint:
+      "Identical names can also stand for different versions or duets. Please compare before deleting.",
+    openFolder: "Open folder",
+    noUpdates: "No USDB changes were found for the checked songs.",
+    status: {
+      available: "New USDB version",
+      unknown: "Differs from the current USDB version (first comparison)",
+      error: "Check failed",
+    },
+    baseVersion: "Stored USDB base version",
+    localVersion: "My local version",
+    conflict:
+      "Conflict: both the local version and USDB differ from the stored base version. Please compare before applying.",
+    unknownBaseHint:
+      "Without a stored base version there is no telling whether USDB changed since the download.",
+    replaceHint:
+      "The following version replaces notes and timing. Local media files stay assigned. Your own note corrections are replaced; a dated backup of song.txt is made first.",
+    applying: "Applying …",
+    apply: "Apply this version and back up the original",
+    keepLocal: "Keep the local version and watch USDB from now on",
+  },
   errors: {
     context: {
       erstellen: "Create",
@@ -523,10 +616,36 @@ export const en: Katalog = {
       repair: "Repair",
     } as Record<string, string>,
     code: {
+      creationBusy:
+        "Please finish or cancel the running song creation first.",
+      vocalAnalysisRunning: "A vocal analysis is already running.",
+      vocalAnalysisBusy: "Please finish or cancel the vocal analysis first.",
+      aiEnvNotReady:
+        "Please set up or update the AI environment in the settings.",
+      analysisNoAudio: "No audio file found for the analysis.",
+      folderOutsideLibrary: "The folder is not inside your library.",
+      previewBusy: "A preview is already loading.",
+      previewNotFound: "No YouTube preview found.",
+      usdbLoginRequired: "Please log in to USDB first.",
+      usdbUnknownSong: "Not a known USDB song.",
+      usdbCheckFirst: "Please check the current USDB version first.",
+      analysisCancelled: "Analysis cancelled.",
+      analysisTimeout: "The analysis exceeded the time limit of 30 minutes.",
+      analysisFailed: "Analysis failed",
+      analysisNoPitch: "No reliable vocal pitch found.",
+      analysisAudioChanged:
+        "The audio changed during the analysis. Please start again.",
+      previewInvalidId: "Invalid YouTube ID.",
+      previewLoadFailed:
+        "The preview could not be loaded. Check yt-dlp and whether YouTube is reachable.",
+      previewUnsupported: "YouTube did not return a supported preview.",
+      usdbNoSong: "USDB does not return a song version.",
+      usdbLocalChanged:
+        "The song was edited in the meantime. Please check for updates again.",
       archiveImportBusy:
         "Import is not possible while downloads, a repair or genre enrichment are running. Please wait and try again.",
       repairBusy:
-        "Repair is not possible while the archive import or genre enrichment is running. Please wait and try again.",
+        "Repair is not possible while downloads, the archive import or genre enrichment are running. Please wait and try again.",
       genreEnrichRunning: "Genre enrichment is already running.",
       genreEnrichBusy:
         "Enrichment is not possible while downloads, an import or a repair are running.",

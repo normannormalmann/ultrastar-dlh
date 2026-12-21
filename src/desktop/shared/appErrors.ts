@@ -2,6 +2,8 @@
 // Errors the main process can name but should not word: it does not know
 // the UI language. It sends a code, the renderer turns it into a sentence.
 
+import { CORE_ERROR_CODES, codedMessage } from "../../core/codedError.ts";
+
 export const APP_ERROR_CODES = [
   "archiveImportBusy",
   "repairBusy",
@@ -20,11 +22,22 @@ export const APP_ERROR_CODES = [
   "coverNotFound",
   "coverDownloadFailed",
   "trackingFailed",
+  "creationBusy",
+  "vocalAnalysisRunning",
+  "vocalAnalysisBusy",
+  "aiEnvNotReady",
+  "analysisNoAudio",
+  "folderOutsideLibrary",
+  "previewBusy",
+  "previewNotFound",
+  "usdbLoginRequired",
+  "usdbUnknownSong",
+  "usdbCheckFirst",
+  // Thrown by core/ itself, see core/codedError.ts.
+  ...CORE_ERROR_CODES,
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];
-
-const MARKER = "US_ERR:";
 
 /**
  * For errors thrown inside an ipcMain.handle handler. Electron passes only
@@ -33,7 +46,7 @@ const MARKER = "US_ERR:";
  */
 export class CodedError extends Error {
   constructor(readonly code: AppErrorCode) {
-    super(`${MARKER}${code}`);
+    super(codedMessage(code));
   }
 }
 
@@ -45,4 +58,11 @@ export const errorCodeOf = (e: unknown): AppErrorCode | null => {
   const text = e instanceof Error ? e.message : String(e);
   const m = /US_ERR:([A-Za-z]+)/.exec(text);
   return m && istCode(m[1] as string) ? (m[1] as AppErrorCode) : null;
+};
+
+/** Untranslated text a coded error carries along, e.g. a process log tail. */
+export const errorDetailOf = (e: unknown): string | null => {
+  const text = e instanceof Error ? e.message : String(e);
+  const m = /US_ERR:[A-Za-z]+\|([\s\S]+)$/.exec(text);
+  return m ? (m[1] as string).trim() || null : null;
 };

@@ -2,7 +2,7 @@
 // Turns what the main process reports into text in the UI language. Coded
 // errors are translated; anything else (an OS message, a server reply) is
 // shown as it came, because there is nothing to translate it from.
-import { errorCodeOf } from "../shared/appErrors.ts";
+import { errorCodeOf, errorDetailOf } from "../shared/appErrors.ts";
 import type { AppError } from "../shared/ipcContract.ts";
 import type { Katalog } from "./i18n/index.tsx";
 
@@ -18,6 +18,9 @@ export const errorContextLabel = (t: Katalog, context: string): string =>
 /** For a rejected window.ultrastar call. */
 export const thrownErrorText = (t: Katalog, e: unknown): string => {
   const code = errorCodeOf(e);
-  if (code) return t.errors.code[code];
+  if (code) {
+    const detail = errorDetailOf(e);
+    return t.errors.code[code] + (detail ? `: ${detail}` : "");
+  }
   return e instanceof Error ? e.message : String(e);
 };

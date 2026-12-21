@@ -97,6 +97,12 @@ export const es: Katalog = {
   /** Number formatting follows the UI language, not the system. */
   locale: "es-ES",
   search: {
+    preview: "Escuchar",
+    previewLabel: "Vista previa de la canción",
+    previewLoading: "Cargando la vista previa …",
+    previewUnavailable:
+      "La vista previa no está disponible. Inténtalo de nuevo.",
+    previewClose: "Cerrar la vista previa",
     title: "Buscar",
     artistPlaceholder: "Intérprete…",
     titlePlaceholder: "Título…",
@@ -398,6 +404,34 @@ export const es: Katalog = {
     never: "No volver a mostrar",
   },
   editor: {
+    legend: {
+      normal: "Normal",
+      golden: "Dorada / rap dorado",
+      rap: "Rap",
+      freestyle: "Freestyle (transparente)",
+      overlap: "Solapamiento",
+      check: "Revisar sincronización / tono",
+      sung: "Cantado",
+    },
+    showReference: "Voz original (línea turquesa)",
+    vocalOnly: "Solo voz",
+    analyze: "Analizar la voz original",
+    analyzeUpdate: "Actualizar el análisis de voz",
+    pitchBase: "Referencia de tono",
+    pitchBaseStandard: "Estándar (C4 = 0)",
+    pitchBaseLegacy: "Creación de IA antigua (C3 = 0)",
+    analysisStage: {
+      separate: "Separando la voz …",
+      pitch: "Midiendo los tonos …",
+      prepare: "Preparando el análisis …",
+    },
+    analysisCancel: "Cancelar el análisis",
+    unsurePitch:
+      "Tono no medido. Freestyle no puntúa. Revisa el tono y el tipo de nota tras la corrección.",
+    unsurePitchAndTiming:
+      "Tono no medido; la sincronización también es dudosa. Freestyle no puntúa.",
+    rate: "Velocidad",
+    rateLabel: "Velocidad de reproducción",
     open: "Editar",
     openTitle: "Editar notas y sincronización en el editor de corrección",
     loading: "Cargando canción…",
@@ -516,6 +550,66 @@ export const es: Katalog = {
     voiceHint: "La otra voz se ve tenue al fondo.",
     relativeHint: "El archivo está en formato RELATIVE y se guarda de nuevo así.",
   },
+  library: {
+    label: "Revisión de la biblioteca",
+    inspect: "Comprobar validez y duplicados",
+    inspecting: "Revisando la biblioteca …",
+    checkUpdates: (n) => `Buscar actualizaciones en USDB (${n})`,
+    stopCheck: "Detener la comprobación",
+    usdbProgress: (current, total, running) =>
+      `USDB: ${current} / ${total}${running ? " …" : " comprobadas"}`,
+    scope:
+      "La comprobación de archivos abarca toda la biblioteca. USDB comprueba las canciones filtradas actualmente que tienen un ID de USDB conocido.",
+    summary: (scanned, issues, duplicates) =>
+      `${scanned} ${scanned === 1 ? "canción revisada" : "canciones revisadas"} · ${issues} ${issues === 1 ? "aviso" : "avisos"} · ${duplicates} ${duplicates === 1 ? "posible grupo de duplicados" : "posibles grupos de duplicados"}`,
+    noIssues: "No se encontraron errores en los archivos revisados.",
+    severity: { error: "Error", warning: "Aviso" },
+    media: {
+      audio: "Audio",
+      video: "Vídeo",
+      cover: "Carátula",
+      background: "Fondo",
+    },
+    issue: {
+      trackedMissing: () =>
+        "Canción registrada: falta song.txt o la carpeta de la canción.",
+      endMarkerMissing: () => "Falta la marca final E.",
+      artistTitleMissing: () => "Falta ARTIST o TITLE.",
+      bpmInvalid: () => "Falta BPM o no es válido.",
+      gapInvalid: () => "GAP no es válido.",
+      audioMissing: () => "Falta AUDIO/MP3.",
+      mediaMissing: (i, media) =>
+        `${media}: el archivo falta, está vacío o queda fuera de la carpeta de la canción (${i.value ?? ""}).`,
+      noteInvalid: (i) =>
+        `Pista ${i.track ?? "?"}, nota ${i.note ?? "?"}: valores de nota no válidos.`,
+      noteOverlap: (i) =>
+        `Pista ${i.track ?? "?"}, nota ${i.note ?? "?"}: solapamiento u orden incorrecto.`,
+      unreadable: (i) => `No se puede leer el archivo: ${i.detail ?? ""}`,
+    },
+    moreIssues: "Mostrar más avisos",
+    moreDuplicates: "Mostrar más duplicados",
+    folders: (n) => (n === 1 ? "1 carpeta" : `${n} carpetas`),
+    duplicateHint:
+      "Los mismos nombres también pueden corresponder a versiones distintas o a duetos. Compara antes de borrar.",
+    openFolder: "Abrir carpeta",
+    noUpdates: "No se encontraron cambios de USDB en las canciones comprobadas.",
+    status: {
+      available: "Nueva versión en USDB",
+      unknown: "Diferencia con la versión actual de USDB (primera comparación)",
+      error: "La comprobación ha fallado",
+    },
+    baseVersion: "Versión base de USDB guardada",
+    localVersion: "Mi versión local",
+    conflict:
+      "Conflicto: tanto la versión local como USDB difieren de la versión base guardada. Compara antes de aplicar.",
+    unknownBaseHint:
+      "Sin una versión base guardada no se puede saber si USDB ha cambiado desde la descarga.",
+    replaceHint:
+      "La siguiente versión sustituye las notas y la sincronización. Los archivos multimedia locales siguen asignados. Tus correcciones de notas se sustituyen; antes se crea una copia de seguridad fechada de song.txt.",
+    applying: "Aplicando …",
+    apply: "Aplicar esta versión y guardar el original",
+    keepLocal: "Conservar la versión local y vigilar USDB desde ahora",
+  },
   errors: {
     context: {
       erstellen: "Crear",
@@ -527,10 +621,36 @@ export const es: Katalog = {
       repair: "Reparación",
     } as Record<string, string>,
     code: {
+      creationBusy:
+        "Termina o cancela primero la creación de canción en curso.",
+      vocalAnalysisRunning: "Ya hay un análisis de voz en curso.",
+      vocalAnalysisBusy: "Termina o cancela primero el análisis de voz.",
+      aiEnvNotReady: "Configura o actualiza el entorno de IA en los ajustes.",
+      analysisNoAudio:
+        "No se encontró ningún archivo de audio para el análisis.",
+      folderOutsideLibrary: "La carpeta no está dentro de tu biblioteca.",
+      previewBusy: "Ya se está cargando una vista previa.",
+      previewNotFound: "No se encontró ninguna vista previa en YouTube.",
+      usdbLoginRequired: "Inicia sesión primero en USDB.",
+      usdbUnknownSong: "No es una canción conocida de USDB.",
+      usdbCheckFirst: "Comprueba primero la versión actual de USDB.",
+      analysisCancelled: "Análisis cancelado.",
+      analysisTimeout: "El análisis superó el límite de 30 minutos.",
+      analysisFailed: "El análisis ha fallado",
+      analysisNoPitch: "No se encontró un tono de voz fiable.",
+      analysisAudioChanged:
+        "El audio cambió durante el análisis. Vuelve a iniciarlo.",
+      previewInvalidId: "ID de YouTube no válido.",
+      previewLoadFailed:
+        "No se pudo cargar la vista previa. Comprueba yt-dlp y la conexión con YouTube.",
+      previewUnsupported: "YouTube no devolvió una vista previa compatible.",
+      usdbNoSong: "USDB no devuelve ninguna versión de la canción.",
+      usdbLocalChanged:
+        "La canción se editó entretanto. Vuelve a buscar actualizaciones.",
       archiveImportBusy:
         "No se puede importar mientras haya descargas, una reparación o la búsqueda de géneros en curso. Espera e inténtalo de nuevo.",
       repairBusy:
-        "No se puede reparar mientras la importación del archivo o la búsqueda de géneros estén en curso. Espera e inténtalo de nuevo.",
+        "No se puede reparar mientras haya descargas, la importación del archivo o la búsqueda de géneros en curso. Espera e inténtalo de nuevo.",
       genreEnrichRunning: "La búsqueda de géneros ya está en curso.",
       genreEnrichBusy:
         "No se pueden completar géneros mientras haya descargas, una importación o una reparación en curso.",
