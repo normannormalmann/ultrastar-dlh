@@ -1,6 +1,6 @@
-import { sanitizeForPath } from "../download/naming";
-import { decodeSongBytes } from "../edit/songFile";
-import { safeSongFile } from "./inspect";
+import { sanitizeForPath } from "../download/naming.ts";
+import { decodeSongBytes } from "../edit/songFile.ts";
+import { safeSongFile } from "./inspect.ts";
 
 export type StemFiles = { vocals: string; instrumental: string }; // bare file names
 export type StemState = "done" | "open";

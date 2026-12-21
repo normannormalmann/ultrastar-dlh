@@ -26,6 +26,7 @@ export const StemTools = () => {
     setPlanning(true);
     try {
       setPlan(await window.ultrastar.stemsPlan());
+      setError("");
     } catch (e) {
       setError(thrownErrorText(t, e));
     } finally {
@@ -106,7 +107,11 @@ export const StemTools = () => {
           <button
             type="button"
             className="btn"
-            onClick={() => void window.ultrastar.stemsCancel()}
+            onClick={() =>
+              void window.ultrastar
+                .stemsCancel()
+                .catch((e) => setError(thrownErrorText(t, e)))
+            }
           >
             <Square size={14} /> {s.cancel}
           </button>
