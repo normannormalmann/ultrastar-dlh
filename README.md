@@ -48,6 +48,7 @@ Dein Lieblingslied fehlt in der Datenbank? Dann **erstelle es selbst:** Die KI t
 - **Genre-Anreicherung:** Fehlende Genres (und Jahre) per Online-Datenbank nachtragen — wählbar Deezer (ohne Anmeldung), Last.fm (API-Key) oder MusicBrainz. Läuft im Hintergrund, ist jederzeit abbrechbar und macht beim nächsten Start nahtlos weiter. Schreibt auf Wunsch direkt in die song.txt-Dateien (#GENRE).
 - **Video-Reparatur:** Findet fehlende/defekte Videos und lädt gezielt nur diese nach — Metadaten bleiben unangetastet.
 - **Spuren trennen:** Erzeugt für jeden Song eine Gesangs- und eine Instrumentalspur (OGG) und trägt sie in die song.txt ein. Läuft in den Bibliothekswerkzeugen, ist abbrechbar und setzt später fort.
+- **Vocals live in Melody Mania:** Eine Mod, die die App installiert, regelt die Originalstimme im Song per F5/F6/F7: leiser, lauter, frei singen ↔ mitsingen.
 
 ### Komfort
 - **Alles automatisch:** USDB-Konto, yt-dlp und ffmpeg richtet die App selbst ein — kein manuelles Setup nötig.

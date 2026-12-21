@@ -7,6 +7,7 @@ import type {
   EnvironmentStatus,
   UpdateState,
 } from "../../shared/ipcContract.ts";
+import { MelodyManiaSection } from "../components/MelodyManiaSection.tsx";
 import { thrownErrorText } from "../errorText.ts";
 import { useIpcEvent } from "../hooks.ts";
 import {
@@ -488,6 +489,8 @@ export const SettingsView: FC<{
           {envError && <div className="error-banner">{envError}</div>}
         </>
       )}
+
+      <MelodyManiaSection />
 
       <h3 style={{ marginTop: 28 }}>{t.settings.language}</h3>
       <div className="row">
