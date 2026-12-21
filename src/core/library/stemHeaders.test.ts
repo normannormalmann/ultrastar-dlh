@@ -80,6 +80,30 @@ describe("withStemHeaders", () => {
   });
 });
 
+describe("withStemHeaders at end of file", () => {
+  const V = "#VOCALS:a [VOC].mp3";
+  const I = "#INSTRUMENTAL:a [INSTR].mp3";
+  const out = (s: string) => dec(run(enc(s)));
+  test("headerOnlyTrailingLf", () => {
+    expect(out("#TITLE:T\n")).toBe(`#TITLE:T\n${V}\n${I}\n`);
+  });
+  test("headerOnlyTrailingCrlf", () => {
+    expect(out("#TITLE:T\r\n")).toBe(`#TITLE:T\r\n${V}\r\n${I}\r\n`);
+  });
+  test("stemHeaderAsLastTerminatedLine", () => {
+    expect(out("#TITLE:T\n#VOCALS:x\n")).toBe(`#TITLE:T\n${V}\n${I}\n`);
+    expect(out("#TITLE:T\n#INSTRUMENTAL:x\n")).toBe(
+      `#TITLE:T\n${I}\n${V}\n`,
+    );
+  });
+  test("noTrailingNewline", () => {
+    expect(out("#TITLE:T")).toBe(`#TITLE:T\n${V}\n${I}`);
+  });
+  test("emptyFileDoesNotThrowOrLoseBytes", () => {
+    expect(out("")).toBe(`${V}\n${I}\n`);
+  });
+});
+
 describe("encodeWindows1252", () => {
   test("maps latin1 and 0x80-0x9F, rejects others", () => {
     expect(Array.from(encodeWindows1252("é€”") ?? [])).toEqual([0xe9, 0x80, 0x94]);

@@ -163,14 +163,12 @@ export const withStemHeaders = (
   // Inserts new lines after line n, handling a last line without break.
   const after = (n: number, texts: Uint8Array[]): Edit => {
     const line = lines[n] as Line;
-    if (line.next === line.end || line.next === bytes.length) {
-      const unterminated = line.next === line.end;
+    if (line.next === line.end) {
+      // Unterminated last line: the break has to come first.
       return {
         at: line.end,
         remove: 0,
-        insert: unterminated
-          ? cat(...texts.flatMap((t) => [eol, t]))
-          : cat(...texts.flatMap((t) => [t, eol])),
+        insert: cat(...texts.flatMap((t) => [eol, t])),
       };
     }
     return {
