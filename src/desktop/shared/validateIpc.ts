@@ -176,8 +176,8 @@ export const validateIpcPayload = (
     case "stems:plan":
     case "stems:start":
     case "stems:cancel":
-    case "melodyMania:status":
-    case "melodyMania:installMod":
+    case "melodymania:status":
+    case "melodymania:installMod":
       valid = value === undefined;
       break;
     default:

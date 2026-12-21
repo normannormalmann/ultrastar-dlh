@@ -757,8 +757,8 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     "stems:cancel": async () => {
       stems.cancel();
     },
-    "melodyMania:status": async () => melodyManiaStatus(),
-    "melodyMania:installMod": async () => melodyManiaInstallMod(),
+    "melodymania:status": async () => melodyManiaStatus(),
+    "melodymania:installMod": async () => melodyManiaInstallMod(),
   };
 
 export const registerIpcHandlers = (ipcMain: IpcMain): void => {

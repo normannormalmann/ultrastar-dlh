@@ -295,8 +295,8 @@ export const INVOKE_CHANNELS = [
   "stems:plan",
   "stems:start",
   "stems:cancel",
-  "melodyMania:status",
-  "melodyMania:installMod",
+  "melodymania:status",
+  "melodymania:installMod",
 ] as const;
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[number];
 
