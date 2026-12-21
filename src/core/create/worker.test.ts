@@ -170,3 +170,58 @@ describe("SidecarWorker", () => {
     expect(worker.isAlive()).toBe(false);
   });
 });
+
+describe("SidecarWorker stems job", () => {
+  it("serializesStemsJob", async () => {
+    const { EventEmitter } = await import("node:events");
+    type Emitter = InstanceType<typeof EventEmitter>;
+    const written: string[] = [];
+    const stdout = new EventEmitter() as Emitter & {
+      setEncoding: () => void;
+    };
+    stdout.setEncoding = () => {};
+    const stderr = new EventEmitter() as typeof stdout;
+    stderr.setEncoding = () => {};
+    const child = Object.assign(new EventEmitter(), {
+      stdout,
+      stderr,
+      stdin: {
+        write: (s: string) => {
+          written.push(s);
+          const id = JSON.parse(s).id;
+          queueMicrotask(() =>
+            stdout.emit("data", `@@JOB ${JSON.stringify({ id, ok: true })}\n`),
+          );
+        },
+        end: () => {},
+      },
+    });
+    const spawnFn = (() => {
+      queueMicrotask(() => stdout.emit("data", "@@READY\n"));
+      return child;
+    }) as unknown as typeof import("node:child_process").spawn;
+    const worker = new SidecarWorker({
+      pythonBin: "python-stand-in",
+      spawnFn,
+      setTimer: () => 0,
+      clearTimer: () => {},
+    });
+    await worker.submitJob({
+      kind: "stems",
+      id: "s1",
+      audioPath: "a.mp3",
+      outDir: "out",
+      vocalsName: "v.ogg",
+      instrumentalName: "i.ogg",
+    });
+    expect(JSON.parse(written[0] as string)).toEqual({
+      id: "s1",
+      kind: "stems",
+      audio: "a.mp3",
+      outDir: "out",
+      vocalsName: "v.ogg",
+      instrumentalName: "i.ogg",
+    });
+    expect(written[0]).toMatch(/\n$/);
+  });
+});

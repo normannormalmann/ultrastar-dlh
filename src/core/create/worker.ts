@@ -12,7 +12,8 @@ import {
 } from "./pipeline.ts";
 import { killProcessTree } from "./processTree.ts";
 
-export type WorkerJob = {
+/** Song-creation job (serialized without `kind`, as the worker expects). */
+export type PipelineJob = {
   id: string;
   audioPath: string;
   lyricsPath: string;
@@ -23,6 +24,23 @@ export type WorkerJob = {
   workDir?: string;
   device?: "auto" | "cuda" | "cpu";
 };
+
+/** Vocals/instrumental OGG stem export for an existing song. */
+export type StemsJob = {
+  kind: "stems";
+  id: string;
+  audioPath: string;
+  outDir: string;
+  vocalsName: string;
+  instrumentalName: string;
+  /** Never set; lets callers read the song-job fields off the union. */
+  lyricsPath?: never;
+  syncedLyricsPath?: never;
+  workDir?: string;
+  device?: "auto" | "cuda" | "cpu";
+};
+
+export type WorkerJob = PipelineJob | StemsJob;
 
 export type WorkerOptions = {
   pythonBin?: string;
@@ -102,17 +120,32 @@ export class SidecarWorker {
         onProgress,
         lastError: null,
       };
-      const zeile = JSON.stringify({
-        id: job.id,
-        audio: job.audioPath,
-        lyricsFile: job.lyricsPath,
-        language: job.language,
-        out: job.outPath,
-        bpm: job.bpm,
-        device: job.device,
-        workDir: job.workDir,
-        syncedLyrics: job.syncedLyricsPath,
-      });
+      // undefined fields drop out of the JSON, which worker.py tolerates
+      // (it falls back to its defaults for a missing workDir/device).
+      const zeile = JSON.stringify(
+        "kind" in job
+          ? {
+              id: job.id,
+              kind: job.kind,
+              audio: job.audioPath,
+              outDir: job.outDir,
+              vocalsName: job.vocalsName,
+              instrumentalName: job.instrumentalName,
+              workDir: job.workDir,
+              device: job.device,
+            }
+          : {
+              id: job.id,
+              audio: job.audioPath,
+              lyricsFile: job.lyricsPath,
+              language: job.language,
+              out: job.outPath,
+              bpm: job.bpm,
+              device: job.device,
+              workDir: job.workDir,
+              syncedLyrics: job.syncedLyricsPath,
+            },
+      );
       this.child?.stdin?.write(`${zeile}\n`);
       this.armJobTimer();
     }).finally(() => {
