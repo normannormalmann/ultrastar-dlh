@@ -611,8 +611,6 @@ export const es: Katalog = {
         `${done} ${done === 1 ? "canción separada" : "canciones separadas"} · ${failed} con error`,
       failedHeading: "Con error",
       reason: {
-        encoding:
-          "Los nombres de los archivos de pista no se pueden escribir en la codificación de este archivo de texto.",
         audioMissing: "Falta el archivo de audio.",
         noAudioHeader: "El song.txt no apunta a ningún archivo de audio.",
         unreadable: "No se pudo leer el archivo.",

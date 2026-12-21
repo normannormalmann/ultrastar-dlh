@@ -606,8 +606,6 @@ export const en: Katalog = {
         `${done} ${done === 1 ? "song" : "songs"} separated · ${failed} failed`,
       failedHeading: "Failed",
       reason: {
-        encoding:
-          "The track file names cannot be written in this text file's character encoding.",
         audioMissing: "The audio file is missing.",
         noAudioHeader: "The song.txt does not point to an audio file.",
         unreadable: "The file could not be read.",

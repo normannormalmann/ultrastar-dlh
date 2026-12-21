@@ -247,7 +247,7 @@ test("nameClashGetsSuffix", async () => {
   ]);
 });
 
-test("encodingFailureKeepsStemsAndOtherTxts", async () => {
+test("cp1252TxtSharingAudioIsConvertedToUtf8", async () => {
   const root = await tmp();
   await mkdir(join(root, "a"));
   await writeFile(join(root, "a", "x.mp3"), "audio");
@@ -262,11 +262,14 @@ test("encodingFailureKeepsStemsAndOtherTxts", async () => {
   const fake = fakeSeparator();
   const { state } = await run(root, fake.separate);
   expect(fake.calls).toHaveLength(1);
-  expect(state.done).toEqual([join(root, "a", "a.txt")]);
-  expect(state.failed).toEqual([{ file: join(root, "a", "b.txt"), reason: "encoding" }]);
-  expect(await readFile(join(root, "a", "b.txt"))).toEqual(cp1252);
+  expect(state.done).toEqual([join(root, "a", "a.txt"), join(root, "a", "b.txt")]);
+  expect(state.failed).toEqual([]);
+  const b = await readFile(join(root, "a", "b.txt"));
+  expect(Array.from(b.subarray(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+  expect(b.toString("utf8")).toContain("#TITLE:Café\n");
   const files = await readdir(join(root, "a"));
   expect(files.filter((f) => f.endsWith(".ogg"))).toHaveLength(2);
+  expect(files.every((f) => /^[\x20-\x7e]+$/.test(f))).toBe(true);
 });
 
 test("scanSkipsAreReportedAsFailures", async () => {

@@ -21,14 +21,12 @@ const SEPARATOR_REASONS = [
 ] as const;
 
 /**
- * Every reason a txt can fail with: the separator kinds above, `encoding`
- * (stem names not representable in the txt's encoding), `unreadable` /
+ * Every reason a txt can fail with: the separator kinds above, `unreadable` /
  * `writeFailed` (txt I/O) and the scan skips `noAudioHeader` /
  * `audioMissing`.
  */
 export const STEM_FAILURE_REASONS = [
   ...SEPARATOR_REASONS,
-  "encoding",
   "unreadable",
   "writeFailed",
   "noAudioHeader",
@@ -358,13 +356,8 @@ const runGroup = async (
     }
     // Something else may have set working stems meanwhile: leave it alone.
     if ((await stemState(bytes, song.songDir)) === "done") continue;
-    const result = withStemHeaders(bytes, names);
-    if (!result.ok) {
-      addFailure(state, song.file, result.reason);
-      continue;
-    }
     try {
-      await atomicWrite(song.file, result.bytes);
+      await atomicWrite(song.file, withStemHeaders(bytes, names));
       addDone(state, song.file);
     } catch {
       addFailure(state, song.file, "writeFailed");

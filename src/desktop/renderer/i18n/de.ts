@@ -620,8 +620,6 @@ export const de = {
         `${done} ${done === 1 ? "Song" : "Songs"} getrennt · ${failed} fehlgeschlagen`,
       failedHeading: "Fehlgeschlagen",
       reason: {
-        encoding:
-          "Die Namen der Spurdateien lassen sich in der Zeichenkodierung dieser Textdatei nicht schreiben.",
         audioMissing: "Die Audiodatei fehlt.",
         noAudioHeader: "Die song.txt verweist auf keine Audiodatei.",
         unreadable: "Die Datei konnte nicht gelesen werden.",

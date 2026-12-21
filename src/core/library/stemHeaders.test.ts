@@ -2,20 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  encodeWindows1252,
-  stemState,
-  withStemHeaders,
-} from "./stemHeaders";
+import { stemFileNames, stemState, withStemHeaders } from "./stemHeaders";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const dec = (b: Uint8Array) => new TextDecoder("latin1").decode(b);
 const files = { vocals: "a [VOC].mp3", instrumental: "a [INSTR].mp3" };
-const run = (b: Uint8Array) => {
-  const r = withStemHeaders(b, files);
-  if (!r.ok) throw new Error("encoding");
-  return r.bytes;
-};
+const run = (b: Uint8Array) => withStemHeaders(b, files);
 
 describe("withStemHeaders", () => {
   test("onlyTwoLinesChange", () => {
@@ -59,24 +51,38 @@ describe("withStemHeaders", () => {
     );
   });
 
-  test("cp1252KeepsEncoding", () => {
+  test("cp1252BecomesUtf8WithBom", () => {
+    // Melody Mania guesses a cp1252 file as UTF-8 and then cannot find the
+    // audio, so the run saves it as UTF-8 with BOM - as the editor does.
     const src = Uint8Array.from([
       ...enc("#TITLE:K"),
       0xfc,
-      ...enc("he\r\n: 0 4 0 la\r\nE\r\n"),
+      ...enc("he\r\n#ENCODING:CP1252\r\n#MP3:Caf"),
+      0xe9,
+      ...enc(".mp3\r\n: 0 4 0 la\r\nE\r\n"),
     ]);
     const out = run(src);
-    expect(out.indexOf(0xfc)).toBe(8);
-    expect(out.includes(0xc3)).toBe(false);
+    expect(Array.from(out.subarray(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+    expect(new TextDecoder("utf-8", { fatal: true }).decode(out.subarray(3))).toBe(
+      "#TITLE:Kühe\r\n#MP3:Café.mp3\r\n#VOCALS:a [VOC].mp3\r\n" +
+        "#INSTRUMENTAL:a [INSTR].mp3\r\n: 0 4 0 la\r\nE\r\n",
+    );
   });
 
-  test("cp1252WithUnrepresentableNameIsSkipped", () => {
-    const src = Uint8Array.from([...enc("#TITLE:K"), 0xfc, ...enc("\n: 0 4 0 la\n")]);
-    const ok = withStemHeaders(src, { vocals: "€.mp3", instrumental: "i.mp3" });
-    expect(ok.ok).toBe(true);
-    if (ok.ok) expect(ok.bytes.includes(0x80)).toBe(true);
-    const bad = withStemHeaders(src, { vocals: "ł.mp3", instrumental: "i.mp3" });
-    expect(bad).toEqual({ ok: false, reason: "encoding" });
+  test("utf8EncodingHeaderStays", () => {
+    const src = enc("#ENCODING:UTF8\n#TITLE:Kühe\n: 0 4 0 la\n");
+    expect(new TextDecoder().decode(run(src))).toBe(
+      "#ENCODING:UTF8\n#TITLE:Kühe\n#VOCALS:a [VOC].mp3\n#INSTRUMENTAL:a [INSTR].mp3\n: 0 4 0 la\n",
+    );
+  });
+});
+
+describe("stemFileNames", () => {
+  test("asciiOnly", () => {
+    expect(stemFileNames("Café Müller", "Señor ł").vocals).toBe(
+      "Cafe_Mueller_-_Senor_l [Vocals].ogg",
+    );
+    expect(stemFileNames("日本", "X").instrumental).toMatch(/^[\x20-\x7e]+$/);
   });
 });
 
@@ -101,13 +107,6 @@ describe("withStemHeaders at end of file", () => {
   });
   test("emptyFileDoesNotThrowOrLoseBytes", () => {
     expect(out("")).toBe(`${V}\n${I}\n`);
-  });
-});
-
-describe("encodeWindows1252", () => {
-  test("maps latin1 and 0x80-0x9F, rejects others", () => {
-    expect(Array.from(encodeWindows1252("é€”") ?? [])).toEqual([0xe9, 0x80, 0x94]);
-    expect(encodeWindows1252("ł")).toBeNull();
   });
 });
 
