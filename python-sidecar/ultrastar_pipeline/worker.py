@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 from .progress import emit_error
+from .stems import export_stems
 from .verarbeitung import Auftrag, verarbeite_auftrag
 
 READY_MARKER = "@@READY"
@@ -33,6 +34,17 @@ def _zu_auftrag(job: dict) -> Auftrag:
     )
 
 
+def _stems_job(job: dict) -> int:
+    return export_stems(
+        Path(str(job["audio"])),
+        Path(str(job["outDir"])),
+        str(job["vocalsName"]),
+        str(job["instrumentalName"]),
+        Path(str(job.get("workDir", ".pipeline-cache"))),
+        str(job.get("device", "auto")),
+    )
+
+
 def run_worker(eingang=None) -> int:
     """Liest Auftraege von `eingang` (Standard: stdin) bis EOF."""
     zeilen = eingang if eingang is not None else sys.stdin
@@ -48,7 +60,10 @@ def run_worker(eingang=None) -> int:
             emit_error("pipeline_failed", detail=f"Unlesbarer Auftrag: {exc}")
             continue
         try:
-            ok = verarbeite_auftrag(_zu_auftrag(job)) == 0
+            if job.get("kind") == "stems":
+                ok = _stems_job(job) == 0
+            else:
+                ok = verarbeite_auftrag(_zu_auftrag(job)) == 0
         except (ValueError, KeyError, TypeError) as exc:
             # verarbeite_auftrag faengt Pipeline-Fehler selbst; hier landen
             # nur unbrauchbare Feldwerte des Auftrags.
