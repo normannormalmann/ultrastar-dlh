@@ -15,6 +15,7 @@ export const APP_ERROR_CODES = [
   "aiEnvOutdated",
   "workerCrashLimit",
   "stemsCrashLimit",
+  "stemsBusy",
   "queueSaveFailed",
   "toolsMissing",
   // Warnings from core/: the package was built or the song downloaded, but

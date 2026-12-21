@@ -706,6 +706,8 @@ export const de = {
         "Die KI-Umgebung ist veraltet — bitte aktualisieren (Einstellungen → KI-Umgebung).",
       workerCrashLimit:
         "Die KI-Pipeline ist dreimal in Folge abgestürzt — die Queue ist pausiert.",
+      stemsBusy:
+        "Bitte zuerst das Trennen der Spuren abschließen oder abbrechen.",
       stemsCrashLimit:
         "Die KI-Pipeline ist dreimal in Folge abgestürzt — das Trennen der Spuren wurde abgebrochen.",
       queueSaveFailed: "Die Queue konnte nicht gespeichert werden",

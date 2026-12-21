@@ -76,6 +76,7 @@ import { assemblePackage } from "../../core/create/packageSong.ts";
 import { parseSongData } from "../../core/create/songData.ts";
 import { createCreations } from "./creations.ts";
 import { createStems } from "./stems.ts";
+import { installBlocker } from "./installGuard.ts";
 import { gpuLock } from "./gpuLock.ts";
 import {
   type CoverKandidat,
@@ -603,8 +604,11 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     },
     "environment:status": async () => environmentStatusForApp(),
     "environment:install": async (force?: boolean) => {
-      if (vocalAnalysisRunning())
-        throw new CodedError("vocalAnalysisBusy");
+      const blocker = installBlocker({
+        vocalAnalysis: vocalAnalysisRunning(),
+        stems: stems.isRunning(),
+      });
+      if (blocker) throw new CodedError(blocker);
       return installEnvironmentForApp(force === true);
     },
     "environment:cancel": async () => {

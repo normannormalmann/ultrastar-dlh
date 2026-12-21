@@ -696,6 +696,7 @@ export const es: Katalog = {
         "El entorno de IA está desactualizado; actualízalo (Ajustes → Entorno de IA).",
       workerCrashLimit:
         "La canalización de IA falló tres veces seguidas; la cola está en pausa.",
+      stemsBusy: "Termina o cancela primero la separación de pistas.",
       stemsCrashLimit:
         "La canalización de IA falló tres veces seguidas; se detuvo la separación de pistas.",
       queueSaveFailed: "No se pudo guardar la cola",

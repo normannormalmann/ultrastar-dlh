@@ -691,6 +691,7 @@ export const en: Katalog = {
         "The AI environment is outdated — please update it (Settings → AI environment).",
       workerCrashLimit:
         "The AI pipeline crashed three times in a row — the queue is paused.",
+      stemsBusy: "Please finish or cancel the track separation first.",
       stemsCrashLimit:
         "The AI pipeline crashed three times in a row — track separation was stopped.",
       queueSaveFailed: "The queue could not be saved",
