@@ -127,6 +127,8 @@ Debajo de las descargas está el apartado **Creaciones** para las canciones que 
 - **«Editar»** en cada fila abre la canción en el [editor de corrección](#10-corregir-notas-el-editor-de-corrección), **«Carpeta»** la abre en el explorador.
 - **«Actualizar»** concilia la lista con lo que hay realmente en el disco (p. ej. tras borrar algo a mano).
 
+**Separar pistas** (herramientas de la biblioteca en **Descargadas**) crea para cada canción una pista de voz y una instrumental en OGG y las enlaza en el song.txt como `#VOCALS` y `#INSTRUMENTAL`. **Comprobar alcance** muestra antes cuántas canciones quedan pendientes y cuánto espacio necesitan aproximadamente las pistas. La separación requiere el entorno de IA configurado, trabaja canción por canción y ocupa temporalmente unos 150 MB en la unidad del sistema mientras se ejecuta. Puedes cancelar en cualquier momento; la siguiente ejecución continúa donde se quedó. Las canciones que ya tienen pistas no se tocan, y las que fallan aparecen al final con el motivo. Al aplicar una versión de USDB, las pistas siguen enlazadas.
+
 ## 7. Completar géneros automáticamente
 
 Muchas canciones de USDB llegan sin género — y tus filtros se quedan igual de vacíos. La aplicación puede completar los géneros (y los años) que falten a partir de bases de datos musicales en línea:

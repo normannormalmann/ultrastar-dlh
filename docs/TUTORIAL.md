@@ -263,6 +263,8 @@ Mögliche Duplikate werden nach Künstler und Titel gruppiert. Verschiedene Vers
 
 Bei einer angebotenen Fassung kannst du den neuen Text vor dem Übernehmen ansehen. Das Übernehmen ersetzt Noten und Timing, behält die lokalen Medienzuordnungen und sichert die bisherige Datei als `song.txt.<Zeitstempel>.bak`. Eigene Notenkorrekturen werden dabei ersetzt. Wurde die Datei seit der Prüfung bearbeitet, muss sie erneut geprüft werden. Videos und Cover werden bei diesem Vorgang nicht neu heruntergeladen.
 
+**Spuren trennen** (Bibliothekswerkzeuge unter **Heruntergeladen**) erzeugt für jeden Song eine Gesangs- und eine Instrumentalspur als OGG und trägt sie als `#VOCALS` und `#INSTRUMENTAL` in die song.txt ein. **Umfang prüfen** zeigt vorher, wie viele Songs offen sind und wie viel Platz die Spuren etwa brauchen. Die Trennung setzt die eingerichtete KI-Umgebung voraus, arbeitet Song für Song und belegt dabei vorübergehend ca. 150 MB auf dem Systemlaufwerk. Du kannst jederzeit abbrechen; der nächste Lauf setzt dort fort. Songs, die schon Spuren haben, bleiben unberührt, und fehlgeschlagene Songs werden am Ende mit Grund aufgelistet. Beim Übernehmen einer USDB-Fassung bleiben die Spuren zugeordnet.
+
 ## 11. Problemlösung
 
 **„YouTube bot protection blocked the download" / viele Fehlschläge hintereinander**

@@ -127,6 +127,8 @@ Below the downloads is the **Creations** section for songs you build yourself â€
 - **"Edit"** on each row opens the song in the [correction editor](#10-fixing-notes-the-correction-editor), **"Folder"** opens it in Explorer.
 - **"Refresh"** reconciles the list with what is actually on disk (e.g. after deleting something by hand).
 
+**Separate tracks** (library tools under **Downloaded**) creates a vocals and an instrumental track as OGG for every song and links them in the song.txt as `#VOCALS` and `#INSTRUMENTAL`. **Check scope** first shows how many songs are open and roughly how much space the tracks need. The separation needs the AI environment to be set up, works one song at a time and temporarily uses about 150 MB on the system drive while it runs. You can cancel at any time; the next run picks up where it stopped. Songs that already have tracks are left alone, and failed songs are listed with the reason at the end. Applying a USDB version keeps the tracks linked.
+
 ## 7. Filling in genres automatically
 
 Many USDB songs arrive with no genre â€” which leaves your filters just as empty. The app can fill in missing genres (and years) from online music databases:
