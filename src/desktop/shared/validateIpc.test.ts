@@ -18,3 +18,12 @@ test("rejects path-shaped cover IDs, command URLs and malformed jobs", () => {
     false,
   );
 });
+
+test("stem channels take no payload: a library root from the renderer is rejected", () => {
+  for (const channel of ["stems:plan", "stems:start", "stems:cancel"] as const) {
+    expect(() => validateIpcPayload(channel, undefined)).not.toThrow();
+    expect(() => validateIpcPayload(channel, "C:/elsewhere")).toThrow();
+    expect(() => validateIpcPayload(channel, { root: "C:/elsewhere" })).toThrow();
+    expect(() => validateIpcPayload(channel, null)).toThrow();
+  }
+});

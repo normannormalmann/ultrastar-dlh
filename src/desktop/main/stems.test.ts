@@ -1,0 +1,266 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { WorkerJob } from "../../core/create/worker.ts";
+import { createGpuLock } from "./gpuLock.ts";
+import { createStems, type StemsDeps } from "./stems.ts";
+
+const roots: string[] = [];
+afterAll(async () => {
+  for (const root of roots) await rm(root, { recursive: true, force: true });
+});
+
+const body = "#BPM:120\n#GAP:0\n: 0 4 5 la\nE\n";
+
+/** A library with one folder per name, each with song.txt + x.mp3. */
+const library = async (names: string[]) => {
+  const base = await mkdtemp(join(tmpdir(), "ultrastar-stems-"));
+  roots.push(base);
+  const root = join(base, "lib");
+  for (const name of names) {
+    await mkdir(join(root, name), { recursive: true });
+    await writeFile(join(root, name, "x.mp3"), "audio");
+    await writeFile(
+      join(root, name, "song.txt"),
+      `#TITLE:T${name}\n#ARTIST:A${name}\n#MP3:x.mp3\n${body}`,
+    );
+  }
+  return { root, stateFile: join(base, "userData", "stemRun.json") };
+};
+
+type Fake = {
+  jobs: WorkerJob[];
+  cancels: number;
+  shutdowns: number;
+  /** When set, submitJob hangs until cancelCurrentJob(). */
+  hang?: boolean;
+  /** When set, submitJob rejects with this error. */
+  fail?: unknown;
+  /** Called when a job arrives (after it was recorded). */
+  onJob?: () => void;
+};
+
+const fakeWorker = (fake: Fake) => {
+  let pending: ((e: unknown) => void) | null = null;
+  return {
+    isAlive: () => true,
+    shutdown: async () => {
+      fake.shutdowns++;
+    },
+    cancelCurrentJob: () => {
+      fake.cancels++;
+      pending?.({ kind: "Cancelled" });
+      pending = null;
+    },
+    submitJob: async (
+      job: WorkerJob,
+      onProgress?: (stage: string, percent: number) => void,
+    ) => {
+      fake.jobs.push(job);
+      if (fake.hang) {
+        const hanging = new Promise<void>((_, reject) => {
+          pending = reject;
+        });
+        fake.onJob?.();
+        return hanging;
+      }
+      fake.onJob?.();
+      if (fake.fail) throw fake.fail;
+      if (!("kind" in job)) throw new Error("expected a stems job");
+      onProgress?.("separate", 0.5);
+      await writeFile(join(job.outDir, job.vocalsName), "v");
+      await writeFile(join(job.outDir, job.instrumentalName), "i");
+    },
+  };
+};
+
+const setup = async (
+  names: string[],
+  fake: Fake,
+  extra: Partial<StemsDeps> = {},
+) => {
+  const lib = await library(names);
+  const events: { channel: string; payload: unknown }[] = [];
+  const stems = createStems({
+    libraryRoot: () => lib.root,
+    stateFile: () => lib.stateFile,
+    newWorker: () => fakeWorker(fake),
+    workDir: () => "C:/cache",
+    environmentStatus: async () => ({ state: "ready" }),
+    broadcast: (channel, payload) => events.push({ channel, payload }),
+    withGpu: createGpuLock().withGpu,
+    ...extra,
+  });
+  return { ...lib, stems, events };
+};
+
+const finished = (events: { channel: string; payload: unknown }[]) =>
+  events.filter((e) => e.channel === "event:stemsFinished").map((e) => e.payload);
+
+const hasStems = async (file: string) =>
+  /#VOCALS:/.test(await readFile(file, "utf8"));
+
+test("plan counts open songs, already done songs and the disk estimate", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const { stems } = await setup(["a", "b"], fake);
+  expect(await stems.plan()).toEqual({
+    open: 2,
+    alreadyDone: 0,
+    estimateBytes: 2 * 10 * 1024 * 1024,
+  });
+  expect(fake.jobs).toHaveLength(0);
+});
+
+test("start separates every open song, reports progress and deletes the state file", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const { stems, events, root, stateFile } = await setup(["a", "b"], fake);
+  await stems.start();
+  expect(fake.jobs).toHaveLength(2);
+  const job = fake.jobs[0] as WorkerJob & { kind: "stems" };
+  expect(job.kind).toBe("stems");
+  expect(job.workDir).toBe("C:/cache");
+  expect(await hasStems(join(root, "a", "song.txt"))).toBe(true);
+  expect(await hasStems(join(root, "b", "song.txt"))).toBe(true);
+  const progress = events.filter((e) => e.channel === "event:stemsProgress");
+  expect(progress[0]?.payload).toEqual({
+    index: 0,
+    total: 2,
+    artist: "Aa",
+    title: "Ta",
+    stage: "start",
+    percent: 0,
+  });
+  expect(progress.some((e) => (e.payload as { stage: string }).stage === "separate")).toBe(true);
+  expect(finished(events)).toEqual([{ done: 2, failed: [] }]);
+  expect(existsSync(stateFile)).toBe(false);
+  expect(stems.isRunning()).toBe(false);
+  // The run's own worker is shut down: no idle demucs model holding VRAM.
+  expect(fake.shutdowns).toBe(1);
+});
+
+test("startResumesFromStateFile: songs failed in the saved run are not retried", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const { stems, events, root, stateFile } = await setup(["a", "b"], fake);
+  const failedA = { file: join(root, "a", "song.txt"), reason: "device_error" };
+  await mkdir(join(stateFile, ".."), { recursive: true });
+  await writeFile(
+    stateFile,
+    JSON.stringify({ root, done: [], failed: [failedA] }),
+  );
+  expect((await stems.plan()).open).toBe(1);
+  await stems.start();
+  expect(fake.jobs).toHaveLength(1);
+  expect((fake.jobs[0] as { audioPath: string }).audioPath).toBe(
+    join(root, "b", "x.mp3"),
+  );
+  expect(await hasStems(join(root, "a", "song.txt"))).toBe(false);
+  expect(finished(events)).toEqual([{ done: 1, failed: [failedA] }]);
+  expect(existsSync(stateFile)).toBe(false);
+});
+
+test("a corrupt state file is ignored, not fatal", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const { stems, stateFile } = await setup(["a"], fake);
+  await mkdir(join(stateFile, ".."), { recursive: true });
+  await writeFile(stateFile, "{not json");
+  await stems.start();
+  expect(fake.jobs).toHaveLength(1);
+});
+
+test("cancelAbortsAndKeepsState: kills the in-flight job, keeps the song open and the state file", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0, hang: true };
+  const { stems, events, root, stateFile } = await setup(["a", "b"], fake);
+  fake.onJob = () => stems.cancel();
+  await stems.start();
+  expect(fake.jobs).toHaveLength(1);
+  expect(fake.cancels).toBe(1);
+  expect(await hasStems(join(root, "a", "song.txt"))).toBe(false);
+  expect(await hasStems(join(root, "b", "song.txt"))).toBe(false);
+  expect(existsSync(stateFile)).toBe(true);
+  const saved = JSON.parse(await readFile(stateFile, "utf8"));
+  // The aborted song is open, not failed: the resumed run retries it.
+  expect(saved).toEqual({ root, done: [], failed: [] });
+  expect(finished(events)).toEqual([{ done: 0, failed: [] }]);
+  expect(stems.isRunning()).toBe(false);
+});
+
+test("a cancel while waiting for the GPU never submits the job", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const lock = createGpuLock();
+  let release!: () => void;
+  const busy = lock.withGpu(
+    "create",
+    () => new Promise<void>((r) => {
+      release = r;
+    }),
+  );
+  const { stems, root, stateFile } = await setup(["a"], fake, {
+    withGpu: lock.withGpu,
+  });
+  const run = stems.start();
+  await new Promise((r) => setTimeout(r, 20));
+  stems.cancel();
+  release();
+  await busy;
+  await run;
+  expect(fake.jobs).toHaveLength(0);
+  expect(await hasStems(join(root, "a", "song.txt"))).toBe(false);
+  expect(existsSync(stateFile)).toBe(true);
+});
+
+test("every separation takes the GPU lock with the label stems", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const labels: string[] = [];
+  const lock = createGpuLock();
+  const { stems } = await setup(["a", "b"], fake, {
+    withGpu: (label, fn) => {
+      labels.push(label);
+      return lock.withGpu(label, fn);
+    },
+  });
+  await stems.start();
+  expect(labels).toEqual(["stems", "stems"]);
+});
+
+test("a second start while a run is active is ignored", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0, hang: true };
+  const { stems, events } = await setup(["a"], fake);
+  const first = stems.start();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(stems.isRunning()).toBe(true);
+  await stems.start();
+  stems.cancel();
+  await first;
+  expect(fake.jobs).toHaveLength(1);
+  expect(finished(events)).toHaveLength(1);
+});
+
+test("worker error kinds become stem failure reasons", async () => {
+  const fake: Fake = {
+    jobs: [],
+    cancels: 0,
+    shutdowns: 0,
+    fail: { kind: "DeviceError", detail: "CUDA out of memory" },
+  };
+  const { stems, events, root } = await setup(["a"], fake);
+  await stems.start();
+  expect(finished(events)).toEqual([
+    {
+      done: 0,
+      failed: [{ file: join(root, "a", "song.txt"), reason: "device_error" }],
+    },
+  ]);
+});
+
+test("start refuses without a ready AI environment", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const { stems, events } = await setup(["a"], fake, {
+    environmentStatus: async () => ({ state: "missing" }),
+  });
+  await expect(stems.start()).rejects.toThrow("aiEnvNotReady");
+  expect(fake.jobs).toHaveLength(0);
+  expect(finished(events)).toHaveLength(0);
+  expect(stems.isRunning()).toBe(false);
+});

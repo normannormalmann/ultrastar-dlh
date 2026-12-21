@@ -74,6 +74,8 @@ import { acquireMedia } from "../../core/create/media.ts";
 import { assemblePackage } from "../../core/create/packageSong.ts";
 import { parseSongData } from "../../core/create/songData.ts";
 import { createCreations } from "./creations.ts";
+import { createStems } from "./stems.ts";
+import { withGpu } from "./gpuLock.ts";
 import {
   type CoverKandidat,
   holeCoverKandidatenIn,
@@ -238,6 +240,20 @@ export const creations = createCreations({
     return { ...paket, lowConfidence: songData.meta.lowConfidence };
   },
   broadcast,
+});
+
+/**
+ * The wired library stem run: library root from the config, the same
+ * managed environment and stage cache as song creation, state in userData.
+ */
+export const stems = createStems({
+  libraryRoot: () => state.downloadDir,
+  stateFile: () => join(app.getPath("userData"), "stemRun.json"),
+  newWorker: () => new SidecarWorker({ managedEnvDir: managedEnvDir() }),
+  workDir: creationWorkDir,
+  environmentStatus: environmentStatusForApp,
+  broadcast,
+  withGpu,
 });
 
 // biome-ignore lint/suspicious/noExplicitAny: central IPC boundary, types are per-channel in the contract
@@ -729,6 +745,11 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       loadForEditor(state.downloadDir, songDir),
     "editor:save": async (req: EditorSaveRequest) =>
       saveFromEditor(state.downloadDir, req),
+    "stems:plan": async () => stems.plan(),
+    "stems:start": async () => stems.start(),
+    "stems:cancel": async () => {
+      stems.cancel();
+    },
   };
 
 export const registerIpcHandlers = (ipcMain: IpcMain): void => {

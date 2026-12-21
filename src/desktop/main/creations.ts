@@ -10,6 +10,7 @@ import type { EnvironmentStatus } from "../../core/create/environment.ts";
 import type { AcquiredMedia } from "../../core/create/media.ts";
 import type { FolderLayout } from "../../core/download/naming.ts";
 import { CodedError } from "../shared/appErrors.ts";
+import { type WithGpu, withGpu } from "./gpuLock.ts";
 import type {
   CreateJobRequest,
   CreationEntry,
@@ -70,6 +71,8 @@ export type CreationsDeps = {
     channel: C,
     payload: EventPayloads[C],
   ) => void;
+  /** Defaults to the app-wide GPU lock; tests pass their own. */
+  withGpu?: WithGpu;
 };
 
 const toWorkerJob = (
@@ -276,20 +279,27 @@ export const createCreations = (deps: CreationsDeps) => {
             abbruch.signal,
           );
           if (abbruch.signal.aborted) throw { kind: "Cancelled" };
-          workerHatAuftrag = true;
           // The sidecar needs a while to boot and load its models before it
           // reports its first stage. Without this the row kept showing
           // "beschaffen" at 25% throughout, which reads like a hang.
           eintrag.stage = "starte";
           melde();
-          await aktiv.submitJob(
-            toWorkerJob(jobDef, medien, dateien, deps.workDir(), jobDir),
-            (stage, percent) => {
-              eintrag.stage = stage;
-              eintrag.progress = 0.25 + percent * 0.65;
-              melde();
-            },
-          );
+          // Only the worker part holds the GPU: acquisition and packaging
+          // leave it free for a stem separation or a vocal analysis.
+          await (deps.withGpu ?? withGpu)("create", async () => {
+            // Cancelled while waiting for the GPU: the worker is idle and
+            // stays warm (workerHatAuftrag is still false for cancel()).
+            if (abbruch.signal.aborted) throw { kind: "Cancelled" };
+            workerHatAuftrag = true;
+            await aktiv.submitJob(
+              toWorkerJob(jobDef, medien, dateien, deps.workDir(), jobDir),
+              (stage, percent) => {
+                eintrag.stage = stage;
+                eintrag.progress = 0.25 + percent * 0.65;
+                melde();
+              },
+            );
+          });
           // Cleared here, not after assemble: from now on the worker is
           // idle again, so a cancel during packaging must not cost the next
           // job a cold start.

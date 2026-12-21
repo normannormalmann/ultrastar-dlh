@@ -16,7 +16,12 @@ import {
   prependManagedBinToPath,
   resolvePlatformBinaries,
 } from "./binaries.ts";
-import { creations, raeumeCoverWaisen, registerIpcHandlers } from "./ipc.ts";
+import {
+  creations,
+  raeumeCoverWaisen,
+  registerIpcHandlers,
+  stems,
+} from "./ipc.ts";
 import { MEDIA_SCHEME, serveMedia } from "./editorMedia.ts";
 import { broadcast, initializeState, loadStartConfig, state } from "./state.ts";
 import { initUpdater } from "./updater.ts";
@@ -184,6 +189,7 @@ app.on("before-quit", (event) => {
   void (async () => {
     await state.flushQueue();
     await creations.shutdown();
+    await stems.shutdown();
     await shutdownVocalAnalysis();
     await flushWrites();
     quitting = true;

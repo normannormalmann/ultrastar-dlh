@@ -1,0 +1,250 @@
+// src/desktop/main/stems.ts
+// The library stem run over IPC: every UltraStar song gets an OGG vocals and
+// instrumental track. Electron-free like creations.ts - the wired instance
+// lives in ipc.ts, where electron imports belong.
+//
+// Worker: the run has its own SidecarWorker instead of sharing the creation
+// queue's. creations.ts owns its worker privately and kills it on cancel or
+// replaces it after a crash; a shared process would let a stems cancel kill a
+// creation job (and vice versa) and would tie both crash brakes together.
+// The cost is a cold Demucs load per run, not per song: the worker stays warm
+// for the whole run and is shut down at its end so it holds no VRAM.
+import { mkdir, readFile, rm } from "node:fs/promises";
+import { dirname } from "node:path";
+import { Effect } from "effect";
+import type { EnvironmentState } from "../../core/create/environment.ts";
+import {
+  estimateBytes,
+  planStemRun,
+  runStemGroups,
+  type StemRunState,
+  type StemSeparator,
+} from "../../core/library/stemRun.ts";
+import { writeJson } from "../../core/storage/atomicFile.ts";
+import { CodedError } from "../shared/appErrors.ts";
+import type {
+  EventChannel,
+  EventPayloads,
+  StemPlanSummary,
+} from "../shared/ipcContract.ts";
+import type { WorkerLike } from "./creations.ts";
+import type { WithGpu } from "./gpuLock.ts";
+
+/** Three dead workers in a row end the run instead of failing every song. */
+const CRASH_LIMIT = 3;
+
+export type StemsDeps = {
+  libraryRoot: () => string;
+  /** stemRun.json in app data. */
+  stateFile: () => string;
+  newWorker: () => WorkerLike;
+  /** The sidecar's stage cache - the same one song creation uses. */
+  workDir: () => string;
+  environmentStatus: () => Promise<{ state: EnvironmentState }>;
+  broadcast: <C extends EventChannel>(
+    channel: C,
+    payload: EventPayloads[C],
+  ) => void;
+  withGpu: WithGpu;
+};
+
+/** The sidecar's error kinds, as the worker reports them, back to stem reasons. */
+const REASONS: Record<string, string> = {
+  DeviceError: "device_error",
+  EnvMissing: "env_missing",
+};
+
+const reasonOf = (error: unknown): string => {
+  const kind =
+    typeof error === "object" && error !== null && "kind" in error
+      ? (error as { kind: unknown }).kind
+      : undefined;
+  return (typeof kind === "string" && REASONS[kind]) || "pipeline_failed";
+};
+
+const isState = (value: unknown): value is StemRunState => {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.root === "string" &&
+    Array.isArray(v.done) &&
+    v.done.every((d) => typeof d === "string") &&
+    Array.isArray(v.failed) &&
+    v.failed.every(
+      (f) =>
+        typeof f === "object" &&
+        f !== null &&
+        typeof (f as Record<string, unknown>).file === "string" &&
+        typeof (f as Record<string, unknown>).reason === "string",
+    )
+  );
+};
+
+export const createStems = (deps: StemsDeps) => {
+  let active: {
+    controller: AbortController;
+    done: Promise<void>;
+  } | null = null;
+  let worker: WorkerLike | null = null;
+  /** True only while the worker holds a separation - see cancel(). */
+  let workerBusy = false;
+
+  /** A missing or unreadable state file means a fresh run, never an error. */
+  const loadState = async (): Promise<StemRunState | null> => {
+    try {
+      const parsed: unknown = JSON.parse(
+        await readFile(deps.stateFile(), "utf8"),
+      );
+      return isState(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const saveState = async (s: StemRunState): Promise<void> => {
+    await mkdir(dirname(deps.stateFile()), { recursive: true });
+    await writeJson(deps.stateFile(), s);
+  };
+
+  /** Read-only, so it is allowed while a run is active. */
+  const plan = async (): Promise<StemPlanSummary> => {
+    const p = await Effect.runPromise(
+      planStemRun(deps.libraryRoot(), await loadState()),
+    );
+    return {
+      open: p.groups.reduce((n, g) => n + g.songs.length, 0),
+      alreadyDone: p.alreadyDone,
+      // One stem pair per group; a group that reuses a sibling's pair (or
+      // adopts an orphan, which the plan cannot tell) writes nothing new,
+      // so this is an upper bound.
+      estimateBytes: estimateBytes(p.groups.filter((g) => !g.existing).length),
+    };
+  };
+
+  const run = async (controller: AbortController): Promise<void> => {
+    const { signal } = controller;
+    let crashes = 0;
+    let jobNo = 0;
+    let current = { index: 0, total: 0, artist: "", title: "" };
+    const separate: StemSeparator = (job, onProgress) =>
+      deps.withGpu("stems", async () => {
+        // Cancelled while another GPU job held the lock: never start.
+        if (signal.aborted) throw { kind: "Cancelled" };
+        worker ??= deps.newWorker();
+        const own = worker;
+        workerBusy = true;
+        try {
+          await own.submitJob(
+            {
+              kind: "stems",
+              id: `stems-${++jobNo}`,
+              ...job,
+              workDir: deps.workDir(),
+            },
+            onProgress,
+          );
+          crashes = 0;
+        } catch (error) {
+          if (!signal.aborted && !own.isAlive()) {
+            if (worker === own) worker = null;
+            crashes += 1;
+            // Aborting before the rethrow keeps this song open rather than
+            // failed: a broken worker says nothing about the song.
+            if (crashes >= CRASH_LIMIT) {
+              controller.abort();
+              deps.broadcast("event:error", {
+                context: "stems",
+                code: "workerCrashLimit",
+                message: "workerCrashLimit",
+              });
+            }
+          }
+          throw { kind: reasonOf(error) };
+        } finally {
+          workerBusy = false;
+        }
+      });
+
+    const initial = await loadState();
+    const p = await Effect.runPromise(
+      planStemRun(deps.libraryRoot(), initial),
+    );
+    const final = await runStemGroups({
+      groups: p.groups,
+      state: p.state,
+      separate,
+      saveState,
+      signal,
+      onSong: (index, total, song) => {
+        current = { index, total, artist: song.artist, title: song.title };
+        deps.broadcast("event:stemsProgress", {
+          ...current,
+          stage: "start",
+          percent: 0,
+        });
+      },
+      onProgress: (stage, percent) =>
+        deps.broadcast("event:stemsProgress", { ...current, stage, percent }),
+    });
+    if (signal.aborted) {
+      // Kept for the resumed run; saved once more so a cancel before the
+      // first group finished still leaves the scan skips on disk.
+      await saveState(final);
+    } else {
+      await rm(deps.stateFile(), { force: true });
+    }
+    deps.broadcast("event:stemsFinished", {
+      done: final.done.length,
+      failed: final.failed,
+    });
+  };
+
+  /**
+   * Runs the whole library and resolves when the run has ended (finished or
+   * cancelled). A second start while a run is active is ignored.
+   */
+  const start = async (): Promise<void> => {
+    if (active) return;
+    // Claimed before the first await, so a double click cannot start twice.
+    const controller = new AbortController();
+    let release!: () => void;
+    active = {
+      controller,
+      done: new Promise<void>((r) => {
+        release = r;
+      }),
+    };
+    try {
+      if ((await deps.environmentStatus()).state !== "ready")
+        throw new CodedError("aiEnvNotReady");
+      await run(controller);
+    } finally {
+      const idle = worker;
+      worker = null;
+      workerBusy = false;
+      active = null;
+      release();
+      await idle?.shutdown();
+    }
+  };
+
+  /** Immediate: aborts the run and kills the separation in flight. */
+  const cancel = (): void => {
+    if (!active) return;
+    active.controller.abort();
+    if (workerBusy) {
+      const busy = worker;
+      worker = null;
+      busy?.cancelCurrentJob();
+    }
+  };
+
+  /** App exit: no orphaned python process, state file kept for next time. */
+  const shutdown = async (): Promise<void> => {
+    const done = active?.done;
+    cancel();
+    await done;
+  };
+
+  return { plan, start, cancel, shutdown, isRunning: () => active !== null };
+};

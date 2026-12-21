@@ -16,6 +16,7 @@ import {
   sidecarDir,
 } from "./environment.ts";
 import { broadcast } from "./state.ts";
+import { withGpu } from "./gpuLock.ts";
 import { CodedError } from "../shared/appErrors.ts";
 
 let active: {
@@ -53,23 +54,30 @@ export const analyzeForEditor = (
         ? await safeSongFile(real, relative(real, song.audioPath))
         : null;
       if (!audio) throw new CodedError("analysisNoAudio");
-      await Effect.runPromise(
-        analyzeOriginalVocal({
-          songDir: real,
-          audioPath: audio,
-          midiOffset,
-          python: envPythonBin(managedEnvDir()),
-          workDir: creationWorkDir(),
-          analysisVersion: await sidecarFingerprint(sidecarDir()),
-          signal: controller.signal,
-          onProgress: (stage, percent) =>
-            broadcast("event:vocalAnalysis", {
-              songDir: folder,
-              stage,
-              percent,
-            }),
-        }),
-      );
+      const analysisVersion = await sidecarFingerprint(sidecarDir());
+      // Waits behind a stem separation or a creation job instead of
+      // loading a second set of models into the same VRAM.
+      await withGpu("vocalAnalysis", async () => {
+        if (controller.signal.aborted)
+          throw new CodedError("analysisCancelled");
+        await Effect.runPromise(
+          analyzeOriginalVocal({
+            songDir: real,
+            audioPath: audio,
+            midiOffset,
+            python: envPythonBin(managedEnvDir()),
+            workDir: creationWorkDir(),
+            analysisVersion,
+            signal: controller.signal,
+            onProgress: (stage, percent) =>
+              broadcast("event:vocalAnalysis", {
+                songDir: folder,
+                stage,
+                percent,
+              }),
+          }),
+        );
+      });
       return await loadForEditor(library, folder);
     } finally {
       active = null;

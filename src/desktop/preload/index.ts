@@ -77,6 +77,9 @@ const api: UltrastarApi = {
   updateInstall: () => ipcRenderer.invoke("update:install"),
   editorLoad: (songDir) => ipcRenderer.invoke("editor:load", songDir),
   editorSave: (req) => ipcRenderer.invoke("editor:save", req),
+  stemsPlan: () => ipcRenderer.invoke("stems:plan"),
+  stemsStart: () => ipcRenderer.invoke("stems:start"),
+  stemsCancel: () => ipcRenderer.invoke("stems:cancel"),
   on,
 };
 

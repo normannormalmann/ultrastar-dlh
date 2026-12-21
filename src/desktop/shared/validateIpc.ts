@@ -171,6 +171,13 @@ export const validateIpcPayload = (
     case "create:chooseFile":
       valid = value === "audio" || value === "bild";
       break;
+    // Explicit although the default says the same: the library root comes
+    // from the config in main, never from the renderer.
+    case "stems:plan":
+    case "stems:start":
+    case "stems:cancel":
+      valid = value === undefined;
+      break;
     default:
       valid = value === undefined;
   }

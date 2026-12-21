@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import type { WorkerJob } from "../../core/create/worker.ts";
 import { createCreations, type CreationsDeps } from "./creations.ts";
+import { createGpuLock } from "./gpuLock.ts";
 
 type FakeVerhalten = "ok" | "fail" | "crash";
 
@@ -805,5 +806,54 @@ describe("Warnungen aus dem Paketbau", () => {
     expect((warnung?.payload as { code?: string } | undefined)?.code).toBe(
       "coverNotFound",
     );
+  });
+});
+
+describe("creation queue and the GPU lock", () => {
+  it("submits the worker job under the GPU lock labelled create", async () => {
+    const { deps, bearbeitet } = fakeDeps();
+    const labels: string[] = [];
+    const lock = createGpuLock();
+    deps.withGpu = (label, fn) => {
+      labels.push(label);
+      return lock.withGpu(label, fn);
+    };
+    const c = createCreations(deps);
+    c.queueAdd([job("a"), job("b")]);
+    await c.start();
+    expect(bearbeitet).toEqual(["a", "b"]);
+    expect(labels).toEqual(["create", "create"]);
+  });
+
+  it("waits for the GPU, and a cancel while waiting never submits the job", async () => {
+    const { deps, bearbeitet } = fakeDeps();
+    const lock = createGpuLock();
+    deps.withGpu = lock.withGpu;
+    let release!: () => void;
+    const stems = lock.withGpu(
+      "stems",
+      () =>
+        new Promise<void>((r) => {
+          release = r;
+        }),
+    );
+    let killed = 0;
+    const worker = deps.newWorker();
+    worker.cancelCurrentJob = () => {
+      killed++;
+    };
+    const c = createCreations(deps);
+    c.queueAdd([job("a")]);
+    const running = c.start();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(bearbeitet).toEqual([]);
+    c.cancel();
+    release();
+    await stems;
+    await running;
+    expect(bearbeitet).toEqual([]);
+    // The idle worker was not holding the job, so it is not killed.
+    expect(killed).toBe(0);
+    expect(c.alleEintraege()[0]?.status).toBe("cancelled");
   });
 });

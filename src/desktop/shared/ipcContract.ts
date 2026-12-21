@@ -27,6 +27,7 @@ import type { CoverKandidat } from "../main/coverCandidates.ts";
 import type { SongFileError } from "../../core/edit/songFile.ts";
 import type { AppErrorCode } from "./appErrors.ts";
 import type { SongTxt } from "../../core/edit/songTxt.ts";
+import type { StemFailure } from "../../core/library/stemRun.ts";
 
 export type {
   ArchiveImportResult,
@@ -172,6 +173,31 @@ export type AppError = {
 };
 
 export type { SongTxt };
+export type { StemFailure };
+
+/** What a library stem run would do, for the confirmation before start. */
+export type StemPlanSummary = {
+  /** Songs that still need stems (resumed run: without its failures). */
+  open: number;
+  /** Songs whose txt already references existing stems. */
+  alreadyDone: number;
+  /** Disk space estimate for the new stem files. */
+  estimateBytes: number;
+};
+
+/** The song a stem run is on; stage/percent come from the separator. */
+export type StemProgress = {
+  /** 0-based index of the song group, `total` groups in the run. */
+  index: number;
+  total: number;
+  artist: string;
+  title: string;
+  stage: string;
+  percent: number;
+};
+
+/** Sent when a run ends, finished or cancelled; failed includes scan skips. */
+export type StemFinished = { done: number; failed: StemFailure[] };
 
 /** "outsideLibrary" is the main process refusing a folder it does not own. */
 export type EditorError = SongFileError | { code: "outsideLibrary" };
@@ -253,6 +279,9 @@ export const INVOKE_CHANNELS = [
   "editor:save",
   "editor:analyze",
   "editor:cancelAnalysis",
+  "stems:plan",
+  "stems:start",
+  "stems:cancel",
 ] as const;
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[number];
 
@@ -291,6 +320,8 @@ export const EVENT_CHANNELS = [
   "event:genreEnrichProgress",
   "event:update",
   "event:vocalAnalysis",
+  "event:stemsProgress",
+  "event:stemsFinished",
 ] as const;
 export type EventChannel = (typeof EVENT_CHANNELS)[number];
 
@@ -323,6 +354,8 @@ export type EventPayloads = {
     enriched: number;
   } | null;
   "event:update": UpdateState;
+  "event:stemsProgress": StemProgress;
+  "event:stemsFinished": StemFinished;
 };
 
 /** Exposed by preload in the renderer as window.ultrastar. */
@@ -402,7 +435,16 @@ export type UltrastarApi = {
   editorLoad: (songDir: string) => Promise<EditorLoadResult>;
   /** Writes it back; the first save keeps the original as song.txt.bak. */
   editorSave: (req: EditorSaveRequest) => Promise<EditorSaveResult>;
-  on: <C extends EventChannel>(
+  /** Scans the configured library; read-only, also while a run is active. */
+  stemsPlan: () => Promise<StemPlanSummary>;
+  /**
+   * Runs (or resumes) the stem run over the configured library; resolves
+   * when it has ended. Ignored while a run is active.
+   */
+  stemsStart: () => Promise<void>;
+  /** Stops at once; the song in flight stays open for the resumed run. */
+  stemsCancel: () => Promise<void>;
+  on:<C extends EventChannel>(
     channel: C,
     listener: (payload: EventPayloads[C]) => void,
   ) => () => void; // returns unsubscribe
