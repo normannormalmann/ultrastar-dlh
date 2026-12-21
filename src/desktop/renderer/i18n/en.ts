@@ -662,6 +662,7 @@ export const en: Katalog = {
       usdbLoginRequired: "Please log in to USDB first.",
       usdbUnknownSong: "Not a known USDB song.",
       usdbCheckFirst: "Please check the current USDB version first.",
+      melodyManiaMissing: "Melody Mania was not found. Please start the game once.",
       analysisCancelled: "Analysis cancelled.",
       analysisTimeout: "The analysis exceeded the time limit of 30 minutes.",
       analysisFailed: "Analysis failed",

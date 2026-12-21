@@ -36,6 +36,7 @@ export const APP_ERROR_CODES = [
   "usdbLoginRequired",
   "usdbUnknownSong",
   "usdbCheckFirst",
+  "melodyManiaMissing",
   // Thrown by core/ itself, see core/codedError.ts.
   ...CORE_ERROR_CODES,
 ] as const;

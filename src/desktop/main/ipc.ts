@@ -75,6 +75,7 @@ import { acquireMedia } from "../../core/create/media.ts";
 import { assemblePackage } from "../../core/create/packageSong.ts";
 import { parseSongData } from "../../core/create/songData.ts";
 import { createCreations } from "./creations.ts";
+import { melodyManiaInstallMod, melodyManiaStatus } from "./melodyMania.ts";
 import { createStems } from "./stems.ts";
 import { installBlocker } from "./installGuard.ts";
 import { gpuLock } from "./gpuLock.ts";
@@ -756,6 +757,8 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     "stems:cancel": async () => {
       stems.cancel();
     },
+    "melodyMania:status": async () => melodyManiaStatus(),
+    "melodyMania:installMod": async () => melodyManiaInstallMod(),
   };
 
 export const registerIpcHandlers = (ipcMain: IpcMain): void => {

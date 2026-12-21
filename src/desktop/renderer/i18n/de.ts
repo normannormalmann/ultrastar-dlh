@@ -677,6 +677,7 @@ export const de = {
       usdbLoginRequired: "Bitte zuerst bei USDB anmelden.",
       usdbUnknownSong: "Kein bekannter USDB-Song.",
       usdbCheckFirst: "Bitte zuerst die aktuelle USDB-Fassung prüfen.",
+      melodyManiaMissing: "Melody Mania wurde nicht gefunden. Bitte das Spiel einmal starten.",
       analysisCancelled: "Analyse abgebrochen.",
       analysisTimeout:
         "Die Analyse hat das Zeitlimit von 30 Minuten überschritten.",

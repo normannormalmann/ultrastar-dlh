@@ -667,6 +667,7 @@ export const es: Katalog = {
       usdbLoginRequired: "Inicia sesión primero en USDB.",
       usdbUnknownSong: "No es una canción conocida de USDB.",
       usdbCheckFirst: "Comprueba primero la versión actual de USDB.",
+      melodyManiaMissing: "No se encontró Melody Mania. Inicia el juego una vez.",
       analysisCancelled: "Análisis cancelado.",
       analysisTimeout: "El análisis superó el límite de 30 minutos.",
       analysisFailed: "El análisis ha fallado",

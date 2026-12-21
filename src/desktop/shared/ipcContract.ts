@@ -176,6 +176,19 @@ export type { SongTxt };
 export type { StemFailure };
 
 /** What a library stem run would do, for the confirmation before start. */
+/** Where the Melody Mania vocals mod stands, see core/melodyMania. */
+export type MelodyManiaModStatus = {
+  state: "gameMissing" | "notInstalled" | "outdated" | "installed";
+  enabled: boolean;
+};
+
+export type MelodyManiaInstallResult = {
+  /** The mod is listed in the game's EnabledMods. */
+  enabled: boolean;
+  /** The game was running, so its settings were left alone. */
+  gameRunning: boolean;
+};
+
 export type StemPlanSummary = {
   /** Songs that still need stems (resumed run: without its failures). */
   open: number;
@@ -282,6 +295,8 @@ export const INVOKE_CHANNELS = [
   "stems:plan",
   "stems:start",
   "stems:cancel",
+  "melodyMania:status",
+  "melodyMania:installMod",
 ] as const;
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[number];
 
@@ -438,6 +453,9 @@ export type UltrastarApi = {
   editorSave: (req: EditorSaveRequest) => Promise<EditorSaveResult>;
   /** Scans the configured library; read-only, also while a run is active. */
   stemsPlan: () => Promise<StemPlanSummary>;
+  melodyManiaStatus: () => Promise<MelodyManiaModStatus>;
+  /** Installs the vocals mod and enables it while the game is closed. */
+  melodyManiaInstallMod: () => Promise<MelodyManiaInstallResult>;
   /**
    * Runs (or resumes) the stem run over the configured library; resolves
    * when it has ended. Ignored while a run is active.

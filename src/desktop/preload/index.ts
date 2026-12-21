@@ -78,6 +78,8 @@ const api: UltrastarApi = {
   editorLoad: (songDir) => ipcRenderer.invoke("editor:load", songDir),
   editorSave: (req) => ipcRenderer.invoke("editor:save", req),
   stemsPlan: () => ipcRenderer.invoke("stems:plan"),
+  melodyManiaStatus: () => ipcRenderer.invoke("melodyMania:status"),
+  melodyManiaInstallMod: () => ipcRenderer.invoke("melodyMania:installMod"),
   stemsStart: () => ipcRenderer.invoke("stems:start"),
   stemsCancel: () => ipcRenderer.invoke("stems:cancel"),
   on,
