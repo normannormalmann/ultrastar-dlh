@@ -98,7 +98,8 @@ Tasten den Gesangsanteil darin.
 - Datenordner von Melody Mania (auf dem Rechner geprüft):
   `%USERPROFILE%\AppData\LocalLow\melodymania\Melody Mania` (Linux:
   `~/.config/unity3d/melodymania/Melody Mania`); Mods liegen in `Mods/<Name>/` mit `modinfo.yml`.
-- F5, F6, F9 sind im Spiel unbelegt (belegt sind F1, F2, F8, F10, F11).
+- F5, F6, F9 sind im Spiel unbelegt (belegt sind F1, F2, F8, F10, F11). F7 öffnet die mitgelieferte
+  IngameDebugConsole (im Spiel bemerkt am 22.12.2026), daher F9 als Umschalter.
 - `NotificationManager` stapelt Meldungen und kann keine aktualisieren. Deshalb erscheint eine
   Meldung erst, wenn das Gleiten zur Ruhe gekommen ist: höchstens eine pro Tastendruck bzw. pro
   Halten.
