@@ -29,11 +29,12 @@ def prepare_cuda_libraries():
                         _dll_handles.append(ctypes.CDLL(str(path), mode=ctypes.RTLD_GLOBAL))
 
 
-def load_audio(path: str):
+def load_audio(path: str, sample_rate: int = SAMPLE_RATE):
+    """Decode any ffmpeg-readable file to mono float32 PCM in memory (no temp file)."""
     import numpy as np
     output = subprocess.run([
         "ffmpeg", "-nostdin", "-loglevel", "error", "-i", path,
-        "-f", "s16le", "-ac", "1", "-ar", str(SAMPLE_RATE), "-",
+        "-f", "s16le", "-ac", "1", "-ar", str(sample_rate), "-",
     ], capture_output=True, check=True, timeout=120).stdout
     return np.frombuffer(output, np.int16).astype(np.float32) / 32768.0
 

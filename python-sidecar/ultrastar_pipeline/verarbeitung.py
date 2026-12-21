@@ -49,12 +49,50 @@ def _waehle_device(wunsch: str, warnungen: list[str]) -> str:
     return "cpu"
 
 
+# librosa's default analysis rate; beat_track is tuned for it.
+BPM_SAMPLE_RATE = 22050
+
+
+class AudioDecodeError(Exception):
+    """The source audio could not be decoded for analysis."""
+
+
+def _lade_analyse_audio(audio: Path):
+    """Decode the source through ffmpeg instead of librosa.load.
+
+    librosa 1.0 removed the audioread fallback, so librosa.load only reads
+    what libsndfile reads - and libsndfile cannot read the AAC-in-M4A that
+    yt-dlp downloads ("LibsndfileError: Format not recognised"). ffmpeg
+    decodes to an in-memory pipe, so there is no temporary file to clean up.
+    """
+    import subprocess
+
+    from . import modelBackend
+
+    try:
+        y = modelBackend.load_audio(str(audio), sample_rate=BPM_SAMPLE_RATE)
+    except FileNotFoundError as exc:
+        raise AudioDecodeError("ffmpeg wurde nicht gefunden.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise AudioDecodeError("ffmpeg hat das Audio nicht rechtzeitig dekodiert.") from exc
+    except subprocess.CalledProcessError as exc:
+        meldung = (exc.stderr or b"").decode("utf8", errors="replace").strip()
+        letzte = meldung.splitlines()[-1] if meldung else f"Exit-Code {exc.returncode}"
+        raise AudioDecodeError(f"ffmpeg konnte das Audio nicht dekodieren: {letzte}") from exc
+    if y.size == 0:
+        raise AudioDecodeError("ffmpeg lieferte keine Audiodaten.")
+    return y
+
+
 def _erkenne_bpm(audio: Path) -> float:
+    # Decode first: a broken file must surface as audio_unreadable, not as
+    # a missing librosa module or a libsndfile error.
+    y = _lade_analyse_audio(audio)
+
     import librosa
     import numpy as np
 
-    y, sr = librosa.load(str(audio), mono=True)
-    tempo, _ = librosa.beat.beat_track(y=y, sr=sr)
+    tempo, _ = librosa.beat.beat_track(y=y, sr=BPM_SAMPLE_RATE)
     # librosa 0.11 liefert das Tempo als Array, nicht als Skalar, und unter
     # NumPy 2 wirft float() auf ein Array mit einem Element. Erst flach
     # machen, dann den ersten Wert nehmen — deckt Skalar und Array ab.
@@ -266,6 +304,9 @@ def verarbeite_auftrag(auftrag: Auftrag) -> int:
 
         sections = _baue_sections(woerter, wort_zu_note)
 
+    except AudioDecodeError as exc:
+        emit_error("audio_unreadable", path=str(auftrag.audio), detail=str(exc))
+        return 1
     except LanguageUnsupported as exc:
         emit_error("language_unsupported", language=exc.language, stufe=exc.stufe)
         return 1

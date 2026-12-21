@@ -117,3 +117,74 @@ def test_verarbeite_auftrag_happy_path_smoke(tmp_path, monkeypatch, capsys, conf
     assert all(n["pitchStatus"] == "missing" and n["confidence"] == 0 for n in data["notes"])
     assert all(n["timingConfidence"] == 0.8 for n in data["notes"])
     assert (out.parent / "vocals.wav").read_bytes() == dummy_vocals.read_bytes()
+
+
+def _auftrag_ohne_bpm(tmp_path: Path) -> Auftrag:
+    audio = tmp_path / "audio.m4a"
+    audio.write_bytes(b"not decodable by libsndfile")
+    lyrics = tmp_path / "lyrics.txt"
+    lyrics.write_text("Hallo Welt\n", encoding="utf8")
+    return Auftrag(language="de", out=tmp_path / "out.json", audio=audio, lyrics_file=lyrics,
+                   bpm=None, device="cpu", work_dir=tmp_path / "cache")
+
+
+def test_erkenne_bpm_dekodiert_ueber_ffmpeg_statt_libsndfile(tmp_path, monkeypatch):
+    """librosa 1.0 dropped the audioread fallback, so librosa.load fails on the
+    downloaded AAC-in-M4A with LibsndfileError. Tempo detection must decode
+    through the same ffmpeg boundary as the rest of the pipeline."""
+    librosa = pytest.importorskip("librosa")
+    import numpy as np
+
+    from ultrastar_pipeline import verarbeitung
+
+    sr = verarbeitung.BPM_SAMPLE_RATE
+    klicks = np.zeros(sr * 12, dtype=np.float32)
+    for start in range(0, klicks.size, sr // 2):  # one click every 0.5 s = 120 BPM
+        klicks[start:start + 200] = 1.0
+    aufrufe = []
+
+    def stub_load_audio(path, sample_rate):
+        aufrufe.append((path, sample_rate))
+        return klicks
+
+    def librosa_load_verboten(*_args, **_kwargs):
+        raise AssertionError("librosa.load must not decode the source file")
+
+    monkeypatch.setattr("ultrastar_pipeline.modelBackend.load_audio", stub_load_audio)
+    monkeypatch.setattr(librosa, "load", librosa_load_verboten)
+
+    bpm = verarbeitung._erkenne_bpm(tmp_path / "audio.m4a")
+
+    assert aufrufe == [(str(tmp_path / "audio.m4a"), sr)]
+    assert bpm == pytest.approx(120.0, rel=0.05)
+
+
+def test_nicht_dekodierbares_audio_wird_verstaendlich_gemeldet(tmp_path, monkeypatch, capsys):
+    import subprocess
+
+    def ffmpeg_scheitert(path, sample_rate):
+        raise subprocess.CalledProcessError(
+            1, ["ffmpeg"], stderr=b"[mov] moov atom not found\naudio.m4a: Invalid data found\n"
+        )
+
+    monkeypatch.setattr("ultrastar_pipeline.modelBackend.load_audio", ffmpeg_scheitert)
+
+    assert verarbeite_auftrag(_auftrag_ohne_bpm(tmp_path)) == 1
+
+    ausgabe = capsys.readouterr().out
+    assert '"kind":"audio_unreadable"' in ausgabe
+    assert "Invalid data found" in ausgabe
+    assert "pipeline_failed" not in ausgabe
+
+
+def test_fehlendes_ffmpeg_wird_verstaendlich_gemeldet(tmp_path, monkeypatch, capsys):
+    def kein_ffmpeg(path, sample_rate):
+        raise FileNotFoundError("ffmpeg")
+
+    monkeypatch.setattr("ultrastar_pipeline.modelBackend.load_audio", kein_ffmpeg)
+
+    assert verarbeite_auftrag(_auftrag_ohne_bpm(tmp_path)) == 1
+
+    ausgabe = capsys.readouterr().out
+    assert '"kind":"audio_unreadable"' in ausgabe
+    assert "ffmpeg" in ausgabe
