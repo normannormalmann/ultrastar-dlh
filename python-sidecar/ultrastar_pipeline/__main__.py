@@ -28,7 +28,22 @@ from .verarbeitung import (
 )
 
 
+def _utf8_streams() -> None:
+    """The app talks UTF-8 on all three pipes.
+
+    A piped stream on Windows otherwise uses the locale codepage (cp1252):
+    non-ASCII paths in worker jobs arrive mangled and characters outside
+    cp1252 cannot be printed at all.
+    """
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass  # replaced stream (tests) or already in use: leave it
+
+
 def main(argv: list[str] | None = None) -> int:
+    _utf8_streams()
     p = argparse.ArgumentParser(prog="ultrastar_pipeline")
     p.add_argument("--audio", type=Path)
     p.add_argument("--lyrics-file", type=Path)

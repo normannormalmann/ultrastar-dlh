@@ -92,3 +92,32 @@ def test_cli_ohne_worker_verlangt_language_und_out(capsys):
     with pytest.raises(SystemExit) as ausgang:
         haupt.main([])
     assert ausgang.value.code == 2
+
+
+def test_worker_liest_utf8_auch_unter_windows_codepage(tmp_path):
+    # The app writes jobs as UTF-8. A piped Windows stdin decodes as cp1252
+    # unless forced, so "Café Müller" arrived as "CafÃ© MÃ¼ller" and the
+    # existing audio file was reported missing (no detail = not found).
+    import os
+    import subprocess
+
+    audio = tmp_path / "Café Müller.mp3"
+    audio.write_bytes(b"not really audio")
+    job = {"id": "u1", "kind": "stems", "audio": str(audio),
+           "outDir": str(tmp_path), "vocalsName": "v.ogg",
+           "instrumentalName": "i.ogg", "workDir": str(tmp_path / "w")}
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}
+    env["PYTHONPATH"] = os.pathsep.join(p for p in sys.path if p)
+    out = subprocess.run(
+        [sys.executable, "-X", "utf8=0", "-m", "ultrastar_pipeline", "--worker"],
+        input=(json.dumps(job, ensure_ascii=False) + "\n").encode("utf-8"),
+        capture_output=True, env=env, timeout=120,
+    )
+    text = out.stdout.decode("utf-8")
+    fehler = [z for z in text.splitlines() if z.startswith("@@ERROR ")]
+    assert fehler, out.stderr.decode("utf-8", errors="replace")[-2000:]
+    meldung = json.loads(fehler[0][len("@@ERROR "):])
+    assert meldung["path"] == str(audio)
+    # Found and opened: the failure comes from reading the bogus content.
+    assert "detail" in meldung
