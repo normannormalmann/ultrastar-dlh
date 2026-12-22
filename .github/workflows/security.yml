@@ -120,11 +120,32 @@ jobs:
           path = pathlib.Path(os.environ['RUNNER_TEMP'], 'audit-requirements.txt')
           path.write_text(re.sub(r'\+(?:cpu|cu132)(?=\s|$)', '', path.read_text()))
           PY
+      - name: Check time-limited risk exceptions
+        shell: bash
+        env:
+          AUDIT_SCOPE: ${{ matrix.scope }}
+        run: |
+          python - <<'PY'
+          import datetime, json, os, pathlib
+          # Ignore flags only for the scopes the exceptions were decided for;
+          # every other scope audits without any exception. Once expired, the
+          # audit fails again until the exception is re-assessed or dropped.
+          exceptions = json.loads(pathlib.Path('.github/python-audit-exceptions.json').read_text(encoding='utf-8'))
+          args = []
+          if os.environ['AUDIT_SCOPE'] in exceptions['scopes']:
+              expires = datetime.date.fromisoformat(exceptions['expires'])
+              assert datetime.date.today() <= expires, f'Python audit exceptions expired on {expires}: re-assess them'
+              for advisory in exceptions['advisories']:
+                  args += ['--ignore-vuln', advisory['id']]
+              print(f"{len(exceptions['advisories'])} advisories excepted until {expires}")
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'audit-ignore-args.txt').write_text(''.join(f'{a}\n' for a in args), newline='\n')
+          PY
       - name: Audit resolved versions
         shell: bash
         run: |
+          mapfile -t ignore_args < "$RUNNER_TEMP/audit-ignore-args.txt"
           python -m pip_audit --no-deps --disable-pip --requirement "$RUNNER_TEMP/audit-requirements.txt" \
-            --format json --output "$RUNNER_TEMP/python-audit.json"
+            "${ignore_args[@]}" --format json --output "$RUNNER_TEMP/python-audit.json"
       - name: Preserve resolved versions and findings
         if: always()
         uses: actions/upload-artifact@v7

@@ -1,0 +1,15 @@
+{
+  "scopes": ["models", "cuda", "pitch-quality", "pitch-quality-cuda"],
+  "decided": "2026-12-22",
+  "expires": "2027-03-31",
+  "blocker": "The fix (transformers 5.25.0) adds a new dependency (kernels) and changes the library that loads the lyrics pipeline's alignment models. It ships after a regression run on the 44-song baseline, not as a lock-file bump.",
+  "context": "The sidecar uses transformers only as a library inside its own process to load fixed alignment models. It never starts the transformers HTTP server.",
+  "advisories": [
+    {
+      "id": "CVE-2026-145808",
+      "package": "transformers",
+      "aliases": ["GHSA-p9cj-vqc4-6qf6"],
+      "reachability": "Affects only the `transformers serve` command (/load_model, /v1/audio/transcriptions). The app never runs it."
+    }
+  ]
+}
