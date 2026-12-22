@@ -293,8 +293,8 @@ test("scanSkipsAreReportedAsFailures", async () => {
   expect(again.state.failed).toHaveLength(2);
 });
 
-test("estimateBytesIsTenMegabytesPerSong", () => {
-  expect(estimateBytes(3)).toBe(3 * 10 * 1024 * 1024);
+test("estimateBytesIsTwentyFiveMegabytesPerSong", () => {
+  expect(estimateBytes(3)).toBe(3 * 25 * 1024 * 1024);
 });
 
 test("siblingAddedAfterFinishedRunReusesExistingStems", async () => {

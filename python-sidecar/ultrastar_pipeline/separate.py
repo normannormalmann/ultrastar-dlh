@@ -17,14 +17,23 @@ MODELL = modellwahl.SEPARATOR
 
 
 def separate_stems(
-    audio: Path, work_dir: Path, audio_hash: str, device: str
+    audio: Path,
+    work_dir: Path,
+    audio_hash: str,
+    device: str,
+    model: str = MODELL,
+    shifts: int = 0,
 ) -> tuple[Path, Path]:
     """Create and cache the vocals and the instrumental stem.
 
-    Returns (vocals.wav, instrumental.wav). The vocals cache key is unchanged;
-    the instrumental sits next to it with the suffix .instrumental.wav.
+    Returns (vocals.wav, instrumental.wav). With the defaults the vocals cache
+    key is the pipeline's, unchanged; another model or shifts get their own
+    entry. The instrumental sits next to it with the suffix .instrumental.wav.
     """
-    ziel = stage_path(work_dir, audio_hash, "separate", {"model": MODELL}, STAGE_VERSION, ".wav")
+    params: dict[str, object] = {"model": model}
+    if shifts:
+        params["shifts"] = shifts
+    ziel = stage_path(work_dir, audio_hash, "separate", params, STAGE_VERSION, ".wav")
     instrumental = ziel.with_suffix(".instrumental.wav")
     if ziel.is_file() and instrumental.is_file():
         emit_progress("separate", 1.0)
@@ -35,7 +44,7 @@ def separate_stems(
     from demucs.apply import apply_model
     from demucs.audio import AudioFile, save_audio
 
-    modell = modelle.hole_demucs(MODELL)
+    modell = modelle.hole_demucs(model)
     modell.to(device)
     modell.eval()
 
@@ -46,7 +55,11 @@ def separate_stems(
     wav = (wav - referenz.mean()) / referenz.std()
 
     with torch.no_grad():
-        quellen = apply_model(modell, wav[None], device=device, progress=False)[0]
+        # shifts: the song is separated several times with small time
+        # offsets and averaged, which reduces artifacts.
+        quellen = apply_model(
+            modell, wav[None], device=device, progress=False, shifts=shifts
+        )[0]
 
     # Instrumental = sum of all non-vocal sources in the normalized space,
     # denormalized once (summing denormalized sources would add the mean 3x).

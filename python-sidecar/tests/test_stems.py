@@ -45,13 +45,17 @@ def _is_encode(cmd) -> bool:
 
 @pytest.fixture
 def stub_separation(monkeypatch, tmp_path):
-    def fake(audio, work_dir, audio_hash, device):
+    calls = []
+
+    def fake(audio, work_dir, audio_hash, device, **kwargs):
+        calls.append(kwargs)
         v, i = tmp_path / "v.wav", tmp_path / "i.wav"
         _write_wav(v, 44100)
         _write_wav(i, 44100)
         return v, i
 
     monkeypatch.setattr(stems, "separate_stems", fake)
+    return calls
 
 
 @needs_ffmpeg
@@ -201,3 +205,25 @@ def test_missing_ffmpeg_for_the_probe_is_reported(stub_separation, tmp_path, mon
     out = capsys.readouterr().out
     assert "ffmpeg wurde nicht gefunden" in out
     assert "ffprobe" not in out
+
+
+@needs_ffmpeg
+def test_export_uses_the_highest_quality(stub_separation, tmp_path, monkeypatch):
+    encodes = []
+    real_run = stems.subprocess.run
+
+    def spy(cmd, *args, **kwargs):
+        if _is_encode(cmd):
+            encodes.append(cmd)
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(stems.subprocess, "run", spy)
+    src = tmp_path / "song.wav"
+    _write_wav(src, 44100)
+    out = tmp_path / "out"
+    out.mkdir()
+    assert stems.export_stems(src, out, "v.ogg", "i.ogg", tmp_path / "work", "cpu") == 0
+    assert stub_separation == [{"model": "htdemucs_ft", "shifts": 2}]
+    assert len(encodes) == 2
+    for cmd in encodes:
+        assert cmd[cmd.index("-q:a") + 1] == "10"

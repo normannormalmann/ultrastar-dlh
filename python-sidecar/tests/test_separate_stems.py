@@ -33,10 +33,11 @@ class FakeModel:
 
 @pytest.fixture
 def fake(monkeypatch):
-    state = {"model_calls": 0, "saved": {}}
+    state = {"model_calls": 0, "saved": {}, "models": [], "apply_kwargs": []}
 
     def hole(name):
         state["model_calls"] += 1
+        state["models"].append(name)
         return FakeModel()
 
     class FakeAudioFile:
@@ -46,7 +47,8 @@ def fake(monkeypatch):
         def read(self, **kwargs):
             return WAV.clone()
 
-    def fake_apply(model, mix, device=None, progress=False):
+    def fake_apply(model, mix, device=None, progress=False, **kwargs):
+        state["apply_kwargs"].append(kwargs)
         out = torch.stack([torch.full_like(mix[0], v) for v in LEVELS])
         return out[None]
 
@@ -112,3 +114,18 @@ def test_fully_cached_skips_model(fake, tmp_path):
     sep.separate_stems(tmp_path / "a.mp3", tmp_path, "h", "cpu")
     sep.separate_stems(tmp_path / "a.mp3", tmp_path, "h", "cpu")
     assert fake["model_calls"] == 1
+
+
+def test_quality_settings_use_their_own_cache_entry(fake, tmp_path):
+    # The stem export asks for a better model and shifts; the pipeline's
+    # vocals cache (default model, no shifts) must stay a separate entry.
+    vocals, _ = sep.separate_stems(
+        tmp_path / "a.mp3", tmp_path, "h", "cpu", model="htdemucs_ft", shifts=2
+    )
+    assert fake["models"] == ["htdemucs_ft"]
+    assert fake["apply_kwargs"][-1].get("shifts") == 2
+    assert vocals == stage_path(
+        tmp_path, "h", "separate", {"model": "htdemucs_ft", "shifts": 2}, sep.STAGE_VERSION, ".wav"
+    )
+    default = stage_path(tmp_path, "h", "separate", {"model": sep.MODELL}, sep.STAGE_VERSION, ".wav")
+    assert vocals != default and not default.exists()

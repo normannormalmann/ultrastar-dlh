@@ -132,7 +132,7 @@ test("plan counts open songs, already done songs and the disk estimate", async (
   expect(await stems.plan()).toEqual({
     open: 2,
     alreadyDone: 0,
-    estimateBytes: 2 * 10 * 1024 * 1024,
+    estimateBytes: 2 * 25 * 1024 * 1024,
   });
   expect(fake.jobs).toHaveLength(0);
 });

@@ -83,8 +83,8 @@ export type StemPlan = {
 
 const MB = 1024 * 1024;
 
-/** Disk space estimate for the two OGG stems: 10 MiB per song. */
-export const estimateBytes = (songs: number): number => songs * 10 * MB;
+/** Disk space estimate for the two OGG stems at the highest Vorbis quality: 25 MiB per song. */
+export const estimateBytes = (songs: number): number => songs * 25 * MB;
 
 const win32 = process.platform === "win32";
 const pathKey = (path: string): string => (win32 ? path.toLowerCase() : path);

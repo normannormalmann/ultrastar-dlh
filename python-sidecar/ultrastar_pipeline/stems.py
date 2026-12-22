@@ -15,6 +15,15 @@ from .separate import separate_stems
 from .verarbeitung import _waehle_device
 
 
+# Stems are listened to directly, so they get the best settings available
+# without new dependencies: the fine-tuned Demucs bag (one model per source,
+# about 4x the compute), two shifts (another 2x, fewer artifacts) and the
+# highest Vorbis quality. The lyrics pipeline keeps its own model.
+STEM_MODEL = "htdemucs_ft"
+STEM_SHIFTS = 2
+OGG_QUALITY = "10"
+
+
 class StemEncodeError(Exception):
     """ffmpeg could not read or encode the audio."""
 
@@ -55,7 +64,7 @@ def _encode(wav: Path, rate: str, tmp: Path) -> None:
     try:
         subprocess.run(
             ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(wav),
-             "-ar", rate, "-c:a", "libvorbis", "-q:a", "5", "-f", "ogg", str(tmp)],
+             "-ar", rate, "-c:a", "libvorbis", "-q:a", OGG_QUALITY, "-f", "ogg", str(tmp)],
             capture_output=True, check=True,
         )
     except FileNotFoundError as exc:
@@ -83,7 +92,8 @@ def export_stems(
         dev = _waehle_device(device, [])
         rate = _source_rate(audio)
         vocals, instrumental = separate_stems(
-            audio, work_dir, audio_fingerprint(audio), dev
+            audio, work_dir, audio_fingerprint(audio), dev,
+            model=STEM_MODEL, shifts=STEM_SHIFTS,
         )
         out_dir.mkdir(parents=True, exist_ok=True)
         emit_progress("encode", 0.0)
