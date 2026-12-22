@@ -68,7 +68,7 @@ pooch==1.9.0
 protobuf==7.36.2
 pycparser==3.12
 pygments==2.21.0
-pyphen==0.18.1
+pyphen==0.19.0
 python-dateutil==4.0.0
 pyyaml==6.0.3
 regex==2026.9.29
