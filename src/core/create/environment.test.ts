@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
 import {
@@ -19,7 +19,9 @@ const tempEnv = async (): Promise<string> => {
 
 /** Creates the venv python marker so status checks get past "missing". */
 const fakePython = async (envDir: string): Promise<void> => {
-  await mkdir(join(envDir, "Scripts"), { recursive: true });
+  // envPythonBin follows the host: Scripts/python.exe on Windows, bin/python
+  // elsewhere. Creating its own parent keeps the helper right on both.
+  await mkdir(dirname(envPythonBin(envDir)), { recursive: true });
   await writeFile(envPythonBin(envDir), "", "utf8");
 };
 
@@ -137,8 +139,10 @@ const fakeRunner = (opts?: {
       // Simulate what real `uv venv` does on disk, since the installer's
       // "ready" status depends on Scripts/python.exe actually existing.
       const dir = args[args.length - 1] as string;
+      // Both layouts, whatever the host: the runner's platform decides
+      // which one the installer checks.
       await mkdir(join(dir, "Scripts"), { recursive: true });
-      await writeFile(envPythonBin(dir), "", "utf8");
+      await writeFile(envPythonBin(dir, "win32"), "", "utf8");
       await mkdir(join(dir, "bin"), { recursive: true });
       await writeFile(envPythonBin(dir, "linux"), "", "utf8");
     }

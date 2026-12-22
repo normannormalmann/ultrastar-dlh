@@ -2,9 +2,10 @@
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
+import { envPythonBin } from "./environment.ts";
 import { runPipeline } from "./pipeline.ts";
 
 /** Ersatz-Sidecar: ein .ts-Skript, das den echten Python-Prozess vertritt. */
@@ -303,8 +304,10 @@ describe("runPipeline", () => {
   it("nutzt die verwaltete Umgebung und meldet EnvMissing mit Settings-Hinweis", async () => {
     const dir = await mkdtemp(join(tmpdir(), "pipeline-env-"));
     const envDir = join(dir, "python-env");
-    await mkdir(join(envDir, "Scripts"), { recursive: true });
-    await writeFile(join(envDir, "Scripts", "python.exe"), "", "utf8");
+    // An empty interpreter file in the host's layout: spawning it fails,
+    // which must read as "environment missing", not as a pipeline error.
+    await mkdir(dirname(envPythonBin(envDir)), { recursive: true });
+    await writeFile(envPythonBin(envDir), "", "utf8");
     const e = await Effect.runPromise(
       Effect.either(runPipeline({ ...basis(dir), managedEnvDir: envDir })),
     );

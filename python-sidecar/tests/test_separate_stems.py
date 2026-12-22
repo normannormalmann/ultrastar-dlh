@@ -7,7 +7,11 @@ tests need no model weights, ffmpeg or audio files.
 from pathlib import Path
 
 import pytest
-import torch
+
+# The fast CI job runs without the model stack; these tests fake Demucs but
+# still need torch tensors and the demucs modules they patch.
+torch = pytest.importorskip("torch")
+pytest.importorskip("demucs")
 
 from ultrastar_pipeline import modelle, separate as sep
 from ultrastar_pipeline.cache import stage_path

@@ -4,6 +4,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  realpath,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -23,7 +24,9 @@ const body = "#BPM:120\n#GAP:0\n: 0 4 5 la\nE\n";
 
 /** A library with one folder per name, each with song.txt + x.mp3. */
 const library = async (names: string[]) => {
-  const base = await mkdtemp(join(tmpdir(), "ultrastar-stems-"));
+  // The long form: Windows CI hands out an 8.3 temp path (RUNNER~1) while
+  // the run reports the resolved one.
+  const base = await realpath(await mkdtemp(join(tmpdir(), "ultrastar-stems-")));
   roots.push(base);
   const root = join(base, "lib");
   for (const name of names) {
