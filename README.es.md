@@ -48,7 +48,7 @@ Busca en la mayor base de datos de UltraStar (USDB), descarga carpetas de cancio
 - **Filtros por facetas:** idioma, género, rango de años y búsqueda de texto se pueden combinar; los contadores de los desplegables se adaptan a la selección actual; las canciones multilingües aparecen bajo cada uno de sus idiomas. Ordenación A–Z, por año o las más recientes primero. Desplazamiento infinito en lugar de límites de página.
 - **Enriquecimiento de géneros:** completa los géneros (y años) que falten a través de una base de datos en línea — a elegir entre Deezer (sin registro), Last.fm (clave de API) o MusicBrainz. Se ejecuta en segundo plano, se puede cancelar en cualquier momento y continúa sin problemas en el siguiente inicio. Si lo deseas, escribe directamente en los archivos song.txt (#GENRE).
 - **Reparación de vídeos:** encuentra vídeos que faltan o están dañados y descarga únicamente esos — los metadatos permanecen intactos.
-- **Separar pistas:** Crea una pista de voz y una instrumental (OGG) para cada canción y las enlaza en el song.txt. Se ejecuta desde las herramientas de la biblioteca, se puede cancelar y continúa más tarde.
+- **Separar pistas:** Crea una pista de voz y una instrumental (OGG) con la máxima calidad para cada canción y las enlaza en el song.txt. Se ejecuta desde las herramientas de la biblioteca, se puede cancelar y continúa más tarde.
 - **Voz en directo en Melody Mania:** Un mod que instala la app regula la voz original durante la canción con F5/F6/F9: más baja, más alta, cantar libre ↔ cantar con la voz.
 
 ### Comodidad
