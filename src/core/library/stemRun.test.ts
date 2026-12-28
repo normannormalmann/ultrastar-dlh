@@ -13,6 +13,7 @@ import { Effect } from "effect";
 import {
   estimateBytes,
   planStemRun,
+  type StemPlanProgress,
   runStemGroups,
   type StemRunState,
   type StemSeparator,
@@ -396,4 +397,15 @@ test("stemsProducedThisRunAreNeverAdopted", async () => {
     "#VOCALS:A_-_B (2) [Vocals].ogg",
     "#INSTRUMENTAL:A_-_B (2) [Instrumental].ogg",
   ]);
+});
+
+test("planReportsCheckingProgressUpToEverySong", async () => {
+  const root = await tmp();
+  await song(root, "a", { "song.txt": ["#TITLE:T1", "#ARTIST:A", "#MP3:x.mp3"] });
+  await song(root, "b", { "song.txt": ["#TITLE:T2", "#ARTIST:A", "#MP3:x.mp3"] });
+  const events: StemPlanProgress[] = [];
+  await Effect.runPromise(planStemRun(root, null, (p) => events.push(p)));
+  const checking = events.filter((e) => e.phase === "checking");
+  expect(checking.at(-1)).toEqual({ phase: "checking", done: 2, total: 2 });
+  expect(events[0]?.phase).toBe("listing");
 });

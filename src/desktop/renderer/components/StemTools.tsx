@@ -15,6 +15,7 @@ export const StemTools = () => {
   const t = useT();
   const s = t.library.stems;
   const progress = useIpcEvent("event:stemsProgress", null);
+  const scan = useIpcEvent("event:stemsPlanProgress", null);
   const [plan, setPlan] = useState<StemPlanSummary | null>(null);
   const [planning, setPlanning] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -78,6 +79,15 @@ export const StemTools = () => {
     style: "percent",
     maximumFractionDigits: 0,
   });
+  const count = (n: number) => n.toLocaleString(t.locale);
+  // Listing has no total yet: the bar then runs without a value.
+  const scanText = !scan
+    ? ""
+    : scan.phase === "listing"
+      ? s.scanListing(count(scan.folders))
+      : scan.phase === "reading"
+        ? s.scanReading(count(scan.done), count(scan.total))
+        : s.scanChecking(count(scan.done), count(scan.total));
 
   return (
     <section className="library-tools" aria-label={s.heading}>
@@ -117,6 +127,16 @@ export const StemTools = () => {
           </button>
         )}
       </div>
+      {scan && (
+        <div role="status">
+          <p>{scanText}</p>
+          {scan.phase === "listing" ? (
+            <progress aria-label={scanText} />
+          ) : (
+            <progress aria-label={scanText} value={scan.done} max={Math.max(scan.total, 1)} />
+          )}
+        </div>
+      )}
       {plan && !running && (
         <p>{plan.open > 0 ? s.plan(plan.open, plan.alreadyDone, gb) : s.nothingToDo}</p>
       )}
@@ -132,6 +152,12 @@ export const StemTools = () => {
             progress.title,
           )}{" "}
           ({percent.format(progress.percent)})
+          <br />
+          <progress
+            aria-label={s.progress(progress.index + 1, progress.total, progress.artist, progress.title)}
+            value={progress.index + progress.percent}
+            max={Math.max(progress.total, 1)}
+          />
         </p>
       )}
       {error && (

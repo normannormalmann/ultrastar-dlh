@@ -615,6 +615,12 @@ export const en: Katalog = {
         "While it runs, about 150 MB of temporary space on the system drive is needed as well (one song at a time).",
       checkPlan: "Check scope",
       planning: "Working out the scope …",
+      scanListing: (folders: string) =>
+        `Searching folders … ${folders} so far`,
+      scanReading: (done: string, total: string) =>
+        `Reading song files: ${done} of ${total}`,
+      scanChecking: (done: string, total: string) =>
+        `Checking existing tracks: ${done} of ${total}`,
       start: (open: number) => `Separate tracks (${open})`,
       nothingToDo: "All songs already have separated tracks.",
       cancel: "Cancel",

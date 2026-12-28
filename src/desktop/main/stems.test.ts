@@ -509,3 +509,24 @@ test("a state file with an unknown failure reason counts as no state", async () 
   // Ignored, so the song is open again instead of skipped as failed.
   expect((await stems.plan()).open).toBe(1);
 });
+
+test("plan reports its scan progress and ends it with null", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const { stems, events } = await setup(["a", "b"], fake);
+  await stems.plan();
+  const planEvents = events.filter((e) => e.channel === "event:stemsPlanProgress");
+  expect(planEvents.length).toBeGreaterThan(1);
+  expect(planEvents.at(-1)?.payload).toBeNull();
+  // The last real report before null covers every song.
+  expect(planEvents.at(-2)?.payload).toEqual({ phase: "checking", done: 2, total: 2 });
+});
+
+test("start reports the scan progress before the first song, then null", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const { stems, events } = await setup(["a"], fake);
+  await stems.start();
+  const firstSong = events.findIndex((e) => e.channel === "event:stemsProgress" && e.payload);
+  const planNull = events.findIndex((e) => e.channel === "event:stemsPlanProgress" && e.payload === null);
+  expect(planNull).toBeGreaterThan(-1);
+  expect(planNull).toBeLessThan(firstSong);
+});
