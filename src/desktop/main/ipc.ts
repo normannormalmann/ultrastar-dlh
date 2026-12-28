@@ -94,7 +94,7 @@ import {
   getLocalCoverDataUrl,
 } from "./covers.ts";
 import {
-  downloadSongItem,
+  downloadSingle,
   fetchAllIntoQueue,
   processQueue,
   requestQueueCancel,
@@ -468,7 +468,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
         });
         return;
       }
-      void downloadSongItem(song);
+      void downloadSingle(song);
     },
 
     "downloads:failedList": async () =>

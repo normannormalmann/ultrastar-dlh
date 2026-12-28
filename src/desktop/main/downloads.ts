@@ -1,5 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, stat } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { Effect } from "effect";
 import { searchSongs, type Song } from "../../core/api/usdb/search.ts";
 import { entryMetadata } from "../../core/download/importArchive.ts";
@@ -15,6 +15,46 @@ import type { BulkQueueRequest } from "../shared/ipcContract.ts";
 const COMPLETED_REMOVE_DELAY_MS = 1500;
 const FAILED_REMOVE_DELAY_MS = 8000;
 const BULK_FETCH_YIELD_MS = 10;
+
+const isDirectory = (path: string): Promise<boolean> =>
+  stat(path).then(
+    (info) => info.isDirectory(),
+    () => false,
+  );
+
+/**
+ * Checks the download root on disk, not the cache of the last library load.
+ * A missing folder under an existing parent is created (a freshly chosen
+ * one); without the parent the drive counts as gone. Broadcasts the error
+ * and returns false when nothing can be downloaded.
+ */
+export const ensureDownloadRootReachable = async (): Promise<boolean> => {
+  const root = state.downloadRoot;
+  if (root) {
+    const reachable =
+      (await isDirectory(root.path)) ||
+      ((await isDirectory(dirname(root.path))) &&
+        (await mkdir(root.path, { recursive: true }).then(
+          () => true,
+          () => false,
+        )));
+    if (reachable) {
+      // Otherwise the new entry would be stored as offline.
+      state.onlineRoots.add(root.id);
+      return true;
+    }
+  }
+  broadcast("event:error", {
+    context: "download",
+    code: "downloadRootOffline",
+    message: "Der Download-Ordner ist nicht erreichbar.",
+  });
+  return false;
+};
+
+/** A download the user started outside the queue. */
+export const downloadSingle = async (song: Song): Promise<boolean> =>
+  (await ensureDownloadRootReachable()) && downloadSongItem(song);
 
 /**
  * Downloads a song and maintains activeDownloads/history/failure log.
@@ -155,16 +195,9 @@ export const processQueue = async (): Promise<void> => {
     });
     return;
   }
-  const target = state.downloadRoot;
-  if (!target || !state.onlineRoots.has(target.id)) {
-    broadcast("event:error", {
-      context: "download",
-      code: "downloadRootOffline",
-      message:
-        "Der Download-Ordner ist nicht erreichbar. Die Warteschlange bleibt erhalten.",
-    });
-    return;
-  }
+  if (!(await ensureDownloadRootReachable())) return;
+  // A second start may have come in during the check.
+  if (state.queueRunning) return;
   state.setQueueRunning(true);
   queueCancelRequested = false;
   try {

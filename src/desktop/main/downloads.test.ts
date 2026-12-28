@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
@@ -73,29 +73,91 @@ afterAll(async () => {
   await rm(base, { recursive: true, force: true });
 });
 
-const configure = (): void => {
+const configure = (path = join(base, "library")): void => {
   state.config = {
-    downloadDir: join(base, "library"),
+    downloadDir: path,
     browser: "edge",
-    libraryRoots: [{ id: "r1", path: join(base, "library") }],
+    libraryRoots: [{ id: "r1", path }],
     downloadRootId: "r1",
   };
 };
 
-test("queueRefusesWhenDownloadRootOffline", async () => {
-  configure();
+/** One queued song, marked as running: a started queue makes no network call. */
+const queueOneSong = (): void => {
   state.cookie = "c";
   state.queue = [song(1, "Tiger")];
-  // Marked as running: if the queue did start, no network call would follow.
   state.activeDownloads = [
     { ...song(1, "Tiger"), progress: 0, status: "downloading" },
   ];
+};
+
+const isDir = (path: string): Promise<boolean> =>
+  stat(path).then(
+    (info) => info.isDirectory(),
+    () => false,
+  );
+
+const channels = (): string[] => sent.map((e) => e.channel);
+
+test("queueRefusesWhenDownloadRootOffline: the parent is gone too", async () => {
+  const path = join(base, "no-such-drive", "library");
+  configure(path);
+  state.onlineRoots = new Set(["r1"]); // a stale cache must not count
+  queueOneSong();
 
   await processQueue();
 
-  expect(sent.map((e) => e.channel)).toEqual(["event:error"]);
+  expect(channels()).toEqual(["event:error"]);
   expect(sent[0]?.payload).toMatchObject({ code: "downloadRootOffline" });
   expect(state.queue).toHaveLength(1);
+  expect(await isDir(path)).toBe(false);
+});
+
+test("the queue refuses without a configured download root", async () => {
+  queueOneSong();
+
+  await processQueue();
+
+  expect(channels()).toEqual(["event:error"]);
+  expect(sent[0]?.payload).toMatchObject({ code: "downloadRootOffline" });
+});
+
+test("a missing download folder under an existing parent is created and the queue starts", async () => {
+  const path = join(base, "freshly-chosen");
+  configure(path);
+  queueOneSong();
+
+  await processQueue();
+
+  expect(await isDir(path)).toBe(true);
+  expect(channels()).toContain("event:queueRunning");
+  expect(channels()).not.toContain("event:error");
+});
+
+test("the queue starts while onlineRoots is empty but the folder exists", async () => {
+  const path = join(base, "library");
+  await mkdir(path, { recursive: true });
+  configure(path);
+  queueOneSong();
+  expect(state.onlineRoots.size).toBe(0);
+
+  await processQueue();
+
+  expect(channels()).toContain("event:queueRunning");
+  expect(channels()).not.toContain("event:error");
+  // So the new entry is not stored as offline.
+  expect(state.onlineRoots.has("r1")).toBe(true);
+});
+
+test("download:single is refused when the download root is gone", async () => {
+  configure(join(base, "no-such-drive", "library"));
+  state.cookie = "c";
+
+  await handlers["download:single"](song(1, "Tiger"));
+  await new Promise((r) => setTimeout(r, 50));
+
+  expect(channels()).toEqual(["event:error"]);
+  expect(sent[0]?.payload).toMatchObject({ code: "downloadRootOffline" });
 });
 
 test("addToQueueReportsSkippedExisting", async () => {

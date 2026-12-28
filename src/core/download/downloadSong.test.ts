@@ -120,3 +120,17 @@ test("a failed download removes its own folder, so a retry gets the plain name",
   videoFails = false;
   expect((await download()).dirName).toBe("Abba_-_Tiger");
 });
+
+test("a failed download into a (2) claim leaves the existing folder untouched", async () => {
+  const old = join(base, "Abba_-_Tiger");
+  await mkdir(old);
+  const bytes = Buffer.from("hand-corrected\r\n\u00e4");
+  await writeFile(join(old, "song.txt"), bytes);
+  videoFails = true;
+
+  await expect(download()).rejects.toThrow("video failed");
+
+  expect(await readdir(base)).toEqual(["Abba_-_Tiger"]);
+  expect(await readdir(old)).toEqual(["song.txt"]);
+  expect((await readFile(join(old, "song.txt"))).equals(bytes)).toBe(true);
+});
