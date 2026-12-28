@@ -17,7 +17,8 @@ Este tutorial te lleva desde la instalación hasta una colección de karaoke bie
 8. [Reparar vídeos](#8-reparar-vídeos)
 9. [Crear canciones tú mismo](#9-crear-canciones-tú-mismo)
 10. [Corregir notas: el editor de corrección](#10-corregir-notas-el-editor-de-corrección)
-11. [Solución de problemas](#11-solución-de-problemas)
+11. [Voz en directo en Melody Mania](#11-voz-en-directo-en-melody-mania)
+12. [Solución de problemas](#12-solución-de-problemas)
 
 ---
 
@@ -109,7 +110,7 @@ Para todo lo que pase de unas pocas canciones:
 ![Cola con descargas fallidas](screenshots/es/queue.png)
 
 3. Puedes **cancelar** en cualquier momento (tras el lote en curso) — la cola queda guardada, también entre reinicios y caídas de la aplicación. «▶» simplemente continúa más tarde.
-4. Las **descargas fallidas** van al bloque desplegable de debajo (la causa más habitual: la protección antibots de YouTube → ver [solución de problemas](#11-solución-de-problemas)). «↻ Reintentar» las devuelve a la cola; además, en la carpeta de canciones hay un `failed-downloads.xlsx` con todos los detalles.
+4. Las **descargas fallidas** van al bloque desplegable de debajo (la causa más habitual: la protección antibots de YouTube → ver [solución de problemas](#12-solución-de-problemas)). «↻ Reintentar» las devuelve a la cola; además, en la carpeta de canciones hay un `failed-downloads.xlsx` con todos los detalles.
 
 Debajo de las descargas está el apartado **Creaciones** para las canciones que construyes tú — más en el [capítulo 9](#9-crear-canciones-tú-mismo).
 
@@ -126,12 +127,6 @@ Debajo de las descargas está el apartado **Creaciones** para las canciones que 
 - La lista carga más a medida que bajas («Mostrando X de Y»).
 - **«Editar»** en cada fila abre la canción en el [editor de corrección](#10-corregir-notas-el-editor-de-corrección), **«Carpeta»** la abre en el explorador.
 - **«Actualizar»** concilia la lista con lo que hay realmente en el disco (p. ej. tras borrar algo a mano).
-
-**Separar pistas** (herramientas de la biblioteca en **Descargadas**) crea para cada canción una pista de voz y una instrumental en OGG y las enlaza en el song.txt como `#VOCALS` y `#INSTRUMENTAL`. **Comprobar alcance** muestra antes cuántas canciones quedan pendientes y cuánto espacio necesitan aproximadamente las pistas (unos 25 MB por canción). La separación se hace con la máxima calidad y por eso lleva su tiempo, mucho más sin tarjeta gráfica. Requiere el entorno de IA configurado, trabaja canción por canción y ocupa temporalmente unos 150 MB en la unidad del sistema mientras se ejecuta. Puedes cancelar en cualquier momento; la siguiente ejecución continúa donde se quedó. Las canciones que ya tienen pistas no se tocan, y las que fallan aparecen al final con el motivo. Al aplicar una versión de USDB, las pistas siguen enlazadas.
-
-**Voz en directo en Melody Mania:** En **Ajustes → Melody Mania**, **Instalar teclas de voz** instala dos pequeños mods en Melody Mania: «Vocals per Taste» y «Vocals per MIDI». Si el juego está cerrado, se activan enseguida; si está abierto, activa los dos en el juego en Opciones → Mods. Durante una canción con pistas separadas, **F5** baja la voz original, **F6** la sube y **F9** la desvanece y la recupera suavemente: cantar libre o cantar con la voz. Mantener pulsada una tecla regula de forma continua. Melody Mania solo usa las pistas separadas mientras el volumen de voz esté por debajo del 100 %, por eso el mod lo pone en 99 % al empezar la canción.
-
-**Con un controlador MIDI (Windows):** un fader regula la voz de forma continua: abajo del todo, apagada; arriba del todo, 99 %. Un botón la desvanece y la recupera como F9. Fader, botón y teclas se pueden combinar; vale lo último que se movió. Qué fader y qué botón se eligen en el juego en **Opciones → Mods → Vocals per Taste** con su número CC. Si no conoces los números, activa allí **Empfangene MIDI-Regler anzeigen** (mostrar los controles MIDI recibidos) y mueve el fader durante una canción: el juego muestra «MIDI-Regler 2: 64», es decir, el número 2. El controlador tiene que estar conectado al empezar la canción y no puede estar ocupado por otro programa al mismo tiempo.
 
 ## 7. Completar géneros automáticamente
 
@@ -241,7 +236,59 @@ Conviene saber:
 
 **Conviene saber:** los archivos en formato `RELATIVE` se guardan de nuevo en ese formato. Los archivos antiguos codificados en Windows-1252 se convierten a UTF-8 al guardar.
 
-## 11. Solución de problemas
+### Orientarse y escuchar en el editor
+
+A la izquierda, el **teclado** muestra las alturas. La **línea de tiempo** de encima indica los beats y la posición en segundos. La leyenda explica las notas normales, doradas, de rap y freestyle, así como los solapamientos y los pasajes dudosos. Una nota seleccionada conserva el color de su tipo y recibe un marco.
+
+Con **Velocidad** reproduces al 100 %, 75 % o 50 %; la altura se mantiene. Cantar encima funciona al 100 %. La reproducción más lenta sirve sobre todo para revisar los comienzos de sílaba y la duración de las notas.
+
+Las canciones que crees a partir de ahora contienen además `originalPitch.json` y `vocals.wav`. **Voz original (línea turquesa)** muestra la curva de altura medida como una línea turquesa fina detrás de las notas. **Solo voz** cambia a la pista de voz separada; después puedes seguir reproduciendo desde la misma posición. Ambas funciones solo aparecen si existen los archivos correspondientes.
+
+Las creaciones nuevas usan una rejilla de tiempo fina. Por eso el valor BPM del archivo puede ser bastante más alto que el tempo musical; la velocidad de reproducción sigue siendo correcta. La creación mueve el comienzo de una nota como mucho 20 ms. Los conflictos de tiempo mayores o las palabras sin duración válida se notifican como error y hay que corregirlos en la alineación.
+
+Sin altura medida, un pasaje se guarda como **freestyle** y se marca para revisar. No se puntúa al jugar y no genera ningún tono de comparación artificial. El editor distingue una altura que falta de un timing que además es dudoso. Después de corregir altura y timing, puedes poner el tipo de nota en «Normal» y dar el pasaje por revisado. Las creaciones de IA nuevas usan la referencia de tono estándar C4 = 0; las canciones existentes no se transponen automáticamente.
+
+En canciones antiguas o descargadas, **Analizar la voz original** obtiene los datos del archivo de audio existente. Solo se calculan la voz y la altura. Tus notas, letras, copias de seguridad y correcciones sin guardar se conservan. Puedes cancelar el análisis; entonces se mantiene el último análisis terminado. Los resultados que encajan se reutilizan y se vuelven a calcular si cambia el audio o hay una versión nueva del análisis. En **Referencia de tono**, «Estándar» vale para las canciones habituales de USDB y «Creación de IA antigua» para creaciones de IA anteriores de esta aplicación. En versiones instrumentales o con varias voces cantando a la vez, la medición puede ser poco fiable.
+
+Después de actualizar la aplicación, **actualiza el entorno de IA en los ajustes**. Así se sustituyen también las dependencias antiguas de los modelos. La nueva instalación para GPU usa Torch con CUDA 13.2 y necesita un controlador de NVIDIA adecuado; CTranslate2 recibe además sus bibliotecas de CUDA 12. Sin una GPU utilizable, el procesamiento por CPU sigue disponible.
+
+### Vista previa y revisión de la colección
+
+En la búsqueda, **Escuchar** abre una vista previa de audio del vídeo de YouTube asignado. La vista previa se reproduce en streaming y no crea ninguna carpeta. Necesita un yt-dlp que funcione y un vídeo accesible; YouTube puede bloquear vistas previas sueltas.
+
+En **Descargadas → Comprobar validez y duplicados**, la aplicación también recorre carpetas anidadas de artistas y de letras. Revisa el `song.txt`, los datos obligatorios, los valores de las notas, los solapamientos por voz, la `E` final y los medios referenciados. Las canciones solo de audio también aparecen en la colección. La revisión encuentra errores de importación frecuentes; no sustituye una prueba completa en UltraStar Deluxe.
+
+Los posibles duplicados se agrupan por artista y título. Versiones distintas o duetos pueden llevar el mismo nombre. La revisión abre las carpetas cuando hace falta y no borra nada automáticamente.
+
+**Buscar actualizaciones en USDB** compara con USDB las canciones filtradas que tienen un ID de USDB conocido. En las descargas nuevas se guarda la versión de partida. En descargas anteriores, una primera comparación idéntica crea la base automáticamente; los nombres de los medios y las diferencias de puro formato no cuentan. Las diferencias se muestran respecto a la versión actual de USDB, sin afirmar quién las causó. **Conservar la versión local y vigilar USDB desde ahora** guarda la versión actual de USDB como referencia y no cambia tu letra. Si más adelante cambia, tendrás para comparar la versión de partida guardada, tu versión local y la nueva propuesta. Los cambios simultáneos en local y en USDB se marcan como conflicto. La revisión se puede detener entre canciones.
+
+Cuando se ofrece una versión, puedes ver el texto nuevo antes de aplicarlo. Al aplicarlo se sustituyen las notas y los tiempos, se conservan las asignaciones locales de medios y el archivo anterior se guarda como `song.txt.<marca de tiempo>.bak`. Tus propias correcciones de notas se sustituyen. Si el archivo se editó después de la revisión, hay que revisarlo de nuevo. Los vídeos y las portadas no se vuelven a descargar.
+
+## 11. Voz en directo en Melody Mania
+
+Mientras cantas en Melody Mania puedes bajar, subir o quitar la voz original en directo: con el teclado o con un controlador MIDI. Para ello la canción necesita pistas separadas, y en el juego tienen que estar activados dos pequeños mods. La aplicación se encarga de ambas cosas.
+
+### Separar pistas
+
+**Separar pistas** (herramientas de la biblioteca en **Descargadas**) crea para cada canción una pista de voz y una instrumental en OGG y las enlaza en el song.txt como `#VOCALS` y `#INSTRUMENTAL`. **Comprobar alcance** muestra antes cuántas canciones quedan pendientes y cuánto espacio necesitan aproximadamente las pistas (unos 25 MB por canción). La separación se hace con la máxima calidad y por eso lleva su tiempo, mucho más sin tarjeta gráfica. Requiere el entorno de IA configurado, trabaja canción por canción y ocupa temporalmente unos 150 MB en la unidad del sistema mientras se ejecuta. Puedes cancelar en cualquier momento; la siguiente ejecución continúa donde se quedó. Las canciones que ya tienen pistas no se tocan, y las que fallan aparecen al final con el motivo. Al aplicar una versión de USDB, las pistas siguen enlazadas.
+
+### Instalar los mods y usar las teclas
+
+En **Ajustes → Melody Mania**, **Instalar teclas de voz** instala dos pequeños mods en Melody Mania: «Vocals per Taste» y «Vocals per MIDI». Si el juego está cerrado, se activan enseguida; si está abierto, activa los dos en el juego en Opciones → Mods. Durante una canción con pistas separadas, **F5** baja la voz original, **F6** la sube y **F9** la desvanece y la recupera suavemente: cantar libre o cantar con la voz. Mantener pulsada una tecla regula de forma continua. Melody Mania solo usa las pistas separadas mientras el volumen de voz esté por debajo del 100 %, por eso el mod lo pone en 99 % al empezar la canción.
+
+### Con un controlador MIDI (Windows)
+
+Un fader regula la voz de forma continua: abajo del todo, apagada; arriba del todo, 99 %. Un botón la desvanece y la recupera como F9. Fader, botón y teclas se pueden combinar; vale lo último que se movió.
+
+Para configurar el controlador:
+1. Conecta el controlador antes de empezar la canción. No puede estar ocupado por otro programa al mismo tiempo, como un DAW o el software del fabricante.
+2. En el juego, en **Opciones → Mods → Vocals per Taste**, activa **Empfangene MIDI-Regler anzeigen** (mostrar los controles MIDI recibidos). Los ajustes del mod están en alemán.
+3. Empieza una canción y mueve el fader que quieras usar. El juego muestra entonces, por ejemplo, «MIDI-Regler 2: 64», es decir, el número 2. Haz lo mismo con el botón.
+4. Escribe los números en **Fader für Vocals (CC-Nummer)** (número CC del fader) y **Knopf Ein/Aus (CC-Nummer, -1 = keiner)** (número CC del botón, -1 = ninguno) y vuelve a desactivar la indicación.
+
+Para usar solo las teclas, desactiva **MIDI-Regler nutzen** (usar controlador MIDI).
+
+## 12. Solución de problemas
 
 **«YouTube bot protection blocked the download» / muchos fallos seguidos**
 YouTube está bloqueando las descargas anónimas. La solución: en los ajustes, elige el navegador en el que hayas **iniciado sesión** en YouTube, **cierra** ese navegador y vuelve a intentarlo («↻ Reintentar» en las fallidas). Para casos tercos: coloca un `cookies.txt` (extensión de navegador «Get cookies.txt») en la carpeta de canciones.
@@ -266,6 +313,9 @@ Comprueba que haya un micrófono conectado y que Windows permita el acceso: Conf
 
 **La aplicación pide una clave de Last.fm**
 Solo la fuente Last.fm necesita una — gratis en [last.fm/api/account/create](https://www.last.fm/api/account/create), o quédate simplemente con Deezer.
+
+**Melody Mania: el fader o el botón no hacen nada**
+¿Tiene la canción pistas separadas? Si no las tiene, el juego lo avisa una vez al empezar la canción. Si las tiene: conecta el controlador antes de empezar la canción, cierra los programas que lo estén usando y comprueba los números CC con **Empfangene MIDI-Regler anzeigen** (ver [capítulo 11](#11-voz-en-directo-en-melody-mania)). En **Ajustes → Melody Mania** la aplicación muestra si los dos mods están instalados y activados.
 
 ---
 

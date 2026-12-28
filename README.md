@@ -149,7 +149,7 @@ Echte Diensttests: `bun run scripts/liveServices.ts .verification/live-neu` verw
 - **Songs erscheinen nicht in der Bibliothek:** Erst „Archiv importieren" (übernimmt Bestände), bei extern gelöschten/geänderten Ordnern „Aktualisieren" klicken.
 - **Genre-Lauf bricht ab:** Einfach erneut starten — bereits angereicherte Songs werden übersprungen. Für hartnäckige Fälle die Quelle wechseln (Einstellungen → Genre-Quelle).
 
-Mehr im **[Tutorial → Problemlösung](docs/TUTORIAL.md#11-problemlösung)**.
+Mehr im **[Tutorial → Problemlösung](docs/TUTORIAL.md#12-problemlösung)**.
 
 ## ☕ Unterstützen
 

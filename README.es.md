@@ -138,7 +138,7 @@ Arquitectura: `src/core/` (núcleo compartido: API de USDB, descargas, almacenam
 - **Las canciones no aparecen en la biblioteca:** ejecuta primero «Importar colección» (recoge los archivos existentes); pulsa «Actualizar» si se han borrado o cambiado carpetas desde fuera.
 - **El enriquecimiento de géneros se detiene:** vuelve a iniciarlo — las canciones ya enriquecidas se omiten. Si el problema persiste, cambia de fuente (Ajustes → Fuente de géneros).
 
-Hay más en el **[Tutorial → Solución de problemas](docs/TUTORIAL.es.md#11-solución-de-problemas)**.
+Hay más en el **[Tutorial → Solución de problemas](docs/TUTORIAL.es.md#12-solución-de-problemas)**.
 
 ## ☕ Apoyar
 

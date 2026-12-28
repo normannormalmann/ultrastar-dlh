@@ -17,7 +17,8 @@ Dieses Tutorial führt dich von der Installation bis zur fertig gepflegten Karao
 8. [Videos reparieren](#8-videos-reparieren)
 9. [Songs selbst erstellen](#9-songs-selbst-erstellen)
 10. [Noten korrigieren: der Korrektur-Editor](#10-noten-korrigieren-der-korrektur-editor)
-11. [Problemlösung](#11-problemlösung)
+11. [Live-Vocals in Melody Mania](#11-live-vocals-in-melody-mania)
+12. [Problemlösung](#12-problemlösung)
 
 ---
 
@@ -109,7 +110,7 @@ Für alles, was mehr als ein paar Songs sind:
 ![Queue mit Fehlgeschlagenen](screenshots/de/queue.png)
 
 3. Du kannst jederzeit **abbrechen** (nach dem laufenden Schwung) — die Queue bleibt gespeichert, auch über App-Neustarts und Abstürze hinweg. „▶" macht später einfach weiter.
-4. **Fehlgeschlagene Downloads** landen im aufklappbaren Bereich darunter (häufigste Ursache: YouTube-Bot-Schutz → siehe [Problemlösung](#11-problemlösung)). „↻ Erneut" legt sie wieder in die Queue; zusätzlich liegt im Songs-Ordner eine `failed-downloads.xlsx` mit allen Details.
+4. **Fehlgeschlagene Downloads** landen im aufklappbaren Bereich darunter (häufigste Ursache: YouTube-Bot-Schutz → siehe [Problemlösung](#12-problemlösung)). „↻ Erneut" legt sie wieder in die Queue; zusätzlich liegt im Songs-Ordner eine `failed-downloads.xlsx` mit allen Details.
 
 Unter den Downloads steht der Bereich **Erstellungen** für selbst gebaute Songs — mehr dazu in [Kapitel 9](#9-songs-selbst-erstellen).
 
@@ -263,13 +264,31 @@ Mögliche Duplikate werden nach Künstler und Titel gruppiert. Verschiedene Vers
 
 Bei einer angebotenen Fassung kannst du den neuen Text vor dem Übernehmen ansehen. Das Übernehmen ersetzt Noten und Timing, behält die lokalen Medienzuordnungen und sichert die bisherige Datei als `song.txt.<Zeitstempel>.bak`. Eigene Notenkorrekturen werden dabei ersetzt. Wurde die Datei seit der Prüfung bearbeitet, muss sie erneut geprüft werden. Videos und Cover werden bei diesem Vorgang nicht neu heruntergeladen.
 
+## 11. Live-Vocals in Melody Mania
+
+Beim Singen in Melody Mania kannst du die Originalstimme live leiser, lauter oder ganz weg regeln: per Tastatur oder mit einem MIDI-Controller. Dafür braucht der Song getrennte Spuren, und im Spiel müssen zwei kleine Mods eingeschaltet sein. Beides erledigt die App.
+
+### Spuren trennen
+
 **Spuren trennen** (Bibliothekswerkzeuge unter **Heruntergeladen**) erzeugt für jeden Song eine Gesangs- und eine Instrumentalspur als OGG und trägt sie als `#VOCALS` und `#INSTRUMENTAL` in die song.txt ein. **Umfang prüfen** zeigt vorher, wie viele Songs offen sind und wie viel Platz die Spuren etwa brauchen (rund 25 MB pro Song). Die Trennung läuft in höchster Qualität und braucht dafür ihre Zeit, ohne Grafikkarte deutlich länger. Sie setzt die eingerichtete KI-Umgebung voraus, arbeitet Song für Song und belegt dabei vorübergehend ca. 150 MB auf dem Systemlaufwerk. Du kannst jederzeit abbrechen; der nächste Lauf setzt dort fort. Songs, die schon Spuren haben, bleiben unberührt, und fehlgeschlagene Songs werden am Ende mit Grund aufgelistet. Beim Übernehmen einer USDB-Fassung bleiben die Spuren zugeordnet.
 
-**Vocals live regeln in Melody Mania:** Unter **Einstellungen → Melody Mania** installiert **Vocals-Tasten installieren** zwei kleine Mods in Melody Mania: „Vocals per Taste“ und „Vocals per MIDI“. Ist das Spiel dabei geschlossen, werden sie gleich eingeschaltet; läuft es, schaltest du beide im Spiel unter Optionen → Mods ein. Während eines Songs mit getrennten Spuren macht **F5** die Originalstimme leiser, **F6** lauter, und **F9** blendet sie sanft aus und wieder ein: frei singen oder mitsingen. Gedrückt halten regelt stufenlos. Melody Mania nutzt die getrennten Spuren nur, solange die Vocals-Lautstärke unter 100 % liegt; die Mod setzt sie dafür beim Songstart auf 99 %.
+### Mods installieren und mit Tasten regeln
 
-**Mit einem MIDI-Controller (Windows):** Ein Fader regelt die Vocals stufenlos: ganz unten aus, ganz oben 99 %. Ein Knopf blendet sie wie F9 aus und wieder ein. Fader, Knopf und Tasten lassen sich mischen; was zuletzt bewegt wurde, gilt. Welcher Fader und welcher Knopf gemeint sind, stellst du im Spiel unter **Optionen → Mods → Vocals per Taste** als CC-Nummer ein. Kennst du die Nummern nicht, schalte dort **Empfangene MIDI-Regler anzeigen** ein und bewege im Song den Fader: Das Spiel zeigt dann „MIDI-Regler 2: 64“, also Nummer 2. Der Controller muss beim Songstart eingesteckt sein und darf nicht gleichzeitig von einem anderen Programm belegt sein.
+Unter **Einstellungen → Melody Mania** installiert **Vocals-Tasten installieren** zwei kleine Mods in Melody Mania: „Vocals per Taste“ und „Vocals per MIDI“. Ist das Spiel dabei geschlossen, werden sie gleich eingeschaltet; läuft es, schaltest du beide im Spiel unter Optionen → Mods ein. Während eines Songs mit getrennten Spuren macht **F5** die Originalstimme leiser, **F6** lauter, und **F9** blendet sie sanft aus und wieder ein: frei singen oder mitsingen. Gedrückt halten regelt stufenlos. Melody Mania nutzt die getrennten Spuren nur, solange die Vocals-Lautstärke unter 100 % liegt; die Mod setzt sie dafür beim Songstart auf 99 %.
 
-## 11. Problemlösung
+### Mit einem MIDI-Controller (Windows)
+
+Ein Fader regelt die Vocals stufenlos: ganz unten aus, ganz oben 99 %. Ein Knopf blendet sie wie F9 aus und wieder ein. Fader, Knopf und Tasten lassen sich mischen; was zuletzt bewegt wurde, gilt.
+
+So richtest du den Controller ein:
+1. Controller einstecken, bevor du den Song startest. Er darf nicht gleichzeitig von einem anderen Programm belegt sein, etwa einer DAW oder der Software des Herstellers.
+2. Im Spiel unter **Optionen → Mods → Vocals per Taste** die Einstellung **Empfangene MIDI-Regler anzeigen** einschalten.
+3. Einen Song starten und den gewünschten Fader bewegen. Das Spiel zeigt dann zum Beispiel „MIDI-Regler 2: 64“, also Nummer 2. Genauso mit dem Knopf.
+4. Die Nummern bei **Fader für Vocals (CC-Nummer)** und **Knopf Ein/Aus (CC-Nummer, -1 = keiner)** eintragen und die Anzeige wieder ausschalten.
+
+Wer nur die Tasten nutzen will, schaltet **MIDI-Regler nutzen** aus.
+
+## 12. Problemlösung
 
 **„YouTube bot protection blocked the download" / viele Fehlschläge hintereinander**
 YouTube blockiert anonyme Downloads. Lösung: In den Einstellungen den Browser wählen, in dem du bei YouTube **eingeloggt** bist, den Browser **schließen**, dann erneut versuchen (Fehlgeschlagene per „↻ Erneut"). Hartnäckige Fälle: eine `cookies.txt` (Browser-Erweiterung „Get cookies.txt") in den Songs-Ordner legen.
@@ -294,6 +313,9 @@ Prüfe, ob ein Mikrofon angeschlossen ist und Windows den Zugriff erlaubt: Windo
 
 **Die App fragt nach einem Last.fm-Key**
 Nur die Quelle Last.fm braucht einen — kostenlos unter [last.fm/api/account/create](https://www.last.fm/api/account/create), oder einfach bei Deezer bleiben.
+
+**Melody Mania: Fader oder Knopf tun nichts**
+Hat der Song getrennte Spuren? Ohne sie meldet das Spiel das einmal beim Songstart. Sonst: Controller vor dem Songstart einstecken, andere Programme schließen, die ihn belegen, und mit **Empfangene MIDI-Regler anzeigen** die CC-Nummern prüfen (siehe [Kapitel 11](#11-live-vocals-in-melody-mania)). Unter **Einstellungen → Melody Mania** zeigt die App, ob beide Mods installiert und eingeschaltet sind.
 
 ---
 

@@ -144,7 +144,7 @@ Python audits check base and model dependencies separately for Python 3.12, incl
 - **Songs don't show up in the library:** First run "Import archive" (picks up existing collections); click "Refresh" if folders were externally deleted/changed.
 - **Genre run stops:** Just start it again — already-enriched songs are skipped. For persistent issues, switch the source (Settings → Genre source).
 
-More in the **[Tutorial → Troubleshooting](docs/TUTORIAL.en.md#11-troubleshooting)**.
+More in the **[Tutorial → Troubleshooting](docs/TUTORIAL.en.md#12-troubleshooting)**.
 
 ## ☕ Support
 

@@ -17,7 +17,8 @@ This tutorial takes you from installation to a well-kept karaoke library — ste
 8. [Repairing videos](#8-repairing-videos)
 9. [Creating songs yourself](#9-creating-songs-yourself)
 10. [Fixing notes: the correction editor](#10-fixing-notes-the-correction-editor)
-11. [Troubleshooting](#11-troubleshooting)
+11. [Live vocals in Melody Mania](#11-live-vocals-in-melody-mania)
+12. [Troubleshooting](#12-troubleshooting)
 
 ---
 
@@ -109,7 +110,7 @@ For anything beyond a handful of songs:
 ![Queue with failed downloads](screenshots/en/queue.png)
 
 3. You can **cancel** at any time (after the batch in flight) — the queue is saved, across app restarts and crashes alike. "▶" simply carries on later.
-4. **Failed downloads** land in the collapsible area below (most common cause: YouTube bot protection → see [troubleshooting](#11-troubleshooting)). "↻ Retry" puts them back in the queue; there is also a `failed-downloads.xlsx` in the songs folder with all the details.
+4. **Failed downloads** land in the collapsible area below (most common cause: YouTube bot protection → see [troubleshooting](#12-troubleshooting)). "↻ Retry" puts them back in the queue; there is also a `failed-downloads.xlsx` in the songs folder with all the details.
 
 Below the downloads is the **Creations** section for songs you build yourself — more on that in [chapter 9](#9-creating-songs-yourself).
 
@@ -126,12 +127,6 @@ Below the downloads is the **Creations** section for songs you build yourself �
 - The list loads more as you scroll ("showing X of Y").
 - **"Edit"** on each row opens the song in the [correction editor](#10-fixing-notes-the-correction-editor), **"Folder"** opens it in Explorer.
 - **"Refresh"** reconciles the list with what is actually on disk (e.g. after deleting something by hand).
-
-**Separate tracks** (library tools under **Downloaded**) creates a vocals and an instrumental track as OGG for every song and links them in the song.txt as `#VOCALS` and `#INSTRUMENTAL`. **Check scope** first shows how many songs are open and roughly how much space the tracks need (about 25 MB per song). The separation runs at the highest quality and takes its time, much longer without a graphics card. It needs the AI environment to be set up, works one song at a time and temporarily uses about 150 MB on the system drive while it runs. You can cancel at any time; the next run picks up where it stopped. Songs that already have tracks are left alone, and failed songs are listed with the reason at the end. Applying a USDB version keeps the tracks linked.
-
-**Live vocals in Melody Mania:** Under **Settings → Melody Mania**, **Install vocals keys** installs two small mods into Melody Mania: “Vocals per Taste” and “Vocals per MIDI”. If the game is closed, they are enabled right away; if it is running, enable both in the game under Options → Mods. During a song with separated tracks, **F5** lowers the original vocals, **F6** raises them, and **F9** fades them out and back in: sing freely or sing along. Holding a key adjusts smoothly. Melody Mania only uses the separated tracks while the vocals volume is below 100 %, so the mod sets it to 99 % when a song starts.
-
-**With a MIDI controller (Windows):** a fader sets the vocals smoothly: all the way down is off, all the way up is 99 %. A button fades them out and back in like F9. Fader, button and keys can be mixed; whatever moved last wins. Choose which fader and which button in the game under **Options → Mods → Vocals per Taste** by their CC number. If you don't know the numbers, turn on **Empfangene MIDI-Regler anzeigen** (show received MIDI controllers) there and move the fader during a song: the game then shows “MIDI-Regler 2: 64”, i.e. number 2. The controller has to be plugged in when the song starts and must not be in use by another program at the same time.
 
 ## 7. Filling in genres automatically
 
@@ -241,7 +236,59 @@ Good to know:
 
 **Good to know:** files in `RELATIVE` format are written back in the same format. Older files encoded as Windows-1252 are converted to UTF-8 on save.
 
-## 11. Troubleshooting
+### Finding your way and listening in the editor
+
+On the left, the **keyboard** shows the pitches. The **timeline** above it shows beats and the position in seconds. The legend explains normal, golden, rap and freestyle notes as well as overlaps and uncertain passages. A selected note keeps its type colour and gets a frame.
+
+**Speed** plays back at 100 %, 75 % or 50 %; the pitch stays the same. Singing in works at 100 %. Slower playback is especially useful for checking syllable starts and note lengths.
+
+Songs you create from now on also contain `originalPitch.json` and `vocals.wav`. **Original vocals (turquoise line)** shows the measured pitch curve as a thin turquoise line behind the notes. **Vocals only** switches to the separated vocal track; you can then keep playing from the same position. Both appear only when the matching files exist.
+
+New creations use a fine time grid. That is why the BPM value in the file can be much higher than the musical tempo; the playback speed stays correct. Creation moves a note start by 20 ms at most. Larger timing conflicts or words without a valid duration are reported as errors and have to be fixed in the alignment.
+
+Without a measured pitch, a passage is saved as **freestyle** and marked for review. It is not scored when playing and creates no artificial comparison tone. The editor tells a missing pitch apart from timing that is uncertain as well. Once pitch and timing are corrected, you can set the note type to "Normal" and tick the passage off. New AI creations use the standard pitch reference C4 = 0; existing songs are not transposed automatically.
+
+For older or downloaded songs, **Analyse original vocals** adds the data from the existing audio file. Only the voice and the pitch are computed. Your notes, lyrics, backups and unsaved corrections stay as they are. You can cancel the analysis; the last finished analysis is then kept. Matching results are reused and computed again when the audio changes or the analysis version is new. Under **Pitch reference**, "Standard" applies to typical USDB songs and "Older AI creation" to earlier AI creations of this app. With instrumental versions or several voices singing at once, the measurement can be unreliable.
+
+After the app update, **update the AI environment in Settings**. This also replaces the old model dependencies. The new GPU installation uses Torch with CUDA 13.2 and needs a matching NVIDIA driver; CTranslate2 also gets its CUDA 12 libraries. Without a usable GPU, CPU processing stays available.
+
+### Preview and library check
+
+In search, **Listen** opens an audio preview of the matched YouTube video. The preview is streamed and does not create a song folder. It needs a working yt-dlp and a reachable video; YouTube may block individual previews.
+
+Under **Downloaded → Check validity & duplicates**, the app also searches nested artist and letter folders. It checks `song.txt`, required fields, note values, overlaps per voice, the closing `E` and referenced media. Audio-only songs show up in the library too. The check catches common import errors; it does not replace a full test in UltraStar Deluxe.
+
+Possible duplicates are grouped by artist and title. Different versions or duets can share the same name. The check opens the folders when you need them and never deletes anything automatically.
+
+**Check for USDB updates** compares the currently filtered songs that have a known USDB ID with USDB. New downloads store their original version. For older downloads, an identical first comparison sets up the baseline automatically; media names and pure formatting differences don't count. Deviations are shown as differences from the current USDB version, without claiming who caused them. **Keep the local version and watch USDB from now on** stores the current USDB version as the reference and does not change your lyrics. When it changes later, the stored original, your local version and the new proposal are ready to compare. Simultaneous local and remote changes are marked as a conflict. The check can be stopped between songs.
+
+When a version is offered, you can view the new text before applying it. Applying replaces notes and timing, keeps the local media links and backs up the previous file as `song.txt.<timestamp>.bak`. Your own note corrections are replaced in the process. If the file was edited since the check, it has to be checked again. Videos and covers are not downloaded again.
+
+## 11. Live vocals in Melody Mania
+
+While you sing in Melody Mania, you can turn the original vocals down, up or off live: with the keyboard or with a MIDI controller. The song needs separated tracks for this, and two small mods have to be enabled in the game. The app takes care of both.
+
+### Separating tracks
+
+**Separate tracks** (library tools under **Downloaded**) creates a vocals and an instrumental track as OGG for every song and links them in the song.txt as `#VOCALS` and `#INSTRUMENTAL`. **Check scope** first shows how many songs are open and roughly how much space the tracks need (about 25 MB per song). The separation runs at the highest quality and takes its time, much longer without a graphics card. It needs the AI environment to be set up, works one song at a time and temporarily uses about 150 MB on the system drive while it runs. You can cancel at any time; the next run picks up where it stopped. Songs that already have tracks are left alone, and failed songs are listed with the reason at the end. Applying a USDB version keeps the tracks linked.
+
+### Installing the mods and using the keys
+
+Under **Settings → Melody Mania**, **Install vocals keys** installs two small mods into Melody Mania: “Vocals per Taste” and “Vocals per MIDI”. If the game is closed, they are enabled right away; if it is running, enable both in the game under Options → Mods. During a song with separated tracks, **F5** lowers the original vocals, **F6** raises them, and **F9** fades them out and back in: sing freely or sing along. Holding a key adjusts smoothly. Melody Mania only uses the separated tracks while the vocals volume is below 100 %, so the mod sets it to 99 % when a song starts.
+
+### With a MIDI controller (Windows)
+
+A fader sets the vocals smoothly: all the way down is off, all the way up is 99 %. A button fades them out and back in like F9. Fader, button and keys can be mixed; whatever moved last wins.
+
+To set up the controller:
+1. Plug the controller in before you start the song. It must not be in use by another program at the same time, such as a DAW or the manufacturer's software.
+2. In the game, under **Options → Mods → Vocals per Taste**, turn on **Empfangene MIDI-Regler anzeigen** (show received MIDI controllers). The mod's settings are in German.
+3. Start a song and move the fader you want to use. The game then shows, for example, “MIDI-Regler 2: 64”, i.e. number 2. Do the same with the button.
+4. Enter the numbers under **Fader für Vocals (CC-Nummer)** (fader CC number) and **Knopf Ein/Aus (CC-Nummer, -1 = keiner)** (button CC number, -1 = none), then turn the display off again.
+
+To use the keys only, turn off **MIDI-Regler nutzen** (use MIDI controller).
+
+## 12. Troubleshooting
 
 **"YouTube bot protection blocked the download" / many failures in a row**
 YouTube is blocking anonymous downloads. The fix: in the settings, pick the browser you are **signed in** to YouTube with, **close** that browser, then try again ("↻ Retry" on the failed ones). For stubborn cases: put a `cookies.txt` (browser extension "Get cookies.txt") into the songs folder.
@@ -266,6 +313,9 @@ Check that a microphone is connected and that Windows allows access: Windows Set
 
 **The app asks for a Last.fm key**
 Only the Last.fm source needs one — free at [last.fm/api/account/create](https://www.last.fm/api/account/create), or simply stay with Deezer.
+
+**Melody Mania: the fader or button does nothing**
+Does the song have separated tracks? Without them, the game says so once when the song starts. Otherwise: plug the controller in before the song starts, close other programs that use it, and check the CC numbers with **Empfangene MIDI-Regler anzeigen** (see [chapter 11](#11-live-vocals-in-melody-mania)). Under **Settings → Melody Mania**, the app shows whether both mods are installed and enabled.
 
 ---
 
