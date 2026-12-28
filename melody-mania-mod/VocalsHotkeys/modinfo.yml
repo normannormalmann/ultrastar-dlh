@@ -1,8 +1,10 @@
 name: Vocals per Taste
-version: 1.0.1
+version: 1.1.0
 description: |
   Change the volume of the original vocals live while singing:
   F5 quieter, F6 louder, F9 toggles between singing freely and singing along.
+  With the VocalsMidi mod a MIDI fader sets the volume and a MIDI button
+  toggles like F9 (numbers in Options -> Mods).
   Needs separated vocals/instrumental tracks (#VOCALS/#INSTRUMENTAL).
 authors:
   - UltraStar - Dirty Little Helper

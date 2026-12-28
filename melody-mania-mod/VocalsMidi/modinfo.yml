@@ -1,0 +1,10 @@
+name: Vocals per MIDI
+version: 1.0.0
+description: |
+  MIDI input for "Vocals per Taste": reads every MIDI controller (fader,
+  buttons) through Windows' winmm driver. Does nothing on its own.
+authors:
+  - UltraStar - Dirty Little Helper
+# DllImport lives in mscorlib, which the game does not reference by default.
+requiredAssemblies:
+  - mscorlib

@@ -6,18 +6,17 @@ import { app } from "electron";
 import {
   enableMod,
   installMod,
-  MOD_NAME,
   melodyManiaDataDir,
   type ModStatus,
   modStatus,
 } from "../../core/melodyMania/modInstall.ts";
 import { CodedError } from "../shared/appErrors.ts";
 
-/** Packaged builds carry the mod as an extraResource; dev uses the repo. */
-const bundledModDir = (): string =>
+/** Folder with one subfolder per mod: an extraResource when packaged, the repo in dev. */
+const bundledModRoot = (): string =>
   app.isPackaged
-    ? join(process.resourcesPath, "melody-mania-mod", MOD_NAME)
-    : join(app.getAppPath(), "melody-mania-mod", MOD_NAME);
+    ? join(process.resourcesPath, "melody-mania-mod")
+    : join(app.getAppPath(), "melody-mania-mod");
 
 const dataDir = (): string | null =>
   melodyManiaDataDir(process.platform, homedir());
@@ -67,9 +66,9 @@ export type InstallDeps = {
 };
 
 /**
- * Copies the mod and, while the game is closed, enables it in the game's
+ * Copies the mods and, while the game is closed, enables them in the game's
  * settings. A running game would overwrite Settings.json on exit, so then the
- * user enables it in the game instead.
+ * user enables them in the game instead.
  */
 export const installModForApp = async (
   deps: InstallDeps,
@@ -86,12 +85,12 @@ export const installModForApp = async (
 export const melodyManiaStatus = async (): Promise<ModStatus> => {
   const dir = dataDir();
   if (dir === null) return { state: "gameMissing", enabled: false };
-  return Effect.runPromise(modStatus(dir, bundledModDir()));
+  return Effect.runPromise(modStatus(dir, bundledModRoot()));
 };
 
 export const melodyManiaInstallMod = () =>
   installModForApp({
     dataDir: dataDir(),
-    bundledDir: bundledModDir(),
+    bundledDir: bundledModRoot(),
     isRunning: () => isMelodyManiaRunning(),
   });

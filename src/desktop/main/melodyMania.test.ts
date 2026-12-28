@@ -12,8 +12,10 @@ const { installModForApp } = await import("./melodyMania.ts");
 const setup = async () => {
   const root = await mkdtemp(join(tmpdir(), "mm-app-"));
   const bundledDir = join(root, "bundled");
-  await mkdir(bundledDir, { recursive: true });
-  await writeFile(join(bundledDir, "modinfo.yml"), "version: 1.0.0\n");
+  for (const name of ["VocalsHotkeys", "VocalsMidi"]) {
+    await mkdir(join(bundledDir, name), { recursive: true });
+    await writeFile(join(bundledDir, name, "modinfo.yml"), "version: 1.0.0\n");
+  }
   const dataDir = join(root, "data");
   await mkdir(dataDir, { recursive: true });
   await writeFile(join(dataDir, "Settings.json"), '{"EnabledMods": []}');
@@ -29,15 +31,17 @@ describe("installModForApp", () => {
       isRunning: async () => true,
     });
     expect(result).toEqual({ enabled: false, gameRunning: true });
-    expect(
-      await readFile(join(dataDir, "Mods", "VocalsHotkeys", "modinfo.yml"), "utf8"),
-    ).toContain("1.0.0");
+    for (const name of ["VocalsHotkeys", "VocalsMidi"]) {
+      expect(await readFile(join(dataDir, "Mods", name, "modinfo.yml"), "utf8")).toContain(
+        "1.0.0",
+      );
+    }
     expect(await readFile(join(dataDir, "Settings.json"), "utf8")).toBe(
       '{"EnabledMods": []}',
     );
   });
 
-  test("gameClosedEnablesTheMod", async () => {
+  test("gameClosedEnablesBothMods", async () => {
     const { bundledDir, dataDir } = await setup();
     const result = await installModForApp({
       dataDir,
@@ -45,8 +49,8 @@ describe("installModForApp", () => {
       isRunning: async () => false,
     });
     expect(result).toEqual({ enabled: true, gameRunning: false });
-    expect(await readFile(join(dataDir, "Settings.json"), "utf8")).toContain(
-      '"VocalsHotkeys"',
+    expect(JSON.parse(await readFile(join(dataDir, "Settings.json"), "utf8")).EnabledMods).toEqual(
+      ["VocalsHotkeys", "VocalsMidi"],
     );
   });
 

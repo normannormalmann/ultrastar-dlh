@@ -113,3 +113,19 @@ Tasten den Gesangsanteil darin.
 
 Melody Mania starten und im Log nachsehen, ob die Mod ohne Kompilierfehler lädt (das kann ich
 selbst). Den Tastendruck im Song testet der Nutzer.
+
+## Nachtrag 28.12.2026: Weg C, MIDI-Fader
+
+**Ziel:** Ein Fader eines MIDI-Controllers (gekauft: Korg nanoKONTROL Studio) stellt die Vocals-Lautstärke direkt ein, unten 0 %, oben 99 %. Ein Knopf schaltet wie F9. Die Tasten bleiben; was zuletzt bewegt wurde, gilt.
+
+**Was das Spiel erlaubt (im Spiel gemessen):**
+- Mods kompiliert Melody Mania mit Mono.CSharp. `System.Runtime.InteropServices` und `System.Reflection` sind für Mods nicht sichtbar.
+- Mit `requiredAssemblies: [mscorlib]` geht `DllImport` auf `winmm.dll`, aber dann ist jeder genannte mscorlib-Typ doppelt (CS0433: `Exception`, `List`, `Math`, ...).
+- `SendMessage` zwischen GameObjects funktioniert über Mod-Grenzen.
+
+**Aufbau:**
+- `VocalsMidi` (neue Mod, mit mscorlib): `0-VocalsMidiBridge.cs` öffnet alle MIDI-Eingänge über winmm und merkt sich je Controller den letzten Wert; nur Schlüsselwörter, Primitive und Arrays. `1-VocalsMidiSceneMod.cs` öffnet die Geräte im Song und schickt jeden bewegten Controller per `SendMessage("OnMidiControl", controller << 8 | value)` an `VocalsHotkeysBehaviour`.
+- `VocalsHotkeys` (1.1.0, ohne mscorlib): Einstellungen unter Optionen → Mods (`0-VocalsHotkeysModSettings.cs`: MIDI an/aus, Fader-CC, Knopf-CC, empfangene Regler anzeigen) und die ganze Logik. Fader: Zielwert mit 80 ms Gleiten; Benachrichtigung erst, wenn der Fader 0,4 s ruht. Knopf: reagiert auf das Drücken (Wert ≥ 64 nach < 64). MIDI aus: schickt `DisableMidi` an die Brücke, die die Geräte dann nicht öffnet.
+- Die App installiert und schaltet beide Mods zusammen ein; Status „installiert“ nur, wenn beide aktuell sind. Beim Installieren werden Dateien, die eine ältere Version hinterlassen hat, entfernt (das Spiel kompiliert jede `.cs` im Ordner).
+
+**Offen bis zum Gerät:** Die Vorgaben Fader-CC 2 und Knopf-CC 29 sind nicht am echten nanoKONTROL Studio geprüft; die Anzeige „Empfangene MIDI-Regler“ zeigt die richtigen Nummern. Getestet ist die Kette Treiber → Brücke → `SendMessage` im Spiel mit einem virtuellen loopMIDI-Gerät, nicht das Regeln im laufenden Song.
