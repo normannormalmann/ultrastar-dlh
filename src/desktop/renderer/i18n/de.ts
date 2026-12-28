@@ -629,6 +629,12 @@ export const de = {
         "Während des Laufs werden zusätzlich ca. 150 MB temporär auf dem Systemlaufwerk gebraucht (ein Song nach dem anderen).",
       checkPlan: "Umfang prüfen",
       planning: "Umfang wird ermittelt …",
+      scanListing: (folders: string) =>
+        `Ordner werden durchsucht … ${folders} bisher`,
+      scanReading: (done: string, total: string) =>
+        `Songdateien werden gelesen: ${done} von ${total}`,
+      scanChecking: (done: string, total: string) =>
+        `Vorhandene Spuren werden geprüft: ${done} von ${total}`,
       start: (open: number) => `Spuren trennen (${open})`,
       nothingToDo: "Alle Songs haben bereits getrennte Spuren.",
       cancel: "Abbrechen",

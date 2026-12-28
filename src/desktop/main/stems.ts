@@ -26,6 +26,7 @@ import {
   planStemRun,
   runStemGroups,
   type StemFailureReason,
+  type StemPlanProgress,
   type StemRunState,
   type StemSeparator,
 } from "../../core/library/stemRun.ts";
@@ -38,6 +39,9 @@ import type {
 } from "../shared/ipcContract.ts";
 import type { WorkerLike } from "./creations.ts";
 import type { GpuLock } from "./gpuLock.ts";
+
+/** A library scan reports per folder and per song: at most this often. */
+const PLAN_PROGRESS_MS = 150;
 
 /** Three dead workers in a row end the run instead of failing every song. */
 const CRASH_LIMIT = 3;
@@ -148,11 +152,34 @@ export const createStems = (deps: StemsDeps) => {
     await writeJson(deps.stateFile(), s);
   };
 
+  /**
+   * Scans the library with progress events: throttled, except for a phase
+   * change and the last count of a phase, and always ended with null.
+   */
+  const scan = async (state: StemRunState | null) => {
+    let last = 0;
+    let lastPhase = "";
+    const report = (progress: StemPlanProgress) => {
+      const now = Date.now();
+      const complete = "total" in progress && progress.done === progress.total;
+      if (progress.phase === lastPhase && !complete && now - last < PLAN_PROGRESS_MS)
+        return;
+      last = now;
+      lastPhase = progress.phase;
+      deps.broadcast("event:stemsPlanProgress", progress);
+    };
+    try {
+      return await Effect.runPromise(
+        planStemRun(deps.libraryRoot(), state, report),
+      );
+    } finally {
+      deps.broadcast("event:stemsPlanProgress", null);
+    }
+  };
+
   /** Read-only, so it is allowed while a run is active. */
   const plan = async (): Promise<StemPlanSummary> => {
-    const p = await Effect.runPromise(
-      planStemRun(deps.libraryRoot(), await loadState()),
-    );
+    const p = await scan(await loadState());
     return {
       open: p.groups.reduce((n, g) => n + g.songs.length, 0),
       alreadyDone: p.alreadyDone,
@@ -211,10 +238,7 @@ export const createStems = (deps: StemsDeps) => {
       deps.gpu.withGpu("stems", () => separateNow(job, onProgress), signal);
 
     await clearScratch();
-    const initial = await loadState();
-    const p = await Effect.runPromise(
-      planStemRun(deps.libraryRoot(), initial),
-    );
+    const p = await scan(await loadState());
     const final = await runStemGroups({
       groups: p.groups,
       state: p.state,

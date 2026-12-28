@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { scanUltraStarSongs } from "./songScan.ts";
+import { type ScanProgress, scanUltraStarSongs } from "./songScan.ts";
 
 const roots: string[] = [];
 afterAll(async () => {
@@ -83,4 +83,22 @@ test("blankAudioFallsBackToMp3", async () => {
   const { songs, skipped } = await scan(root);
   expect(skipped).toEqual([]);
   expect(songs[0]?.audioPath.endsWith("x.mp3")).toBe(true);
+});
+
+test("reportsListingThenReadingProgress", async () => {
+  const root = await tmp();
+  await mkdir(join(root, "a"));
+  await mkdir(join(root, "b"));
+  await writeFile(join(root, "a", "song.txt"), txt(["#TITLE:T1", "#ARTIST:A1", "#MP3:x.mp3"]));
+  await writeFile(join(root, "a", "x.mp3"), "audio");
+  await writeFile(join(root, "b", "song.txt"), txt(["#TITLE:T2", "#ARTIST:A2", "#MP3:y.mp3"]));
+  const events: ScanProgress[] = [];
+  await Effect.runPromise(scanUltraStarSongs(root, (p) => events.push(p)));
+  const listing = events.filter((e) => e.phase === "listing");
+  const reading = events.filter((e) => e.phase === "reading");
+  // Every listing event comes before the first reading event.
+  expect(events.findIndex((e) => e.phase === "reading")).toBe(listing.length);
+  // Root plus a and b.
+  expect(listing.at(-1)).toEqual({ phase: "listing", folders: 3 });
+  expect(reading.at(-1)).toEqual({ phase: "reading", done: 2, total: 2 });
 });

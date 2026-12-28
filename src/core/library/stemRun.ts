@@ -4,7 +4,11 @@ import { Effect } from "effect";
 import { decodeSongBytes } from "../edit/songFile.ts";
 import { atomicWrite } from "../storage/atomicFile.ts";
 import { safeSongFile } from "./inspect.ts";
-import { type ScannedSong, scanUltraStarSongs } from "./songScan.ts";
+import {
+  type ScannedSong,
+  type ScanProgress,
+  scanUltraStarSongs,
+} from "./songScan.ts";
 import {
   type StemFiles,
   stemFileNames,
@@ -84,6 +88,11 @@ export type StemPlan = {
 const MB = 1024 * 1024;
 
 /** Disk space estimate for the two OGG stems at the highest Vorbis quality: 25 MiB per song. */
+/** The library scan, then one stem check per song found. */
+export type StemPlanProgress =
+  | ScanProgress
+  | { phase: "checking"; done: number; total: number };
+
 export const estimateBytes = (songs: number): number => songs * 25 * MB;
 
 const win32 = process.platform === "win32";
@@ -113,9 +122,10 @@ const addDone = (state: StemRunState, file: string) => {
 export const planStemRun = (
   root: string,
   state: StemRunState | null,
+  onProgress?: (progress: StemPlanProgress) => void,
 ): Effect.Effect<StemPlan, never> =>
   Effect.gen(function* () {
-    const { songs, skipped } = yield* scanUltraStarSongs(root);
+    const { songs, skipped } = yield* scanUltraStarSongs(root, onProgress);
     const next: StemRunState =
       state && state.root === root
         ? { root, done: [...state.done], failed: [...state.failed] }
@@ -126,7 +136,9 @@ export const planStemRun = (
     const groups = new Map<string, StemGroup>();
     const existing = new Map<string, StemFiles[]>();
     let alreadyDone = 0;
+    let checked = 0;
     for (const song of songs) {
+      onProgress?.({ phase: "checking", done: checked++, total: songs.length });
       const bytes = yield* Effect.promise(() =>
         readFile(song.file).catch(() => null),
       );
@@ -151,6 +163,7 @@ export const planStemRun = (
           songs: [song],
         });
     }
+    onProgress?.({ phase: "checking", done: checked, total: songs.length });
     for (const [key, group] of groups) {
       const files = existing.get(key);
       if (files) group.existing = files;

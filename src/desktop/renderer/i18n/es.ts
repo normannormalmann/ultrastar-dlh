@@ -620,6 +620,12 @@ export const es: Katalog = {
         "Mientras se ejecuta se necesitan además unos 150 MB temporales en la unidad del sistema (una canción tras otra).",
       checkPlan: "Comprobar alcance",
       planning: "Calculando el alcance …",
+      scanListing: (folders: string) =>
+        `Buscando carpetas … ${folders} hasta ahora`,
+      scanReading: (done: string, total: string) =>
+        `Leyendo archivos de canciones: ${done} de ${total}`,
+      scanChecking: (done: string, total: string) =>
+        `Comprobando pistas existentes: ${done} de ${total}`,
       start: (open: number) => `Separar pistas (${open})`,
       nothingToDo: "Todas las canciones ya tienen pistas separadas.",
       cancel: "Cancelar",

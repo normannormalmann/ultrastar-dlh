@@ -16,10 +16,21 @@ export type ScanSkip = {
   file: string;
   reason: "noAudioHeader" | "audioMissing";
 };
+/**
+ * Listing walks the folders first (the total is not known yet), reading then
+ * opens every txt found. Large libraries take minutes for both.
+ */
+export type ScanProgress =
+  | { phase: "listing"; folders: number }
+  | { phase: "reading"; done: number; total: number };
 
 /** Like scanSongFiles (no directory symlinks), but takes every *.txt. */
-const listTxtFiles = async (root: string): Promise<string[]> => {
+const listTxtFiles = async (
+  root: string,
+  onFolder?: (folders: number) => void,
+): Promise<string[]> => {
   const files: string[] = [];
+  let folders = 0;
   const visit = async (dir: string): Promise<void> => {
     let entries: import("node:fs").Dirent[];
     try {
@@ -27,6 +38,7 @@ const listTxtFiles = async (root: string): Promise<string[]> => {
     } catch {
       return;
     }
+    onFolder?.(++folders);
     for (const entry of entries) {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) await visit(path);
@@ -44,11 +56,17 @@ const listTxtFiles = async (root: string): Promise<string[]> => {
  */
 export const scanUltraStarSongs = (
   root: string,
+  onProgress?: (progress: ScanProgress) => void,
 ): Effect.Effect<{ songs: ScannedSong[]; skipped: ScanSkip[] }, never> =>
   Effect.promise(async () => {
     const songs: ScannedSong[] = [];
     const skipped: ScanSkip[] = [];
-    for (const file of await listTxtFiles(root)) {
+    const files = await listTxtFiles(root, (folders) =>
+      onProgress?.({ phase: "listing", folders }),
+    );
+    let done = 0;
+    for (const file of files) {
+      onProgress?.({ phase: "reading", done: done++, total: files.length });
       let song: ReturnType<typeof parseSongTxt>;
       try {
         song = parseSongTxt(decodeSongBytes(await readFile(file)).text);
@@ -75,5 +93,6 @@ export const scanUltraStarSongs = (
       }
       songs.push({ file, songDir, artist, title, audioPath });
     }
+    onProgress?.({ phase: "reading", done, total: files.length });
     return { songs, skipped };
   });

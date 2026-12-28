@@ -1,4 +1,5 @@
 import type { UsdbUpdate } from "../../core/library/usdbUpdates.ts";
+import type { StemPlanProgress } from "../../core/library/stemRun.ts";
 import type { OriginalPitch } from "../../core/edit/originalVocal.ts";
 import type { LibraryReport } from "../../core/library/inspect.ts";
 import type { Page, Song, SearchOrder } from "../../core/api/usdb/search.ts";
@@ -336,6 +337,7 @@ export const EVENT_CHANNELS = [
   "event:update",
   "event:vocalAnalysis",
   "event:stemsProgress",
+  "event:stemsPlanProgress",
   "event:stemsFinished",
 ] as const;
 export type EventChannel = (typeof EVENT_CHANNELS)[number];
@@ -371,6 +373,8 @@ export type EventPayloads = {
   "event:update": UpdateState;
   /** null once the run has ended (finished, cancelled or refused). */
   "event:stemsProgress": StemProgress | null;
+  /** The library scan before a plan or a run; null once it is over. */
+  "event:stemsPlanProgress": StemPlanProgress | null;
   "event:stemsFinished": StemFinished;
 };
 
