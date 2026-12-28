@@ -186,7 +186,13 @@ export type QueueAddResult = {
 };
 
 /** library:fixOverlaps: songs and notes changed, folders that failed. */
-export type FixOverlapsResult = { songs: number; notes: number; failed: number };
+export type FixOverlapsResult = {
+  songs: number;
+  notes: number;
+  failed: number;
+  /** The folders changed, as the request named them. */
+  fixed: string[];
+};
 
 /** library:redownload: skippedExisting are already queued. */
 export type RedownloadResult = {

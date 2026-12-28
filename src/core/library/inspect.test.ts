@@ -187,12 +187,18 @@ test("a block of notes out of order is one overlap, not one per later note", asy
   expect(issues).toEqual([
     expect.objectContaining({ code: "noteOverlap", track: 1, note: 4 }),
   ]);
+  expect(issues[0]?.fixable).toBeUndefined();
 });
 
 test("an overlap with the previous note is reported at the later note", async () => {
   const issues = await inspectOne(": 0 8 1 a\n: 4 2 1 b\n: 6 2 1 c\n");
   expect(issues).toEqual([
-    expect.objectContaining({ code: "noteOverlap", track: 1, note: 2 }),
+    expect.objectContaining({
+      code: "noteOverlap",
+      track: 1,
+      note: 2,
+      fixable: true,
+    }),
   ]);
 });
 

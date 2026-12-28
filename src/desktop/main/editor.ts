@@ -11,6 +11,7 @@ import type {
   EditorLoadResult,
   EditorSaveRequest,
   EditorSaveResult,
+  FixOverlapsResult,
 } from "../shared/ipcContract.ts";
 import { safeSongFile } from "../../core/library/inspect.ts";
 import { fixSongOverlaps } from "../../core/library/fixOverlaps.ts";
@@ -130,8 +131,8 @@ export const saveFromEditor = async (
 export const fixOverlapsInLibrary = async (
   roots: readonly string[],
   songDirs: unknown,
-): Promise<{ songs: number; notes: number; failed: number }> => {
-  const result = { songs: 0, notes: 0, failed: 0 };
+): Promise<FixOverlapsResult> => {
+  const result: FixOverlapsResult = { songs: 0, notes: 0, failed: 0, fixed: [] };
   if (!Array.isArray(songDirs)) return result;
   for (const songDir of songDirs) {
     const ordner = await realSongDir(roots, songDir);
@@ -144,6 +145,7 @@ export const fixOverlapsInLibrary = async (
     );
     if (Either.isLeft(ergebnis)) result.failed += 1;
     else if (ergebnis.right.notes > 0) {
+      result.fixed.push(songDir);
       result.songs += 1;
       result.notes += ergebnis.right.notes;
     }

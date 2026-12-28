@@ -111,13 +111,14 @@ describe("fixOverlapsInLibrary", () => {
       join(bibliothek, "fehlt"),
       42,
     ]);
-    expect(r).toEqual({ songs: 1, notes: 1, failed: 3 });
+    expect(r).toEqual({ songs: 1, notes: 1, failed: 3, fixed: [dir] });
     expect(await readFile(join(dir, "song.txt"), "utf8")).toContain(": 0 4 5 a");
     expect(await readFile(join(draussen, "song.txt"), "utf8")).toContain(": 0 8 5 a");
     expect(await fixOverlapsInLibrary([bibliothek], "kein Array")).toEqual({
       songs: 0,
       notes: 0,
       failed: 0,
+      fixed: [],
     });
   });
 });

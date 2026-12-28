@@ -31,6 +31,11 @@ export type LibraryIssue = {
   /** noteInvalid / noteOverlap: 1-based position. */
   track?: number;
   note?: number;
+  /**
+   * noteOverlap: the note starts after the previous one, so shortening the
+   * previous one resolves it (fixOverlaps.ts).
+   */
+  fixable?: boolean;
   /** unreadable: the underlying OS or parser message. */
   detail?: string;
   /** duplicateEntry: the folder, and how many stored entries name it. */
@@ -227,6 +232,7 @@ export const inspectLibrary = (
           // one before it only: a block pasted out of order is one finding,
           // not one for every note up to where the order recovers.
           for (const [trackIndex, track] of song.tracks.entries()) {
+            let start = Number.NEGATIVE_INFINITY;
             let end = Number.NEGATIVE_INFINITY;
             for (const [index, note] of track.notes.entries()) {
               if (
@@ -243,7 +249,9 @@ export const inspectLibrary = (
                 issue("noteOverlap", {
                   track: trackIndex + 1,
                   note: index + 1,
+                  ...(note.beat > start ? { fixable: true } : {}),
                 });
+              start = note.beat;
               end = note.beat + note.length;
             }
           }
