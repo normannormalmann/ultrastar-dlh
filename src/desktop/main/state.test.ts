@@ -353,3 +353,10 @@ test("the forgetEntry handler and the inspection report doubled entries", async 
     after.issues.filter((i: { code: string }) => i.code === "duplicateEntry"),
   ).toEqual([]);
 });
+
+test("a library reload discards the remembered stem plan", async () => {
+  await handlers["stems:plan"]();
+  expect(await handlers["stems:lastPlan"]()).not.toBeNull();
+  await reloadDownloadedEntries();
+  expect(await handlers["stems:lastPlan"]()).toBeNull();
+});

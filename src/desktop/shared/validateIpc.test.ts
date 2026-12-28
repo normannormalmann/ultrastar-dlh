@@ -4,7 +4,16 @@ import { isPreviewUrl } from "../../core/api/youtube/preview.ts";
 
 test("rejects path-shaped cover IDs, command URLs and malformed jobs", () => {
   expect(() => validateIpcPayload("covers:get", "../../secret")).toThrow();
-  expect(() => validateIpcPayload("covers:get", 123)).not.toThrow();
+  expect(() => validateIpcPayload("covers:get", { apiId: 123 })).not.toThrow();
+  expect(() =>
+    validateIpcPayload("covers:get", { apiId: 123, songDir: "D:/Lib/Song" }),
+  ).not.toThrow();
+  expect(() =>
+    validateIpcPayload("covers:get", { apiId: "../../secret" }),
+  ).toThrow();
+  expect(() =>
+    validateIpcPayload("covers:get", { apiId: 123, songDir: 7 }),
+  ).toThrow();
   expect(() =>
     validateIpcPayload("create:queueAdd", [{ id: "../../outside" }]),
   ).toThrow();
@@ -20,7 +29,7 @@ test("rejects path-shaped cover IDs, command URLs and malformed jobs", () => {
 });
 
 test("stem channels take no payload: a library root from the renderer is rejected", () => {
-  for (const channel of ["stems:plan", "stems:start", "stems:cancel"] as const) {
+  for (const channel of ["stems:plan", "stems:lastPlan", "stems:start", "stems:cancel"] as const) {
     expect(() => validateIpcPayload(channel, undefined)).not.toThrow();
     expect(() => validateIpcPayload(channel, "C:/elsewhere")).toThrow();
     expect(() => validateIpcPayload(channel, { root: "C:/elsewhere" })).toThrow();

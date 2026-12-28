@@ -89,8 +89,13 @@ export const validateIpcPayload = (
       valid = Array.isArray(value) && value.length <= 100 && value.every(job);
       break;
     case "queue:remove":
-    case "covers:get":
       valid = id(value);
+      break;
+    case "covers:get":
+      valid =
+        object(value) &&
+        id(value.apiId) &&
+        (value.songDir === undefined || string(value.songDir));
       break;
     case "usdb:search":
     case "queue:fetchAllPages":
@@ -177,6 +182,7 @@ export const validateIpcPayload = (
     // Explicit although the default says the same: the library root comes
     // from the config in main, never from the renderer.
     case "stems:plan":
+    case "stems:lastPlan":
     case "stems:start":
     case "stems:cancel":
     case "melodymania:status":

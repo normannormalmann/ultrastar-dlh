@@ -207,6 +207,9 @@ export type StemPlanSummary = {
   estimateBytes: number;
 };
 
+/** The summary main remembers, with the time (ISO) it was planned. */
+export type StemLastPlan = { plan: StemPlanSummary; at: string };
+
 /** The song a stem run is on; stage/percent come from the separator. */
 export type StemProgress = {
   /** 0-based index of the song group, `total` groups in the run. */
@@ -303,6 +306,7 @@ export const INVOKE_CHANNELS = [
   "editor:analyze",
   "editor:cancelAnalysis",
   "stems:plan",
+  "stems:lastPlan",
   "stems:start",
   "stems:cancel",
   "melodymania:status",
@@ -460,7 +464,11 @@ export type UltrastarApi = {
   createLyricsSearch: (a: LyricsSuche) => Promise<string | null>;
   createCoverCandidates: (a: CoverSuche) => Promise<CoverKandidat[]>;
   createChooseFile: (art: "audio" | "bild") => Promise<string | null>;
-  coverGet: (apiId: number) => Promise<string | null>; // data URL or null
+  /**
+   * Data URL or null. The cover.jpg of songDir wins; without one (or for a
+   * folder outside the library) the USDB cover is used.
+   */
+  coverGet: (apiId: number, songDir?: string) => Promise<string | null>;
   coverGetLocal: (songDir: string) => Promise<string | null>;
   coversClearCache: () => Promise<{ deletedFiles: number }>;
   openFolder: (path: string) => Promise<void>;
@@ -478,6 +486,8 @@ export type UltrastarApi = {
   editorSave: (req: EditorSaveRequest) => Promise<EditorSaveResult>;
   /** Scans the configured library; read-only, also while a run is active. */
   stemsPlan: () => Promise<StemPlanSummary>;
+  /** The last summary without scanning; null after a run or a reload. */
+  stemsLastPlan: () => Promise<StemLastPlan | null>;
   melodyManiaStatus: () => Promise<MelodyManiaModStatus>;
   /** Installs the vocals mod and enables it while the game is closed. */
   melodyManiaInstallMod: () => Promise<MelodyManiaInstallResult>;

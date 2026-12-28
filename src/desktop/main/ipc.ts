@@ -255,6 +255,7 @@ export const stems = createStems({
   broadcast,
   gpu: gpuLock,
 });
+state.onLibraryReload(() => stems.forgetPlan());
 
 // biome-ignore lint/suspicious/noExplicitAny: central IPC boundary, types are per-channel in the contract
 export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
@@ -699,16 +700,12 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       if (selected) selectedFiles.add(pathKey(selected));
       return selected;
     },
-    "covers:get": async (apiId: number) => {
-      if (!Number.isSafeInteger(apiId)) throw new Error("Invalid song id");
-      return getCoverDataUrl(apiId);
+    "covers:get": async (request: { apiId: number; songDir?: string }) => {
+      if (!Number.isSafeInteger(request?.apiId))
+        throw new Error("Invalid song id");
+      return getCoverDataUrl(request.apiId, request.songDir);
     },
-    "covers:getLocal": async (songDir: string) => {
-      const folder = await realSongDir(state.onlineRootPaths(), songDir);
-      return folder && (await safeSongFile(folder, "cover.jpg"))
-        ? getLocalCoverDataUrl(folder)
-        : null;
-    },
+    "covers:getLocal": async (songDir: string) => getLocalCoverDataUrl(songDir),
     "covers:clearCache": async () => clearCoverCaches(),
 
     "genres:enrich": async () => {
@@ -771,6 +768,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     "editor:save": async (req: EditorSaveRequest) =>
       saveFromEditor(state.onlineRootPaths(), req),
     "stems:plan": async () => stems.plan(),
+    "stems:lastPlan": async () => stems.lastPlan(),
     "stems:start": async () => stems.start(),
     "stems:cancel": async () => {
       stems.cancel();

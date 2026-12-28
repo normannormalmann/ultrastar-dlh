@@ -35,6 +35,7 @@ import { CodedError } from "../shared/appErrors.ts";
 import type {
   EventChannel,
   EventPayloads,
+  StemLastPlan,
   StemPlanSummary,
 } from "../shared/ipcContract.ts";
 import type { WorkerLike } from "./creations.ts";
@@ -95,6 +96,10 @@ export const createStems = (deps: StemsDeps) => {
     controller: AbortController;
     done: Promise<void>;
   } | null = null;
+  /** The last summary, so the view can show it without scanning again. */
+  let remembered: StemLastPlan | null = null;
+  /** Counts the forgets: a scan overtaken by one must not be remembered. */
+  let generation = 0;
   let worker: WorkerLike | null = null;
   /** True only while the worker holds a separation - see cancel(). */
   let workerBusy = false;
@@ -160,10 +165,17 @@ export const createStems = (deps: StemsDeps) => {
     }
   };
 
+  /** After a run or a library reload the summary no longer describes the disk. */
+  const forgetPlan = (): void => {
+    remembered = null;
+    generation += 1;
+  };
+
   /** Read-only, so it is allowed while a run is active. */
   const plan = async (): Promise<StemPlanSummary> => {
+    const startedAt = generation;
     const p = await scan(await loadState());
-    return {
+    const summary = {
       open: p.groups.reduce((n, g) => n + g.songs.length, 0),
       alreadyDone: p.alreadyDone,
       // One stem pair per group; a group that reuses a sibling's pair (or
@@ -171,6 +183,9 @@ export const createStems = (deps: StemsDeps) => {
       // so this is an upper bound.
       estimateBytes: estimateBytes(p.groups.filter((g) => !g.existing).length),
     };
+    if (startedAt === generation)
+      remembered = { plan: summary, at: new Date().toISOString() };
+    return summary;
   };
 
   const run = async (controller: AbortController): Promise<void> => {
@@ -250,6 +265,8 @@ export const createStems = (deps: StemsDeps) => {
     } else {
       await rm(deps.stateFile(), { force: true });
     }
+    // Before the event: the renderer plans again on it, and that one stays.
+    forgetPlan();
     deps.broadcast("event:stemsFinished", {
       done: final.done.length,
       failed: final.failed,
@@ -274,7 +291,10 @@ export const createStems = (deps: StemsDeps) => {
     try {
       if ((await deps.environmentStatus()).state !== "ready")
         throw new CodedError("aiEnvNotReady");
-      await run(controller);
+      await run(controller).catch((error: unknown) => {
+        forgetPlan();
+        throw error;
+      });
     } finally {
       deps.broadcast("event:stemsProgress", null);
       const idle = worker;
@@ -311,5 +331,13 @@ export const createStems = (deps: StemsDeps) => {
     await clearScratch();
   };
 
-  return { plan, start, cancel, shutdown, isRunning: () => active !== null };
+  return {
+    plan,
+    lastPlan: (): StemLastPlan | null => remembered,
+    forgetPlan,
+    start,
+    cancel,
+    shutdown,
+    isRunning: () => active !== null,
+  };
 };

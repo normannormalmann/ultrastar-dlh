@@ -635,6 +635,7 @@ export const de = {
         "Erzeugt für jeden Song eine Gesangs- und eine Instrumentalspur (OGG) und trägt sie in die song.txt ein.",
       plan: (open: number, alreadyDone: number, gb: string) =>
         `${open} ${open === 1 ? "Song" : "Songs"} offen · ${alreadyDone} bereits fertig · ca. ${gb} GB Speicher`,
+      planAt: (time: string) => `Stand: ${time}`,
       scratchHint:
         "Während des Laufs werden zusätzlich ca. 150 MB temporär auf dem Systemlaufwerk gebraucht (ein Song nach dem anderen).",
       checkPlan: "Umfang prüfen",

@@ -540,3 +540,41 @@ test("plan counts songs from every library root", async () => {
   });
   expect((await stems.plan()).open).toBe(3);
 });
+
+test("lastPlanIsNullUntilPlannedThenReturnsSummary", async () => {
+  const { stems } = await setup(["1", "2"], { jobs: [], cancels: 0, shutdowns: 0 });
+  expect(stems.lastPlan()).toBeNull();
+  const summary = await stems.plan();
+  const last = stems.lastPlan();
+  expect(last?.plan).toEqual(summary);
+  expect(Number.isNaN(Date.parse(last?.at ?? ""))).toBe(false);
+});
+
+test("lastPlanIsClearedAfterRun", async () => {
+  let atFinish: unknown = "not finished";
+  let replanned: Promise<unknown> | null = null;
+  const ctx = await setup(["1"], { jobs: [], cancels: 0, shutdowns: 0 }, {
+    broadcast: (channel) => {
+      if (channel !== "event:stemsFinished") return;
+      atFinish = ctx.stems.lastPlan();
+      // The renderer plans again on this event; that plan must survive.
+      replanned = ctx.stems.plan();
+    },
+  });
+  await ctx.stems.plan();
+  await ctx.stems.start();
+  expect(atFinish).toBeNull();
+  await replanned;
+  expect(ctx.stems.lastPlan()?.plan.open).toBe(0);
+});
+
+test("a forgotten plan stays forgotten, also for a scan that was still running", async () => {
+  const { stems } = await setup(["1"], { jobs: [], cancels: 0, shutdowns: 0 });
+  await stems.plan();
+  stems.forgetPlan();
+  expect(stems.lastPlan()).toBeNull();
+  const running = stems.plan();
+  stems.forgetPlan();
+  await running;
+  expect(stems.lastPlan()).toBeNull();
+});

@@ -2,8 +2,8 @@ import type { FC } from "react";
 import { useEffect, useState } from "react";
 
 /**
- * Cover thumbnail: USDB cover for real apiIds, local cover.jpg
- * (via covers:getLocal) for imported/reconstructed entries.
+ * Cover thumbnail: the cover.jpg of songDir wins; real apiIds fall back to
+ * the USDB cover. Imported/reconstructed entries only have the local one.
  */
 export const CoverThumb: FC<{ apiId: number; songDir?: string }> = ({
   apiId,
@@ -14,7 +14,7 @@ export const CoverThumb: FC<{ apiId: number; songDir?: string }> = ({
     let alive = true;
     const load =
       apiId > 0
-        ? window.ultrastar.coverGet(apiId)
+        ? window.ultrastar.coverGet(apiId, songDir)
         : songDir
           ? window.ultrastar.coverGetLocal(songDir)
           : Promise.resolve(null);

@@ -626,6 +626,7 @@ export const es: Katalog = {
         "Crea una pista de voz y una instrumental (OGG) para cada canción y las enlaza en el song.txt.",
       plan: (open: number, alreadyDone: number, gb: string) =>
         `${open} ${open === 1 ? "canción pendiente" : "canciones pendientes"} · ${alreadyDone} ya hechas · unos ${gb} GB de espacio`,
+      planAt: (time: string) => `Actualizado: ${time}`,
       scratchHint:
         "Mientras se ejecuta se necesitan además unos 150 MB temporales en la unidad del sistema (una canción tras otra).",
       checkPlan: "Comprobar alcance",

@@ -621,6 +621,7 @@ export const en: Katalog = {
         "Creates a vocals and an instrumental track (OGG) for every song and links them in the song.txt.",
       plan: (open: number, alreadyDone: number, gb: string) =>
         `${open} ${open === 1 ? "song" : "songs"} open · ${alreadyDone} already done · about ${gb} GB of disk space`,
+      planAt: (time: string) => `As of: ${time}`,
       scratchHint:
         "While it runs, about 150 MB of temporary space on the system drive is needed as well (one song at a time).",
       checkPlan: "Check scope",

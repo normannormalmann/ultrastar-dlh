@@ -80,6 +80,7 @@ class AppState {
   /** Serializes every normalize-and-save of the config. */
   #configLock: Promise<unknown> = Promise.resolve();
   #libraryLoading = false;
+  #reloadListeners: (() => void)[] = [];
 
   /** A library load (maybe the long first migration) is running. */
   get libraryLoading(): boolean {
@@ -269,11 +270,17 @@ class AppState {
     this.#indexLoaded = false;
   }
 
+  /** Called after every successful library load. */
+  onLibraryReload(listener: () => void): void {
+    this.#reloadListeners.push(listener);
+  }
+
   /** Replaces the whole library after a load; sends the full list. */
   setLibrary(online: Set<string>, entries: ResolvedEntry[]): void {
     this.onlineRoots = online;
     this.#index = new LibraryIndex(entries);
     this.#indexLoaded = true;
+    for (const listener of this.#reloadListeners) listener();
     broadcast("event:downloadedChanged", this.downloaded);
   }
 
