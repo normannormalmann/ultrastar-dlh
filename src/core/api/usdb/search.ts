@@ -13,6 +13,11 @@ export type Song = {
   creator?: string;
   rating?: number; // 0–5, halbe Sterne
   views?: number;
+  /**
+   * Desktop queue only: download again although the library has the song.
+   * The download claims a free "(n)" folder; nothing is overwritten.
+   */
+  redownload?: boolean;
 };
 
 export type Page = {

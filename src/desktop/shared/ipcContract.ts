@@ -185,6 +185,17 @@ export type QueueAddResult = {
   skippedExisting: number;
 };
 
+/** library:fixOverlaps: songs and notes changed, folders that failed. */
+export type FixOverlapsResult = { songs: number; notes: number; failed: number };
+
+/** library:redownload: skippedExisting are already queued. */
+export type RedownloadResult = {
+  added: number;
+  skippedExisting: number;
+  /** Folders without a downloaded entry that has a USDB id. */
+  notFound: number;
+};
+
 export type AppError = {
   context: string;
   message: string;
@@ -272,6 +283,8 @@ export const INVOKE_CHANNELS = [
   "library:usdbApply",
   "library:forgetEntry",
   "library:forgetDuplicates",
+  "library:fixOverlaps",
+  "library:redownload",
   "library:roots",
   "library:addRoot",
   "library:setRootPath",
@@ -457,6 +470,13 @@ export type UltrastarApi = {
    */
   libraryForgetEntry: (songDir: string) => Promise<void>;
   libraryForgetDuplicates: () => Promise<BulkForgetResult>;
+  /**
+   * Shortens notes that run into a later-starting next note, in these
+   * folders. song.txt.bak is written once before the first change.
+   */
+  libraryFixOverlaps: (songDirs: string[]) => Promise<FixOverlapsResult>;
+  /** Queues these folders' songs again; the download takes a free folder. */
+  libraryRedownload: (songDirs: string[]) => Promise<RedownloadResult>;
   libraryRoots: () => Promise<LibraryRootInfo[]>;
   /** Rejects with "nested" or "duplicate"; so does librarySetRootPath. */
   libraryAddRoot: (path: string) => Promise<void>;

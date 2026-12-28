@@ -83,7 +83,7 @@ export const downloadSongItem = async (song: Song): Promise<boolean> => {
     return false;
   }
   if (state.activeDownloads.some((d) => d.apiId === song.apiId)) return false;
-  if (state.isDownloadedSong(song)) return true;
+  if (!song.redownload && state.isDownloadedSong(song)) return true;
 
   state.setActiveDownloads([
     ...state.activeDownloads,
@@ -205,7 +205,7 @@ export const processQueue = async (): Promise<void> => {
     if (!(await ensureDownloadRootReachable())) return;
     const concurrency = state.downloadConcurrency;
     const isDownloaded = state.makeIsDownloadedSong();
-    let current = state.queue.filter((s) => !isDownloaded(s));
+    let current = state.queue.filter((s) => s.redownload || !isDownloaded(s));
     if (current.length !== state.queue.length) state.setQueue(current);
     while (current.length > 0 && !queueCancelRequested) {
       const batch = current.slice(0, concurrency);
@@ -216,7 +216,7 @@ export const processQueue = async (): Promise<void> => {
       // checked per song when its turn comes (downloadSongItem).
       const completed = new Set(
         batch
-          .filter((s, i) => results[i] || isDownloaded(s))
+          .filter((s, i) => results[i] || (!s.redownload && isDownloaded(s)))
           .map((s) => s.apiId),
       );
       state.setQueue(state.queue.filter((s) => !completed.has(s.apiId)));

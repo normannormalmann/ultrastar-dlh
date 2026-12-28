@@ -275,3 +275,67 @@ test("download:single waits for the library load", async () => {
   await Promise.all([loading, run]);
   expect(done).toBe(true);
 });
+
+const tigerEntry = (songDir: string, apiId = 1) => ({
+  apiId,
+  artist: "Abba",
+  title: "Tiger",
+  dirName: "Abba_-_Tiger",
+  songDir,
+  rootId: "r1",
+  relDir: "Abba_-_Tiger",
+  downloadedAt: "2026-01-01T00:00:00.000Z",
+});
+
+test("library:redownload queues downloaded songs again and counts what it skips", async () => {
+  configure();
+  const online = new Set(["r1"]);
+  const tiger = join(base, "library", "Abba_-_Tiger");
+  const own = join(base, "library", "Own_-_Song");
+  const queued = join(base, "library", "Abba_-_Waterloo");
+  state.setLibrary(
+    online,
+    resolveEntries(
+      [
+        tigerEntry(tiger),
+        { ...tigerEntry(own, 0), title: "Own", dirName: "Own_-_Song", relDir: "Own_-_Song" },
+        { ...tigerEntry(queued, 2), title: "Waterloo", dirName: "Abba_-_Waterloo", relDir: "Abba_-_Waterloo" },
+      ],
+      state.roots,
+      online,
+    ),
+  );
+  state.queue = [song(2, "Waterloo")];
+
+  const result = await handlers["library:redownload"]([
+    tiger,
+    own,
+    queued,
+    join(base, "library", "Unknown"),
+  ]);
+
+  expect(result).toEqual({ added: 1, skippedExisting: 1, notFound: 2 });
+  expect(state.queue).toEqual([
+    song(2, "Waterloo"),
+    { ...song(1, "Tiger"), redownload: true },
+  ]);
+});
+
+test("a redownload stays queued although the library has the song", async () => {
+  configure();
+  const online = new Set(["r1"]);
+  state.setLibrary(
+    online,
+    resolveEntries(
+      [tigerEntry(join(base, "library", "Abba_-_Tiger"))],
+      state.roots,
+      online,
+    ),
+  );
+  queueOneSong();
+  state.queue = [{ ...song(1, "Tiger"), redownload: true }];
+
+  await processQueue();
+
+  expect(state.queue).toHaveLength(1);
+});

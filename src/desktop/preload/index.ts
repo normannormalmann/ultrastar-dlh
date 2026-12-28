@@ -42,6 +42,10 @@ const api: UltrastarApi = {
     ipcRenderer.invoke("library:forgetEntry", songDir),
   libraryForgetDuplicates: () =>
     ipcRenderer.invoke("library:forgetDuplicates"),
+  libraryFixOverlaps: (songDirs) =>
+    ipcRenderer.invoke("library:fixOverlaps", songDirs),
+  libraryRedownload: (songDirs) =>
+    ipcRenderer.invoke("library:redownload", songDirs),
   libraryRoots: () => ipcRenderer.invoke("library:roots"),
   libraryAddRoot: (path) => ipcRenderer.invoke("library:addRoot", path),
   librarySetRootPath: (id, path) =>

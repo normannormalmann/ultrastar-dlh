@@ -13,6 +13,7 @@ import type {
   EditorSaveResult,
 } from "../shared/ipcContract.ts";
 import { safeSongFile } from "../../core/library/inspect.ts";
+import { fixSongOverlaps } from "../../core/library/fixOverlaps.ts";
 import {
   ORIGINAL_PITCH_FILE,
   VOCALS_FILE,
@@ -120,4 +121,32 @@ export const saveFromEditor = async (
   return Either.isLeft(ergebnis)
     ? { ok: false, error: ergebnis.left }
     : { ok: true, revision: ergebnis.right.revision };
+};
+
+/**
+ * The library hint list's bulk repair. Every folder goes through the same
+ * checks as an editor save; one that fails is counted, never thrown.
+ */
+export const fixOverlapsInLibrary = async (
+  roots: readonly string[],
+  songDirs: unknown,
+): Promise<{ songs: number; notes: number; failed: number }> => {
+  const result = { songs: 0, notes: 0, failed: 0 };
+  if (!Array.isArray(songDirs)) return result;
+  for (const songDir of songDirs) {
+    const ordner = await realSongDir(roots, songDir);
+    if (ordner === null || !(await safeSongFile(ordner, "song.txt"))) {
+      result.failed += 1;
+      continue;
+    }
+    const ergebnis = await serializeFile(join(ordner, "song.txt"), () =>
+      Effect.runPromise(Effect.either(fixSongOverlaps(ordner))),
+    );
+    if (Either.isLeft(ergebnis)) result.failed += 1;
+    else if (ergebnis.right.notes > 0) {
+      result.songs += 1;
+      result.notes += ergebnis.right.notes;
+    }
+  }
+  return result;
 };

@@ -122,7 +122,12 @@ import {
 } from "./updater.ts";
 import type { EditorSaveRequest, Song } from "../shared/ipcContract.ts";
 import { CodedError } from "../shared/appErrors.ts";
-import { loadForEditor, saveFromEditor, realSongDir } from "./editor.ts";
+import {
+  fixOverlapsInLibrary,
+  loadForEditor,
+  saveFromEditor,
+  realSongDir,
+} from "./editor.ts";
 
 export const SEARCH_PAGE_SIZE = 20;
 
@@ -581,6 +586,14 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     },
 
     "queue:add": async (songs: Song[]) => state.addToQueue(songs),
+    "library:redownload": async (songDirs: unknown) =>
+      state.queueRedownload(
+        Array.isArray(songDirs)
+          ? songDirs.filter((d): d is string => typeof d === "string")
+          : [],
+      ),
+    "library:fixOverlaps": async (songDirs: unknown) =>
+      fixOverlapsInLibrary(state.onlineRootPaths(), songDirs),
 
     "queue:remove": async (apiId: number) => {
       state.setQueue(state.queue.filter((s) => s.apiId !== apiId));

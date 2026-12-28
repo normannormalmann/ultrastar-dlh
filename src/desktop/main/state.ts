@@ -47,6 +47,7 @@ import type {
   EventChannel,
   EventPayloads,
   QueueAddResult,
+  RedownloadResult,
 } from "../shared/ipcContract.ts";
 
 export const eventState: Partial<EventPayloads> = {};
@@ -261,12 +262,38 @@ class AppState {
     const fresh = songs.filter((s) => {
       if (existing.has(s.apiId)) return false;
       existing.add(s.apiId);
-      if (!isDownloaded(s)) return true;
+      if (s.redownload || !isDownloaded(s)) return true;
       skippedExisting++;
       return false;
     });
     if (fresh.length > 0) this.setQueue([...this.queue, ...fresh]);
     return { added: fresh.length, skippedExisting };
+  }
+
+  /**
+   * The library hint list's "download again": the entries of these folders
+   * with a USDB id go to the queue marked redownload. skippedExisting counts
+   * songs already queued, notFound folders without such an entry.
+   */
+  queueRedownload(songDirs: readonly string[]): RedownloadResult {
+    const songs: Song[] = [];
+    let notFound = 0;
+    for (const songDir of songDirs) {
+      const entry = this.#index.entryFor(songDir);
+      if (!entry || entry.apiId <= 0) {
+        notFound++;
+        continue;
+      }
+      songs.push({
+        apiId: entry.apiId,
+        artist: entry.artist,
+        title: entry.title,
+        languages: [],
+        redownload: true,
+      });
+    }
+    const { added } = this.addToQueue(songs);
+    return { added, skippedExisting: songs.length - added, notFound };
   }
 
   setActiveDownloads(next: ActiveDownload[]): void {

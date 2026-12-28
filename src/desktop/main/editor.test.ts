@@ -1,9 +1,15 @@
 // src/desktop/main/editor.test.ts
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { insideLibrary, loadForEditor, realSongDir, saveFromEditor } from "./editor.ts";
+import {
+  fixOverlapsInLibrary,
+  insideLibrary,
+  loadForEditor,
+  realSongDir,
+  saveFromEditor,
+} from "./editor.ts";
 
 let wurzel: string;
 let bibliothek: string;
@@ -89,5 +95,29 @@ describe("loadForEditor / saveFromEditor", () => {
     expect(r.ok).toBe(false);
     const ohne = await saveFromEditor([bibliothek], undefined as never);
     expect(ohne).toEqual({ ok: false, error: { code: "outsideLibrary" } });
+  });
+});
+
+describe("fixOverlapsInLibrary", () => {
+  it("kuerzt einfache Ueberlappungen nur in Bibliotheksordnern", async () => {
+    const dir = join(bibliothek, "Ueberlappt");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "song.txt"), "#BPM:300\n: 0 8 5 a\n: 4 2 5 b\nE\n");
+    await writeFile(join(draussen, "song.txt"), "#BPM:300\n: 0 8 5 a\n: 4 2 5 b\nE\n");
+    const r = await fixOverlapsInLibrary([bibliothek], [
+      dir,
+      join(bibliothek, "Song"),
+      join(bibliothek, "Abzweig"),
+      join(bibliothek, "fehlt"),
+      42,
+    ]);
+    expect(r).toEqual({ songs: 1, notes: 1, failed: 3 });
+    expect(await readFile(join(dir, "song.txt"), "utf8")).toContain(": 0 4 5 a");
+    expect(await readFile(join(draussen, "song.txt"), "utf8")).toContain(": 0 8 5 a");
+    expect(await fixOverlapsInLibrary([bibliothek], "kein Array")).toEqual({
+      songs: 0,
+      notes: 0,
+      failed: 0,
+    });
   });
 });
