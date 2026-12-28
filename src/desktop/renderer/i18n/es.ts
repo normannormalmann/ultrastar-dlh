@@ -717,6 +717,7 @@ export const es: Katalog = {
       nested: "Esta carpeta está dentro de una carpeta de la biblioteca o contiene una. Las canciones se contarían dos veces.",
       duplicate: "Esta carpeta ya está en la biblioteca.",
       lastRoot: "La última carpeta de la biblioteca no se puede quitar.",
+      notChosen: "Elige la carpeta en el cuadro de selección.",
       melodyManiaMissing: "No se encontró Melody Mania. Inicia el juego una vez.",
       analysisCancelled: "Análisis cancelado.",
       analysisTimeout: "El análisis superó el límite de 30 minutos.",

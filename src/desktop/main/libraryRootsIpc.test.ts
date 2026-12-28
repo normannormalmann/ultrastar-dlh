@@ -13,13 +13,20 @@ import { errorCodeOf } from "../shared/appErrors.ts";
 import { validateIpcPayload } from "../shared/validateIpc.ts";
 
 let base = "";
+/** What the next folder dialog returns. */
+let picked: string | null = null;
 
 mock.module("electron", () => ({
   app: {
     getVersion: () => "0.0.0-test",
     getPath: () => join(base, "userData"),
   },
-  dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
+  dialog: {
+    showOpenDialog: async () =>
+      picked === null
+        ? { canceled: true, filePaths: [] }
+        : { canceled: false, filePaths: [picked] },
+  },
   shell: { openPath: async () => "" },
   BrowserWindow: { getAllWindows: () => [] },
 }));
@@ -27,6 +34,7 @@ mock.module("electron", () => ({
 const { state, reloadDownloadedEntries } = await import("./state.ts");
 const { loadConfig } = await import("../../core/storage/config.ts");
 const roots = await import("./libraryRootsIpc.ts");
+const { handlers } = await import("./ipc.ts");
 
 const previous = {
   root: process.env.ULTRASTAR_DATA_ROOT,
@@ -258,4 +266,47 @@ test("adding a folder does not rewrite downloaded.json without need", async () =
   await mkdir(third);
   await roots.addRoot(state, third);
   expect(await readFile(path, "utf8")).toBe(bytes);
+});
+
+const choose = async (dir: string): Promise<void> => {
+  picked = dir;
+  await handlers["settings:chooseDirectory"]();
+  picked = null;
+};
+
+test("addRoot and setRootPath reject a path no dialog returned", async () => {
+  const outside = `${second}-outside`;
+  await mkdir(outside);
+  expect(await codeOf(handlers["library:addRoot"](outside))).toBe("notChosen");
+  expect(
+    await codeOf(handlers["library:setRootPath"]({ id: "r2", path: outside })),
+  ).toBe("notChosen");
+  expect(state.roots.map((r) => r.path)).toEqual([first, second]);
+});
+
+test("a path from the dialog is accepted, once", async () => {
+  const third = `${second}-third`;
+  await mkdir(third);
+  await choose(third);
+  await handlers["library:addRoot"](third);
+  expect(state.roots.map((r) => r.path)).toEqual([first, second, third]);
+  await handlers["library:removeRoot"](id(third));
+  expect(await codeOf(handlers["library:addRoot"](third))).toBe("notChosen");
+
+  await choose(third);
+  await handlers["library:setRootPath"]({ id: "r2", path: third });
+  expect(state.roots[1]?.path).toBe(third);
+});
+
+test("settings:save cannot change the library fields", async () => {
+  await handlers["settings:save"]({
+    downloadDir: "C:\\",
+    browser: "chrome",
+    libraryRoots: [{ id: "evil", path: "C:\\" }],
+    downloadRootId: "evil",
+  });
+  expect(state.config?.browser).toBe("chrome");
+  expect(state.config?.downloadDir).toBe(first);
+  expect(state.config?.downloadRootId).toBe("r1");
+  expect(state.roots.map((r) => r.path)).toEqual([first, second]);
 });

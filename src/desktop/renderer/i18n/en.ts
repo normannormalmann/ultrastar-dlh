@@ -712,6 +712,7 @@ export const en: Katalog = {
       nested: "This folder lies inside a library folder or contains one. Songs would be counted twice.",
       duplicate: "This folder is already in the library.",
       lastRoot: "The last library folder cannot be removed.",
+      notChosen: "Please pick the folder in the folder dialog.",
       melodyManiaMissing: "Melody Mania was not found. Please start the game once.",
       analysisCancelled: "Analysis cancelled.",
       analysisTimeout: "The analysis exceeded the time limit of 30 minutes.",

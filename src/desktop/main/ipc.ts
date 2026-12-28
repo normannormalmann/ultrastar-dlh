@@ -126,6 +126,14 @@ import { loadForEditor, saveFromEditor, realSongDir } from "./editor.ts";
 export const SEARCH_PAGE_SIZE = 20;
 
 const selectedFiles = new Set<string>();
+/**
+ * Folders the user picked in the dialog. Library roots bound every renderer
+ * file access, so only these may become one; each pick counts once.
+ */
+const chosenDirs = new Set<string>();
+const useChosenDir = (path: string): void => {
+  if (!chosenDirs.delete(pathKey(path))) throw new CodedError("notChosen");
+};
 const usdbCandidates = new Map<string, UsdbCandidate>();
 let previewPending: Promise<string> | null = null;
 
@@ -306,9 +314,14 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     "library:forgetEntry": async (songDir: string) =>
       state.forgetEntry(songDir),
     "library:roots": async () => listRoots(state),
-    "library:addRoot": async (path: string) => addRoot(state, path),
-    "library:setRootPath": async (request: { id: string; path: string }) =>
-      setRootPath(state, request.id, request.path),
+    "library:addRoot": async (path: string) => {
+      useChosenDir(path);
+      await addRoot(state, path);
+    },
+    "library:setRootPath": async (request: { id: string; path: string }) => {
+      useChosenDir(request.path);
+      await setRootPath(state, request.id, request.path);
+    },
     "library:setDownloadRoot": async (id: string) =>
       setDownloadRoot(state, id),
     "library:removeRoot": async (id: string) => removeRoot(state, id),
@@ -440,7 +453,18 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     "settings:get": async () => state.config,
 
     "settings:save": async (config: AppConfig) => {
-      await state.saveConfigAndApply(config);
+      // The library fields belong to the library:* handlers; whatever the
+      // renderer sends for them is ignored.
+      const {
+        downloadDir: _dir,
+        libraryRoots: _roots,
+        downloadRootId: _target,
+        ...settings
+      } = config;
+      await state.saveConfigAndApply((current) => ({
+        ...settings,
+        downloadDir: current?.downloadDir ?? "",
+      }));
     },
 
     "settings:chooseDirectory": async () => {
@@ -448,7 +472,9 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
         properties: ["openDirectory", "createDirectory"],
         defaultPath: state.downloadDir,
       });
-      return result.canceled ? null : (result.filePaths[0] ?? null);
+      const chosen = result.canceled ? null : (result.filePaths[0] ?? null);
+      if (chosen) chosenDirs.add(pathKey(chosen));
+      return chosen;
     },
 
     "shell:openFolder": async (path: string) => {

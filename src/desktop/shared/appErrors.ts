@@ -42,6 +42,7 @@ export const APP_ERROR_CODES = [
   "nested",
   "duplicate",
   "lastRoot",
+  "notChosen",
   // Thrown by core/ itself, see core/codedError.ts.
   ...CORE_ERROR_CODES,
 ] as const;

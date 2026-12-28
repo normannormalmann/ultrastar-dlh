@@ -727,6 +727,7 @@ export const de = {
       nested: "Dieser Ordner liegt in einem Bibliotheksordner oder enthält einen. Songs würden sonst doppelt gezählt.",
       duplicate: "Dieser Ordner ist schon in der Bibliothek.",
       lastRoot: "Der letzte Bibliotheksordner lässt sich nicht entfernen.",
+      notChosen: "Bitte den Ordner über den Auswahldialog wählen.",
       melodyManiaMissing: "Melody Mania wurde nicht gefunden. Bitte das Spiel einmal starten.",
       analysisCancelled: "Analyse abgebrochen.",
       analysisTimeout:
