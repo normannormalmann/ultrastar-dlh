@@ -157,6 +157,14 @@ class AppState {
     return run;
   }
 
+  /**
+   * Resolves once a running or already requested library load is through.
+   * Before that the index does not know the songs the user owns.
+   */
+  whenLibraryLoaded(): Promise<void> {
+    return this.withLibraryLock(async () => {});
+  }
+
   #withConfigLock<T>(task: () => Promise<T>): Promise<T> {
     const run = this.#configLock.then(task, task);
     this.#configLock = run.catch(() => {});

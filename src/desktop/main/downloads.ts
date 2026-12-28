@@ -53,8 +53,10 @@ export const ensureDownloadRootReachable = async (): Promise<boolean> => {
 };
 
 /** A download the user started outside the queue. */
-export const downloadSingle = async (song: Song): Promise<boolean> =>
-  (await ensureDownloadRootReachable()) && downloadSongItem(song);
+export const downloadSingle = async (song: Song): Promise<boolean> => {
+  await state.whenLibraryLoaded();
+  return (await ensureDownloadRootReachable()) && downloadSongItem(song);
+};
 
 /**
  * Downloads a song and maintains activeDownloads/history/failure log.
@@ -195,12 +197,12 @@ export const processQueue = async (): Promise<void> => {
     });
     return;
   }
-  if (!(await ensureDownloadRootReachable())) return;
-  // A second start may have come in during the check.
-  if (state.queueRunning) return;
+  // Running from here on: the waits below must not allow a second start.
   state.setQueueRunning(true);
   queueCancelRequested = false;
   try {
+    await state.whenLibraryLoaded();
+    if (!(await ensureDownloadRootReachable())) return;
     const concurrency = state.downloadConcurrency;
     const isDownloaded = state.makeIsDownloadedSong();
     let current = state.queue.filter((s) => !isDownloaded(s));
