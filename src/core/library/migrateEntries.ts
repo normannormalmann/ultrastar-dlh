@@ -2,7 +2,6 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { decodeSongBytes } from "../edit/songFile.ts";
-import { headerValue, parseSongTxt } from "../edit/songTxt.ts";
 import type { DownloadedEntry } from "../storage/downloaded.ts";
 import { entryDir, type LibraryRoot, rootForPath } from "./libraryRoots.ts";
 import { USDB_SOURCE_FILE } from "./usdbUpdates.ts";
@@ -117,24 +116,59 @@ const usdbApiId = async (fs: MigrateFs, dir: string): Promise<number | null> => 
   }
 };
 
-/** Whether `dir` holds a song and that song is the entry's. */
+/**
+ * The "#KEY:value" header block only, first value per key, keys uppercased.
+ * A full parse would reject a folder over a malformed note line, which says
+ * nothing about whose song it is; a non-song .txt simply has no headers.
+ */
+const readHeaders = (text: string): Map<string, string> => {
+  const headers = new Map<string, string>();
+  for (const raw of text.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === "") continue;
+    if (!line.startsWith("#")) break;
+    const colon = line.indexOf(":");
+    if (colon < 0) continue;
+    const key = line.slice(1, colon).trim().toUpperCase();
+    if (!headers.has(key)) headers.set(key, line.slice(colon + 1));
+  }
+  return headers;
+};
+
+/** song.txt first, then the other .txt files alphabetically. */
+const txtOrder = (names: string[]): string[] =>
+  [...names].sort((a, b) => {
+    const aSong = a.toLowerCase() === "song.txt";
+    const bSong = b.toLowerCase() === "song.txt";
+    if (aSong !== bSong) return aSong ? -1 : 1;
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
+
+/**
+ * Whether `dir` holds a song and that song is the entry's. Without a usable
+ * usdbSource.json any .txt whose #ARTIST/#TITLE match will do: folders can
+ * also hold duet parts or notes.
+ */
 const matches = async (
   fs: MigrateFs,
   dir: string,
   entry: DownloadedEntry,
 ): Promise<boolean> => {
-  const txts = (await fs.listTxt(dir)).sort();
-  const first = txts[0];
-  if (first === undefined) return false;
+  const txts = txtOrder(await fs.listTxt(dir));
+  if (txts.length === 0) return false;
   const apiId = await usdbApiId(fs, dir);
   if (apiId !== null) return apiId === entry.apiId;
-  const bytes = await fs.readText(join(dir, first));
-  if (bytes === null) return false;
-  const song = parseSongTxt(decodeSongBytes(bytes).text);
-  return (
-    same(headerValue(song, "ARTIST"), entry.artist) &&
-    same(headerValue(song, "TITLE"), entry.title)
-  );
+  for (const name of txts) {
+    const bytes = await fs.readText(join(dir, name));
+    if (bytes === null) continue;
+    const headers = readHeaders(decodeSongBytes(bytes).text);
+    if (
+      same(headers.get("ARTIST"), entry.artist) &&
+      same(headers.get("TITLE"), entry.title)
+    )
+      return true;
+  }
+  return false;
 };
 
 type Outcome = { entry: DownloadedEntry; kind: "kept" | "assigned" | "found" | "notFound" };
@@ -171,29 +205,54 @@ const migrateOne = async (
  * outside every root is looked up by the last 3, 2 and 1 segments of its
  * songDir under each online root, and taken only when the folder's content
  * confirms it (usdbSource.json apiId, else #ARTIST/#TITLE).
+ *
+ * `onProgress` counts entries without rootId: one call per processed entry
+ * and a final one with done === total (also when there is nothing to do).
  */
 export const migrateEntries = (
   entries: DownloadedEntry[],
   roots: LibraryRoot[],
   online: Set<string>,
   fs: MigrateFs = nodeMigrateFs,
+  onProgress?: (done: number, total: number) => void,
 ): Effect.Effect<
   { entries: DownloadedEntry[]; report: MigrationReport },
   never
 > =>
   Effect.gen(function* () {
     const onlineRoots = roots.filter((root) => online.has(root.id));
+    const total = entries.filter((entry) => entry.rootId === undefined).length;
+    let done = 0;
     const outcomes = yield* Effect.forEach(
       entries,
       (entry) =>
-        Effect.promise(() =>
-          migrateOne(entry, roots, onlineRoots, fs).catch(
+        Effect.promise(async (): Promise<Outcome> => {
+          const outcome = await migrateOne(
+            entry,
+            roots,
+            onlineRoots,
+            fs,
+          ).catch(
             // A failing custom fs must not lose the entry.
             (): Outcome => ({ entry, kind: "notFound" }),
-          ),
-        ),
+          );
+          if (outcome.kind !== "kept") {
+            done++;
+            try {
+              onProgress?.(done, total);
+            } catch {
+              // Progress reporting must never break the migration.
+            }
+          }
+          return outcome;
+        }),
       { concurrency: MIGRATION_CONCURRENCY },
     );
+    try {
+      onProgress?.(total, total);
+    } catch {
+      // See above.
+    }
     const report: MigrationReport = {
       assigned: 0,
       found: 0,

@@ -200,6 +200,61 @@ test("acceptsSuffixByArtistTitleWithoutUsdbSource", async () => {
   expect(entries[0]?.relDir).toBe("Bjork - Army");
 });
 
+test("acceptsMatchingSongTxtBesideOtherTxtFiles", async () => {
+  const path = await tempDir();
+  const dir = await song(path, "Abba - Tiger");
+  await writeFile(join(dir, "aaa-notes.txt"), "license notes, no headers\n");
+  await writeFile(
+    join(dir, "zzz-duet.txt"),
+    "#ARTIST:Someone\n#TITLE:Else\n",
+  );
+  const { report } = await run([entry()], [{ id: "r1", path }]);
+  expect(report.found).toBe(1);
+});
+
+test("acceptsMatchingTxtOtherThanSongTxt", async () => {
+  const path = await tempDir();
+  const dir = join(path, "Abba - Tiger");
+  await mkdir(dir);
+  await writeFile(join(dir, "aaa-notes.txt"), "no headers\n");
+  await writeFile(join(dir, "Abba - Tiger.txt"), "#ARTIST:Abba\n#TITLE:Tiger\n");
+  const { report } = await run([entry()], [{ id: "r1", path }]);
+  expect(report.found).toBe(1);
+});
+
+test("acceptsSongTxtWithMalformedBody", async () => {
+  const path = await tempDir();
+  await song(path, "Abba - Tiger", {
+    txt: "#ARTIST:Abba\n#TITLE:Tiger\nnot a note line\nE\n",
+  });
+  const { report } = await run([entry()], [{ id: "r1", path }]);
+  expect(report.found).toBe(1);
+});
+
+test("reportsProgressForEntriesWithoutRootId", async () => {
+  const path = await tempDir();
+  const calls: [number, number][] = [];
+  await Effect.runPromise(
+    migrateEntries(
+      [entry(), entry({ rootId: "r1", relDir: "x" }), entry({ apiId: 2 })],
+      [{ id: "r1", path }],
+      new Set(["r1"]),
+      undefined,
+      (done, total) => calls.push([done, total]),
+    ),
+  );
+  expect(calls.every(([, total]) => total === 2)).toBe(true);
+  expect(calls.map(([done]) => done)).toEqual([1, 2, 2]);
+
+  const empty: [number, number][] = [];
+  await Effect.runPromise(
+    migrateEntries([], [], new Set(), undefined, (done, total) =>
+      empty.push([done, total]),
+    ),
+  );
+  expect(empty).toEqual([[0, 0]]);
+});
+
 test("unreadableUsdbSourceFallsBackToArtistTitle", async () => {
   const path = await tempDir();
   await song(path, "Abba - Tiger", { usdbSource: "{not json" });
