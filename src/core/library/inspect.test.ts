@@ -134,3 +134,78 @@ test("reports walking and checking progress, and survives a throwing callback", 
   );
   expect(report.scanned).toBe(2);
 });
+
+/** One song folder with the given song.txt body and media files; returns its issues. */
+const inspectOne = async (body: string, media: string[] = ["audio.mp3"]) => {
+  const root = await mkdtemp(join(tmpdir(), "ultrastar-inspect-one-song-"));
+  roots.push(root);
+  const dir = join(root, "Song");
+  await mkdir(dir, { recursive: true });
+  for (const name of media) await writeFile(join(dir, name), "data");
+  await writeFile(
+    join(dir, "song.txt"),
+    `#ARTIST:A\n#TITLE:T\n#BPM:120\n#MP3:audio.mp3\n${body}E\n`,
+  );
+  return (await Effect.runPromise(inspectLibrary([root]))).issues;
+};
+
+test("backgroundMissingIsSilentWhenVideoPresent", async () => {
+  const issues = await inspectOne(
+    "#VIDEO:video.mp4\n#BACKGROUND:A - T [BG].jpg\n: 0 4 1 a\n",
+    ["audio.mp3", "video.mp4"],
+  );
+  expect(issues).toEqual([]);
+});
+
+test("backgroundMissingReportedWithoutVideo", async () => {
+  for (const [header, media] of [
+    ["", ["audio.mp3"]],
+    ["#VIDEO:video.mp4\n", ["audio.mp3"]],
+    ["#VIDEO:../video.mp4\n", ["audio.mp3"]],
+  ] as const) {
+    const issues = await inspectOne(
+      `${header}#BACKGROUND:A - T [BG].jpg\n: 0 4 1 a\n`,
+      [...media],
+    );
+    expect(
+      issues.filter((i) => i.code === "mediaMissing" && i.media === "background"),
+    ).toHaveLength(1);
+  }
+});
+
+test("duet voices are checked for overlaps each on their own", async () => {
+  const issues = await inspectOne(
+    "P1\n: 0 8 1 a\n: 10 8 1 b\nP2\n: 2 8 1 c\n: 12 8 1 d\n",
+  );
+  expect(issues).toEqual([]);
+});
+
+test("a block of notes out of order is one overlap, not one per later note", async () => {
+  const issues = await inspectOne(
+    ": 0 2 1 a\n: 4 2 1 b\n: 100 4 1 c\n: 8 2 1 d\n: 12 2 1 e\n: 16 2 1 f\n",
+  );
+  expect(issues).toEqual([
+    expect.objectContaining({ code: "noteOverlap", track: 1, note: 4 }),
+  ]);
+});
+
+test("an overlap with the previous note is reported at the later note", async () => {
+  const issues = await inspectOne(": 0 8 1 a\n: 4 2 1 b\n: 6 2 1 c\n");
+  expect(issues).toEqual([
+    expect.objectContaining({ code: "noteOverlap", track: 1, note: 2 }),
+  ]);
+});
+
+test("a zero-length freestyle note in a duet's second voice stays invalid", async () => {
+  // Little Mix "Woman Like Me [DUET]": the voices parse apart correctly; the
+  // findings are real "F <beat> 0 0" lines, which the length rule rejects.
+  const issues = await inspectOne(
+    "P1\n: 0 4 -7 I\nF 10 0 0 ~\n- 20\n: 30 4 -7 a\nP2\nF -15 0 0  \n- 300\n: 310 4 -2 b\n",
+  );
+  expect(
+    issues.map((i) => [i.code, i.track, i.note]),
+  ).toEqual([
+    ["noteInvalid", 1, 2],
+    ["noteInvalid", 2, 1],
+  ]);
+});

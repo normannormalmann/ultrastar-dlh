@@ -205,14 +205,27 @@ export const inspectLibrary = (
             ["cover", headerValue(song, "COVER")],
             ["background", headerValue(song, "BACKGROUND")],
           ];
+          const missing = new Set<LibraryMedia>();
           for (const [key, value] of media) {
             if (value && !(await safeSongFile(songDir, value)))
-              issue("mediaMissing", {
-                media: key,
-                value,
-                severity: key === "audio" ? "error" : "warning",
-              });
+              missing.add(key);
           }
+          // USDB files name a "[BG].jpg" the downloader never fetches; games
+          // show the video instead, so the background only matters without one.
+          const videoPresent =
+            !!headerValue(song, "VIDEO") && !missing.has("video");
+          for (const [key, value] of media) {
+            if (!missing.has(key)) continue;
+            if (key === "background" && videoPresent) continue;
+            issue("mediaMissing", {
+              media: key,
+              value,
+              severity: key === "audio" ? "error" : "warning",
+            });
+          }
+          // Each voice of a duet is its own track. A note is compared with the
+          // one before it only: a block pasted out of order is one finding,
+          // not one for every note up to where the order recovers.
           for (const [trackIndex, track] of song.tracks.entries()) {
             let end = Number.NEGATIVE_INFINITY;
             for (const [index, note] of track.notes.entries()) {
@@ -231,7 +244,7 @@ export const inspectLibrary = (
                   track: trackIndex + 1,
                   note: index + 1,
                 });
-              end = Math.max(end, note.beat + note.length);
+              end = note.beat + note.length;
             }
           }
           if (artist && title) {
