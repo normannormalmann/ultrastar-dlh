@@ -402,6 +402,7 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
   } | null>(null);
   const [checking, setChecking] = useState(false);
   const [fixing, setFixing] = useState(false);
+  const [redownloading, setRedownloading] = useState(false);
   const [fixResult, setFixResult] = useState<string | null>(null);
   const [redownloadResult, setRedownloadResult] = useState<string | null>(
     null,
@@ -533,6 +534,7 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
     }
   };
   const redownload = async (songDirs: string[]) => {
+    setRedownloading(true);
     setError("");
     try {
       const result = await window.ultrastar.libraryRedownload(songDirs);
@@ -545,6 +547,8 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
       );
     } catch (e) {
       showError(e);
+    } finally {
+      setRedownloading(false);
     }
   };
   const groupActions = (group: IssueGroup): ReactNode => {
@@ -562,10 +566,12 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
           type="button"
           className="btn"
           title={t.library.redownloadHint}
+          disabled={redownloading}
+          aria-busy={redownloading}
           onClick={() => void redownload(songDirsOf(group.issues))}
         >
           <RefreshCw size={14} aria-hidden />
-          {t.library.redownload}
+          {redownloading ? t.library.redownloading : t.library.redownload}
         </button>
       );
     return null;

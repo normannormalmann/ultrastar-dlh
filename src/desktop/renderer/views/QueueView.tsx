@@ -17,6 +17,7 @@ import CreationRow from "../components/CreationRow.tsx";
 import { useIpcEvent } from "../hooks.ts";
 import { useT } from "../i18n/index.tsx";
 import { useQueueAdd } from "../useQueueAdd.ts";
+import { retrySong } from "./retrySong.ts";
 
 export const QueueView: FC<{ queue: Song[]; creations: CreationEntry[] }> = ({
   queue,
@@ -42,9 +43,7 @@ export const QueueView: FC<{ queue: Song[]; creations: CreationEntry[] }> = ({
   }, [running, refreshFailed]);
 
   const retry = (f: FailedDownload): void => {
-    queueAdd([
-      { apiId: f.apiId, artist: f.artist, title: f.title, languages: [] },
-    ]);
+    queueAdd([retrySong(f)]);
   };
 
   return (

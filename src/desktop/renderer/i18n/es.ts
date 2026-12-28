@@ -672,15 +672,16 @@ export const es: Katalog = {
     openInEditor: "Abrir en el editor",
     fixOverlaps: "Corregir superposiciones simples",
     fixOverlapsHint:
-      "Acorta una nota que invade la siguiente cuando esta empieza más tarde. Antes del primer cambio se crea una sola vez song.txt.bak. Las notas que empiezan a la vez o antes quedan como aviso para el editor.",
+      "Acorta una nota que invade la siguiente cuando esta empieza más tarde. La canción se vuelve a escribir como al guardar en el editor; la versión anterior se conserva como song.txt.bak. Después, las actualizaciones de USDB ven la canción como modificada localmente. Las notas que empiezan a la vez o antes quedan como aviso para el editor.",
     confirmFixOverlaps: (notes, songs) =>
       `¿Acortar ${notes === 1 ? "1 nota" : `${notes.toLocaleString(LOCALE)} notas`} en ${songs === 1 ? "1 canción" : `${songs.toLocaleString(LOCALE)} canciones`}?`,
     fixingOverlaps: "Corrigiendo …",
     fixedOverlaps: (notes, songs, failed) =>
       `${notes === 1 ? "1 nota acortada" : `${notes.toLocaleString(LOCALE)} notas acortadas`} en ${songs === 1 ? "1 canción" : `${songs.toLocaleString(LOCALE)} canciones`}${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} no se pudieron cambiar` : ""}.`,
     redownload: "Volver a descargar",
+    redownloading: "Añadiendo a la cola …",
     redownloadHint:
-      "Vuelve a poner las canciones en la cola. La descarga va a una carpeta nueva «(2)»; la carpeta antigua no cambia y se puede borrar después.",
+      "Vuelve a poner las canciones en la cola. La descarga va a una carpeta nueva; la antigua no cambia y se puede borrar después.",
     redownloaded: (added, skipped, notFound) =>
       [
         added === 1

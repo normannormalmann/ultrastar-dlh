@@ -215,3 +215,14 @@ test("a zero-length freestyle note in a duet's second voice stays invalid", asyn
     ["noteInvalid", 2, 1],
   ]);
 });
+
+test("a long note with two short notes inside is one fixable finding", async () => {
+  const issues = await inspectOne(": 0 20 1 a\n: 4 2 1 b\n: 10 2 1 c\n");
+  expect(issues).toEqual([
+    expect.objectContaining({
+      code: "noteOverlap",
+      note: 2,
+      fixable: true,
+    }),
+  ]);
+});

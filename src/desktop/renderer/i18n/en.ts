@@ -667,15 +667,16 @@ export const en: Katalog = {
     openInEditor: "Open in editor",
     fixOverlaps: "Fix simple overlaps",
     fixOverlapsHint:
-      "Shortens a note that runs into the next note when that one starts later. song.txt.bak is written once before the first change. Notes that start at the same time or earlier stay as findings for the editor.",
+      "Shortens a note that runs into the next note when that one starts later. The song is written again like an editor save; the previous version is kept as song.txt.bak. USDB updates then see the song as changed locally. Notes that start at the same time or earlier stay as findings for the editor.",
     confirmFixOverlaps: (notes, songs) =>
       `Shorten ${notes === 1 ? "1 note" : `${notes.toLocaleString(LOCALE)} notes`} in ${songs === 1 ? "1 song" : `${songs.toLocaleString(LOCALE)} songs`}?`,
     fixingOverlaps: "Fixing …",
     fixedOverlaps: (notes, songs, failed) =>
       `Shortened ${notes === 1 ? "1 note" : `${notes.toLocaleString(LOCALE)} notes`} in ${songs === 1 ? "1 song" : `${songs.toLocaleString(LOCALE)} songs`}${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} could not be changed` : ""}.`,
     redownload: "Download again",
+    redownloading: "Queueing …",
     redownloadHint:
-      "Puts the songs back in the queue. The download goes into a new folder “(2)”; the old folder stays unchanged and can be deleted afterwards.",
+      "Puts the songs back in the queue. The download goes into a new folder; the old one stays unchanged and can be deleted afterwards.",
     redownloaded: (added, skipped, notFound) =>
       [
         added === 1

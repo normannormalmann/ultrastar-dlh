@@ -78,3 +78,16 @@ test("does not touch a file without simple overlaps", async () => {
     await readFile(join(dir, "song.txt.bak"), "utf8").catch(() => null),
   ).toBeNull();
 });
+
+test("shortening a long note resolves both short notes inside it", () => {
+  const { song, notes } = shortenSimpleOverlaps(
+    parseSongTxt(": 0 20 1 a\n: 4 2 1 b\n: 10 2 1 c\nE\n"),
+  );
+  expect(notes).toBe(1);
+  const list = song.tracks[0]?.notes ?? [];
+  expect(list.map((n) => n.length)).toEqual([4, 2, 2]);
+  // No note reaches into any later one, not only into its neighbour.
+  for (const [i, note] of list.entries())
+    for (const later of list.slice(i + 1))
+      expect(later.beat).toBeGreaterThanOrEqual(note.beat + note.length);
+});

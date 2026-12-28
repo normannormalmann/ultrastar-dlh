@@ -682,15 +682,16 @@ export const de = {
     openInEditor: "Im Editor öffnen",
     fixOverlaps: "Einfache Überlappungen korrigieren",
     fixOverlapsHint:
-      "Kürzt eine Note, die in die später beginnende nächste Note hineinragt. Vor der ersten Änderung entsteht einmalig song.txt.bak. Noten, die gleichzeitig oder früher beginnen, bleiben als Hinweis für den Editor.",
+      "Kürzt eine Note, die in die später beginnende nächste Note hineinragt. Der Song wird dabei wie beim Speichern im Editor neu geschrieben; die bisherige Fassung bleibt als song.txt.bak erhalten. USDB-Updates sehen den Song danach als lokal geändert. Noten, die gleichzeitig oder früher beginnen, bleiben als Hinweis für den Editor.",
     confirmFixOverlaps: (notes: number, songs: number) =>
       `${notes === 1 ? "1 Note" : `${notes.toLocaleString(LOCALE)} Noten`} in ${songs === 1 ? "1 Song" : `${songs.toLocaleString(LOCALE)} Songs`} kürzen?`,
     fixingOverlaps: "Wird korrigiert …",
     fixedOverlaps: (notes: number, songs: number, failed: number) =>
       `${notes === 1 ? "1 Note" : `${notes.toLocaleString(LOCALE)} Noten`} in ${songs === 1 ? "1 Song" : `${songs.toLocaleString(LOCALE)} Songs`} gekürzt${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} nicht änderbar` : ""}.`,
     redownload: "Neu herunterladen",
+    redownloading: "Wird eingereiht …",
     redownloadHint:
-      "Stellt die Songs erneut in die Warteschlange. Der Download landet in einem neuen Ordner „(2)“; der alte Ordner bleibt unverändert und kann danach gelöscht werden.",
+      "Stellt die Songs erneut in die Warteschlange. Der Download landet in einem neuen Ordner; der alte bleibt unverändert und kann danach gelöscht werden.",
     redownloaded: (added: number, skipped: number, notFound: number) =>
       [
         added === 1
