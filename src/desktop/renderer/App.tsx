@@ -89,7 +89,24 @@ const Shell: FC<{
   const queue = useIpcEvent("event:queueChanged", initial.queue);
   const config = useIpcEvent("event:config", initial.config);
   const downloads = useIpcEvent("event:activeDownloads", []);
-  const downloaded = useIpcEvent("event:downloadedChanged", initial.downloaded);
+  const fullDownloaded = useIpcEvent(
+    "event:downloadedChanged",
+    initial.downloaded,
+  );
+  // Minimal delta merge until the library view applies deltas itself
+  // (main sends the full list only on start and reload).
+  const [downloaded, setDownloaded] = useState(fullDownloaded);
+  useEffect(() => setDownloaded(fullDownloaded), [fullDownloaded]);
+  useEffect(
+    () =>
+      window.ultrastar.on("event:downloadedDelta", ({ upsert, remove }) =>
+        setDownloaded((list) => {
+          const gone = new Set([...remove, ...upsert.map((e) => e.songDir)]);
+          return [...upsert, ...list.filter((e) => !gone.has(e.songDir))];
+        }),
+      ),
+    [],
+  );
   // Startwert aus dem Initialzustand: eine wiederhergestellte Queue meldet
   // sich, bevor dieser Hook zuhoert.
   const creations = useIpcEvent("event:creations", initial.creations);

@@ -1,10 +1,7 @@
-import { join, relative, resolve, isAbsolute } from "node:path";
+import { join } from "node:path";
 import { Effect } from "effect";
-import { BrowserWindow } from "electron";
-import {
-  type FolderLayout,
-  sanitizeForPath,
-} from "../../core/download/naming.ts";
+import { app, BrowserWindow } from "electron";
+import type { FolderLayout } from "../../core/download/naming.ts";
 import type { VideoQuality } from "../../core/api/youtube/download.ts";
 import {
   checkFfmpegAvailable,
@@ -18,8 +15,21 @@ import {
 } from "../../core/storage/config.ts";
 import {
   type DownloadedEntry,
-  loadDownloadedEntries,
+  updateDownloadedEntries,
+  writeDownloadedCompact,
 } from "../../core/storage/downloaded.ts";
+import { pathKey } from "../../core/library/inspect.ts";
+import {
+  type LibraryRoot,
+  normalizeLibraryConfig,
+  rootForPath,
+} from "../../core/library/libraryRoots.ts";
+import {
+  type ResolvedEntry,
+  resolveEntries,
+} from "../../core/library/migrateEntries.ts";
+import { LibraryIndex } from "./libraryIndex.ts";
+import { loadLibrary } from "./libraryLoad.ts";
 import { loadQueue, saveQueue } from "../../core/storage/queue.ts";
 import type { Song } from "../../core/api/usdb/search.ts";
 import type {
@@ -37,7 +47,9 @@ export const broadcast = <C extends EventChannel>(
   channel: C,
   payload: EventPayloads[C],
 ): void => {
-  Object.assign(eventState, { [channel]: payload });
+  // A delta is no state: a late subscriber must not replay the last one.
+  if (channel !== "event:downloadedDelta")
+    Object.assign(eventState, { [channel]: payload });
   for (const win of BrowserWindow.getAllWindows()) {
     win.webContents.send(channel, payload);
   }
@@ -53,10 +65,32 @@ class AppState {
   };
   queue: Song[] = [];
   activeDownloads: ActiveDownload[] = [];
-  downloaded: DownloadedEntry[] = [];
   queueRunning = false;
+  /** Ids of the roots found reachable at the last library load. */
+  onlineRoots: Set<string> = new Set();
 
   #queueSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  #index = new LibraryIndex([]);
+  /** False until a library load succeeded: the index then mirrors the file. */
+  #indexLoaded = false;
+  /** Runs that write downloaded.json themselves (import, repair, genres). */
+  #directWriters = 0;
+  #libraryLock: Promise<unknown> = Promise.resolve();
+
+  get roots(): LibraryRoot[] {
+    return this.config?.libraryRoots ?? [];
+  }
+  get downloadRoot(): LibraryRoot | null {
+    const id = this.config?.downloadRootId;
+    return this.roots.find((root) => root.id === id) ?? null;
+  }
+  /** What the library shows: one row per folder, no missing entries. */
+  get downloaded(): ResolvedEntry[] {
+    return this.#index.visible();
+  }
+  get libraryIndex(): LibraryIndex {
+    return this.#index;
+  }
 
   get downloadDir(): string {
     return this.config?.downloadDir ?? join(process.cwd(), "songs");
@@ -76,27 +110,43 @@ class AppState {
     const v = this.config?.videoQuality;
     return v === "720" || v === "best" ? v : "1080";
   }
-  get downloadedApiIds(): Set<number> {
-    return new Set(this.downloaded.map((e) => e.apiId));
-  }
   /**
-   * Builds an "already downloaded?" predicate ONCE (apiId OR derived folder
-   * name, case-insensitive because of NTFS). Hoist this out of .filter()
-   * runs — the sets are only built once per call.
+   * "Already downloaded?" (apiId or derived folder name, case-insensitive
+   * because of NTFS). The index keeps its lookups current, so nothing is
+   * rebuilt here, and the predicate always asks the current index.
    */
   makeIsDownloadedSong(): (
     song: Pick<Song, "apiId" | "artist" | "title">,
   ) => boolean {
-    const ids = this.downloadedApiIds;
-    const dirs = new Set(this.downloaded.map((e) => e.dirName.toLowerCase()));
-    return (song) =>
-      ids.has(song.apiId) ||
-      dirs.has(sanitizeForPath(`${song.artist} - ${song.title}`).toLowerCase());
+    return (song) => this.#index.isDownloaded(song);
   }
 
-  /** Single lookup; hoist makeIsDownloadedSong() for filter runs. */
   isDownloadedSong(song: Pick<Song, "apiId" | "artist" | "title">): boolean {
-    return this.makeIsDownloadedSong()(song);
+    return this.#index.isDownloaded(song);
+  }
+
+  /**
+   * Serializes library loads and main's own downloaded.json writes, so a
+   * write never stores a copy that a running load is about to replace.
+   */
+  withLibraryLock<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.#libraryLock.then(task, task);
+    this.#libraryLock = run.catch(() => {});
+    return run;
+  }
+
+  /**
+   * Wraps a run that reads and writes downloaded.json itself. Meanwhile
+   * upsertDownloaded falls back to read-modify-write, so main's older copy
+   * never overwrites that run's changes. Reload inside the task.
+   */
+  async withDirectWriter<T>(task: () => Promise<T>): Promise<T> {
+    this.#directWriters++;
+    try {
+      return await task();
+    } finally {
+      this.#directWriters--;
+    }
   }
 
   setStatus(patch: Partial<AppStatus>): void {
@@ -154,17 +204,58 @@ class AppState {
     );
   }
 
-  setDownloaded(entries: DownloadedEntry[]): void {
-    this.downloaded = entries;
+  /**
+   * After a failed load the copy in memory may be older than the file:
+   * writes go back to read-modify-write until a load succeeds.
+   */
+  markLibraryStale(): void {
+    this.#indexLoaded = false;
+  }
+
+  /** Replaces the whole library after a load; sends the full list. */
+  setLibrary(online: Set<string>, entries: ResolvedEntry[]): void {
+    this.onlineRoots = online;
+    this.#index = new LibraryIndex(entries);
+    this.#indexLoaded = true;
     broadcast("event:downloadedChanged", this.downloaded);
   }
 
-  /** Merge in a single freshly downloaded entry — without a full 28k-entry rescan. */
-  upsertDownloaded(entry: DownloadedEntry): void {
-    this.setDownloaded([
-      entry,
-      ...this.downloaded.filter((e) => e.apiId !== entry.apiId),
-    ]);
+  /**
+   * Stores a fresh download or creation: assigns its root, replaces any
+   * entry of the same folder, sends a delta and writes downloaded.json from
+   * the in-memory copy (compact, without reading the file first). Rejects
+   * when the write fails; the entry then still shows in this session.
+   */
+  upsertDownloaded(entry: DownloadedEntry): Promise<void> {
+    return this.withLibraryLock(async () => {
+      const located = rootForPath(this.roots, entry.songDir);
+      const stored: DownloadedEntry = located
+        ? { ...entry, rootId: located.root.id, relDir: located.relDir }
+        : entry;
+      const [resolved] = resolveEntries([stored], this.roots, this.onlineRoots);
+      if (!resolved) return;
+      const before = this.#index.entryFor(resolved.songDir);
+      this.#index.upsert(resolved);
+      const after = this.#index.entryFor(resolved.songDir);
+      broadcast("event:downloadedDelta", {
+        upsert: after ? [after] : [],
+        remove:
+          before && before.songDir !== after?.songDir ? [before.songDir] : [],
+      });
+      if (this.#indexLoaded && this.#directWriters === 0) {
+        await Effect.runPromise(writeDownloadedCompact(this.#index.all()));
+        return;
+      }
+      // No trustworthy copy (load failed) or another writer is busy:
+      // read-modify-write, which also refuses to touch an unreadable file.
+      const key = pathKey(stored.songDir);
+      await Effect.runPromise(
+        updateDownloadedEntries((existing) => [
+          stored,
+          ...existing.filter((e) => pathKey(e.songDir) !== key),
+        ]),
+      );
+    });
   }
 
   setQueueRunning(running: boolean): void {
@@ -172,25 +263,62 @@ class AppState {
     broadcast("event:queueRunning", running);
   }
 
+  /**
+   * Saves settings. The library fields are normalized in the same save:
+   * a changed downloadDir becomes (or selects) the download root. When the
+   * root list changed, the library is loaded again.
+   */
   async saveConfigAndApply(config: AppConfig): Promise<void> {
-    this.config = await Effect.runPromise(saveConfig(config));
+    const rootsBefore = JSON.stringify(this.roots);
+    const { config: normalized } = normalizeLibraryConfig({
+      ...this.config,
+      ...config,
+    });
+    this.config = await Effect.runPromise(saveConfig(normalized));
     broadcast("event:config", this.config);
+    if (JSON.stringify(this.roots) !== rootsBefore)
+      await reloadWithProgress().catch((error) =>
+        broadcast("event:error", { context: "library", message: String(error) }),
+      );
   }
 }
 
 export const state = new AppState();
 
-/** Keep broken entries visible so the library validator can explain them. */
-export const reloadDownloadedEntries = async (
+/**
+ * Loads downloaded.json again: normalizes the library config, checks which
+ * roots are reachable, migrates entries without a root once (backup first)
+ * and sends the full list. A failed load keeps the previous state.
+ */
+export const reloadDownloadedEntries = (
   onProgress?: (p: { current: number; total: number }) => void,
-): Promise<void> => {
-  const entries = await Effect.runPromise(loadDownloadedEntries);
-  const visible = entries.filter((entry) => {
-    const rel = relative(resolve(state.downloadDir), resolve(entry.songDir));
-    return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+): Promise<void> =>
+  state.withLibraryLock(async () => {
+    const loaded = await loadLibrary(state.config, {
+      logDir: join(app.getPath("userData"), "logs"),
+      onProgress,
+    }).catch((error: unknown) => {
+      state.markLibraryStale();
+      throw error;
+    });
+    if (loaded.config !== state.config) {
+      state.config = loaded.config;
+      broadcast("event:config", state.config);
+    }
+    state.setLibrary(loaded.online, loaded.entries);
+    const total = loaded.entries.length;
+    onProgress?.({ current: total, total });
   });
-  state.setDownloaded(visible);
-  onProgress?.({ current: entries.length, total: entries.length });
+
+/** reloadDownloadedEntries with its progress sent to the window. */
+export const reloadWithProgress = async (): Promise<void> => {
+  try {
+    await reloadDownloadedEntries((p) =>
+      broadcast("event:libraryRefreshProgress", p),
+    );
+  } finally {
+    broadcast("event:libraryRefreshProgress", null);
+  }
 };
 
 /**
@@ -227,14 +355,16 @@ export const initializeState = async (): Promise<void> => {
   );
   if (savedQueue.length > 0) state.setQueue(savedQueue);
 
-  await reloadDownloadedEntries().catch((error) =>
-    broadcast("event:error", { context: "library", message: String(error) }),
-  );
-
-  const [yt, ff] = await Promise.all([
+  // The tool checks do not wait for the (first start: long) migration.
+  const tools = Promise.all([
     Effect.runPromise(checkYtDlpAvailable),
     Effect.runPromise(checkFfmpegAvailable),
   ]);
+  await reloadWithProgress().catch((error) =>
+    broadcast("event:error", { context: "library", message: String(error) }),
+  );
+
+  const [yt, ff] = await tools;
   state.setStatus({ ytDlpAvailable: yt, ffmpegAvailable: ff });
   await login;
 };

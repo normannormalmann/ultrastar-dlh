@@ -18,10 +18,6 @@ import {
   applyUsdbCandidate,
   type UsdbCandidate,
 } from "../../core/library/usdbUpdates.ts";
-import {
-  appendDownloadedEntry,
-  loadDownloadedEntries,
-} from "../../core/storage/downloaded.ts";
 import { stableHash } from "../../core/download/repairSongs.ts";
 import { Effect } from "effect";
 import { app, dialog, type IpcMain, shell } from "electron";
@@ -106,6 +102,7 @@ import {
 import {
   broadcast,
   reloadDownloadedEntries,
+  reloadWithProgress,
   state,
   eventState,
 } from "./state.ts";
@@ -233,13 +230,12 @@ export const creations = createCreations({
       year: job.year,
       bpm: songData.bpm,
     };
-    await Effect.runPromise(appendDownloadedEntry(entry)).catch((error) => {
+    await state.upsertDownloaded(entry).catch((error) => {
       broadcast("event:error", {
         context: "tracking",
         message: `Song erstellt, aber Bibliothekseintrag nicht gespeichert: ${String(error)}`,
       });
     });
-    state.upsertDownloaded(entry);
     return { ...paket, lowConfidence: songData.meta.lowConfidence };
   },
   broadcast,
@@ -290,9 +286,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       Effect.runPromise(
         inspectLibrary(
           state.downloadDir,
-          (await Effect.runPromise(loadDownloadedEntries)).map(
-            (entry) => entry.songDir,
-          ),
+          state.downloaded.map((entry) => entry.songDir),
         ),
       ),
     "search:preview": async (song: Song) => {
@@ -458,15 +452,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     "downloads:failedList": async () =>
       Effect.runPromise(loadFailedDownloads(state.downloadDir)),
 
-    "library:refresh": async () => {
-      try {
-        await reloadDownloadedEntries((p) =>
-          broadcast("event:libraryRefreshProgress", p),
-        );
-      } finally {
-        broadcast("event:libraryRefreshProgress", null);
-      }
-    },
+    "library:refresh": async () => reloadWithProgress(),
 
     "archive:import": async () => {
       if (archiveImportRunning) {
@@ -487,15 +473,17 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       }
       archiveImportRunning = true;
       try {
-        const result = await Effect.runPromise(
-          importArchive(state.downloadDir, (p) =>
-            broadcast("event:archiveImportProgress", p),
-          ),
-        );
-        await reloadDownloadedEntries((p) =>
-          broadcast("event:libraryRefreshProgress", p),
-        );
-        return result;
+        return await state.withDirectWriter(async () => {
+          const result = await Effect.runPromise(
+            importArchive(state.downloadDir, (p) =>
+              broadcast("event:archiveImportProgress", p),
+            ),
+          );
+          await reloadDownloadedEntries((p) =>
+            broadcast("event:libraryRefreshProgress", p),
+          );
+          return result;
+        });
       } finally {
         archiveImportRunning = false;
         broadcast("event:archiveImportProgress", null);
@@ -559,25 +547,26 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
         progress: null,
         result: null,
       });
-      void Effect.runPromise(
-        scanAndRepairVideos(
-          state.downloadDir,
-          state.cookie,
-          state.browser,
-          (p) =>
-            broadcast("event:repair", {
-              running: true,
-              progress: p,
-              result: null,
-            }),
-          state.videoQuality,
-        ),
-      )
-        .then(async (result) => {
-          await reloadDownloadedEntries((p) =>
-            broadcast("event:libraryRefreshProgress", p),
+      void state
+        .withDirectWriter(async () => {
+          const result = await Effect.runPromise(
+            scanAndRepairVideos(
+              state.downloadDir,
+              state.cookie,
+              state.browser,
+              (p) =>
+                broadcast("event:repair", {
+                  running: true,
+                  progress: p,
+                  result: null,
+                }),
+              state.videoQuality,
+            ),
           );
-          broadcast("event:libraryRefreshProgress", null);
+          await reloadWithProgress();
+          return result;
+        })
+        .then((result) => {
           broadcast("event:repair", {
             running: false,
             progress: null,
@@ -726,15 +715,17 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       genreEnrichRunning = true;
       genreEnrichCancel = false;
       try {
-        const result = await Effect.runPromise(
-          enrichGenres(provider.lookup, {
-            minDelayMs: provider.minDelayMs,
-            onProgress: (p) => broadcast("event:genreEnrichProgress", p),
-            shouldCancel: () => genreEnrichCancel,
-          }),
-        );
-        await reloadDownloadedEntries();
-        return result;
+        return await state.withDirectWriter(async () => {
+          const result = await Effect.runPromise(
+            enrichGenres(provider.lookup, {
+              minDelayMs: provider.minDelayMs,
+              onProgress: (p) => broadcast("event:genreEnrichProgress", p),
+              shouldCancel: () => genreEnrichCancel,
+            }),
+          );
+          await reloadDownloadedEntries();
+          return result;
+        });
       } finally {
         genreEnrichRunning = false;
         broadcast("event:genreEnrichProgress", null);

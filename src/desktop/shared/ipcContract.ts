@@ -15,6 +15,7 @@ import type { EnrichResult as GenreEnrichResult } from "../../core/download/enri
 import type { GenreProviderId } from "../../core/api/genres/provider.ts";
 import type { AppConfig } from "../../core/storage/config.ts";
 import type { DownloadedEntry } from "../../core/storage/downloaded.ts";
+import type { ResolvedEntry } from "../../core/library/migrateEntries.ts";
 import type { FailedDownload } from "../../core/storage/failedDownloads.ts";
 import type {
   EnvironmentStatus,
@@ -35,6 +36,7 @@ export type {
   ArchiveImportProgress,
   AppConfig,
   DownloadedEntry,
+  ResolvedEntry,
   FailedDownload,
   Page,
   Song,
@@ -98,7 +100,7 @@ export type InitialState = {
   config: AppConfig | null;
   status: AppStatus;
   queue: Song[];
-  downloaded: DownloadedEntry[];
+  downloaded: ResolvedEntry[];
   /**
    * The restored creation queue. Without it a persisted job would stay
    * invisible: event:creations fires long before the renderer subscribes.
@@ -322,6 +324,7 @@ export const EVENT_CHANNELS = [
   "event:queueChanged",
   "event:activeDownloads",
   "event:downloadedChanged",
+  "event:downloadedDelta",
   "event:fetchAllProgress",
   "event:archiveImportProgress",
   "event:libraryRefreshProgress",
@@ -353,7 +356,13 @@ export type EventPayloads = {
   "event:config": AppConfig | null;
   "event:queueChanged": Song[];
   "event:activeDownloads": ActiveDownload[];
-  "event:downloadedChanged": DownloadedEntry[];
+  /** The full visible list: on start and after every reload. */
+  "event:downloadedChanged": ResolvedEntry[];
+  /**
+   * One change to the visible list: drop the rows whose songDir is in
+   * remove or equals an upserted songDir, then put upsert first.
+   */
+  "event:downloadedDelta": { upsert: ResolvedEntry[]; remove: string[] };
   "event:fetchAllProgress": FetchAllProgress;
   "event:archiveImportProgress": ArchiveImportProgress | null;
   "event:libraryRefreshProgress": { current: number; total: number } | null;
