@@ -18,6 +18,7 @@ export const APP_ERROR_CODES = [
   "stemsBusy",
   "queueSaveFailed",
   "toolsMissing",
+  "downloadRootOffline",
   // Warnings from core/: the package was built or the song downloaded, but
   // without the piece named here.
   "coverChosenMissing",

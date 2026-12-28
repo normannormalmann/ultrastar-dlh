@@ -1,6 +1,8 @@
 // src/desktop/renderer/i18n/es.ts
 import type { Katalog } from "./index.tsx";
 
+const LOCALE = "es-ES";
+
 export const es: Katalog = {
   app: {
     initialising: "Inicializando…",
@@ -95,7 +97,7 @@ export const es: Katalog = {
     andMore: (n: number) => `… y ${n} más`,
   },
   /** Number formatting follows the UI language, not the system. */
-  locale: "es-ES",
+  locale: LOCALE,
   search: {
     preview: "Escuchar",
     previewLabel: "Vista previa de la canción",
@@ -204,6 +206,10 @@ export const es: Katalog = {
     colArtist: "Intérprete",
     colTitle: "Título",
     remove: "Quitar",
+    skippedExisting: (n: number): string =>
+      n === 1
+        ? "1 canción ya está en la biblioteca y se ha omitido."
+        : `${n.toLocaleString(LOCALE)} canciones ya están en la biblioteca y se han omitido.`,
     andMore: (n: number) => `… y ${n} más.`,
     failed: (n: number) => `Fallidas (${n})`,
     colSong: "Canción",
@@ -729,6 +735,8 @@ export const es: Katalog = {
       queueSaveFailed: "No se pudo guardar la cola",
       toolsMissing:
         "yt-dlp o ffmpeg no está instalado. Las descargas están desactivadas (Ajustes → Herramientas).",
+      downloadRootOffline:
+        "No se puede acceder a la carpeta de descargas o aún no está definida. Conecta la unidad o revisa la carpeta en Ajustes.",
       coverChosenMissing: "La imagen elegida ya no existe; paquete sin portada.",
       coverNotFound: "No se encontró portada; paquete sin portada.",
       stemsNotCreated:

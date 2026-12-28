@@ -155,6 +155,16 @@ export const processQueue = async (): Promise<void> => {
     });
     return;
   }
+  const target = state.downloadRoot;
+  if (!target || !state.onlineRoots.has(target.id)) {
+    broadcast("event:error", {
+      context: "download",
+      code: "downloadRootOffline",
+      message:
+        "Der Download-Ordner ist nicht erreichbar. Die Warteschlange bleibt erhalten.",
+    });
+    return;
+  }
   state.setQueueRunning(true);
   queueCancelRequested = false;
   try {

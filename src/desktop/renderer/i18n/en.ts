@@ -1,6 +1,8 @@
 // src/desktop/renderer/i18n/en.ts
 import type { Katalog } from "./index.tsx";
 
+const LOCALE = "en-GB";
+
 export const en: Katalog = {
   app: {
     initialising: "Starting up…",
@@ -95,7 +97,7 @@ export const en: Katalog = {
     andMore: (n: number) => `… and ${n} more`,
   },
   /** Number formatting follows the UI language, not the system. */
-  locale: "en-GB",
+  locale: LOCALE,
   search: {
     preview: "Listen",
     previewLabel: "Song preview",
@@ -203,6 +205,10 @@ export const en: Katalog = {
     colArtist: "Artist",
     colTitle: "Title",
     remove: "Remove",
+    skippedExisting: (n: number): string =>
+      n === 1
+        ? "1 song is already in the library and was skipped."
+        : `${n.toLocaleString(LOCALE)} songs are already in the library and were skipped.`,
     andMore: (n: number) => `… and ${n} more.`,
     failed: (n: number) => `Failed (${n})`,
     colSong: "Song",
@@ -724,6 +730,8 @@ export const en: Katalog = {
       queueSaveFailed: "The queue could not be saved",
       toolsMissing:
         "yt-dlp or ffmpeg is not installed. Downloads are disabled (Settings → Tools).",
+      downloadRootOffline:
+        "The download folder is not reachable or not set yet. Connect the drive or check the folder in Settings.",
       coverChosenMissing: "The chosen image no longer exists — package without a cover.",
       coverNotFound: "No cover found — package without a cover.",
       stemsNotCreated:

@@ -10,6 +10,8 @@ type IssueInfo = Pick<
   "media" | "value" | "track" | "note" | "detail" | "entries"
 >;
 
+const LOCALE = "de-DE";
+
 export const de = {
   app: {
     initialising: "Initialisiere…",
@@ -104,7 +106,7 @@ export const de = {
     andMore: (n: number) => `… und ${n} weitere`,
   },
   /** Number formatting follows the UI language, not the system. */
-  locale: "de-DE",
+  locale: LOCALE,
   search: {
     preview: "Anhören",
     previewLabel: "Songvorschau",
@@ -213,6 +215,10 @@ export const de = {
     colArtist: "Interpret",
     colTitle: "Titel",
     remove: "Entfernen",
+    skippedExisting: (n: number): string =>
+      n === 1
+        ? "1 Song ist schon in der Bibliothek und wurde übersprungen."
+        : `${n.toLocaleString(LOCALE)} Songs sind schon in der Bibliothek und wurden übersprungen.`,
     andMore: (n: number) => `… und ${n} weitere.`,
     failed: (n: number) => `Fehlgeschlagen (${n})`,
     colSong: "Song",
@@ -741,6 +747,8 @@ export const de = {
       queueSaveFailed: "Die Queue konnte nicht gespeichert werden",
       toolsMissing:
         "yt-dlp oder ffmpeg ist nicht installiert. Downloads sind deaktiviert (Einstellungen → Tools).",
+      downloadRootOffline:
+        "Der Download-Ordner ist nicht erreichbar oder noch nicht festgelegt. Bitte das Laufwerk anschließen oder den Ordner in den Einstellungen prüfen.",
       coverChosenMissing: "Das gewählte Bild ist nicht mehr vorhanden — Paket ohne Cover.",
       coverNotFound: "Kein Cover gefunden — Paket ohne Cover.",
       stemsNotCreated:

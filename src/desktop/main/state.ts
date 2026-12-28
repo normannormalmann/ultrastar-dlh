@@ -37,6 +37,7 @@ import type {
   AppStatus,
   EventChannel,
   EventPayloads,
+  QueueAddResult,
 } from "../shared/ipcContract.ts";
 
 export const eventState: Partial<EventPayloads> = {};
@@ -214,17 +215,23 @@ class AppState {
     await Effect.runPromise(saveQueue(this.queue));
   }
 
-  /** Adds songs deduplicated (against queue AND history). Returns the count of new songs. */
-  addToQueue(songs: Song[]): number {
+  /**
+   * Adds songs deduplicated against queue AND history. skippedExisting counts
+   * those left out because the library already has them.
+   */
+  addToQueue(songs: Song[]): QueueAddResult {
     const existing = new Set(this.queue.map((s) => s.apiId));
     const isDownloaded = this.makeIsDownloadedSong();
+    let skippedExisting = 0;
     const fresh = songs.filter((s) => {
-      if (existing.has(s.apiId) || isDownloaded(s)) return false;
+      if (existing.has(s.apiId)) return false;
       existing.add(s.apiId);
-      return true;
+      if (!isDownloaded(s)) return true;
+      skippedExisting++;
+      return false;
     });
     if (fresh.length > 0) this.setQueue([...this.queue, ...fresh]);
-    return fresh.length;
+    return { added: fresh.length, skippedExisting };
   }
 
   setActiveDownloads(next: ActiveDownload[]): void {

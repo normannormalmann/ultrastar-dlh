@@ -168,6 +168,12 @@ export type { AppErrorCode };
  * message is the German fallback; code, when set, is what the renderer
  * shows - in the UI language, with detail appended.
  */
+export type QueueAddResult = {
+  added: number;
+  /** Left out because the library already has them. */
+  skippedExisting: number;
+};
+
 export type AppError = {
   context: string;
   message: string;
@@ -420,7 +426,7 @@ export type UltrastarApi = {
    * newest stays. Never touches files.
    */
   libraryForgetEntry: (songDir: string) => Promise<void>;
-  queueAdd: (songs: Song[]) => Promise<number>;
+  queueAdd: (songs: Song[]) => Promise<QueueAddResult>;
   queueRemove: (apiId: number) => Promise<void>;
   queueClear: () => Promise<void>;
   queueStart: () => Promise<void>;

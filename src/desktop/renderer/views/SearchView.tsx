@@ -24,6 +24,7 @@ import type {
 import CoverThumb from "../components/CoverThumb.tsx";
 import { useIpcEvent } from "../hooks.ts";
 import { useT } from "../i18n/index.tsx";
+import { useQueueAdd } from "../useQueueAdd.ts";
 
 const USDB_LANGUAGES = [
   "English",
@@ -95,6 +96,7 @@ export const SearchView: FC<{
 }> = ({ downloaded, status }) => {
   const t = useT();
   const [preview, setPreview] = useState<Song | null>(null);
+  const { queueAdd, skipped } = useQueueAdd();
   const [artist, setArtist] = useState("");
   const [title, setTitle] = useState("");
   const [songs, setSongs] = useState<Song[]>([]);
@@ -457,9 +459,7 @@ export const SearchView: FC<{
                             <button
                               className="btn small"
                               type="button"
-                              onClick={() =>
-                                void window.ultrastar.queueAdd([s])
-                              }
+                              onClick={() => queueAdd([s])}
                             >
                               <Plus size={14} aria-hidden />
                               {t.search.queue}
@@ -482,7 +482,7 @@ export const SearchView: FC<{
               <button
                 className="btn small"
                 type="button"
-                onClick={() => void window.ultrastar.queueAdd(visibleSongs)}
+                onClick={() => queueAdd(visibleSongs)}
               >
                 <Plus size={14} aria-hidden />
                 {t.search.pageToQueue}
@@ -525,6 +525,11 @@ export const SearchView: FC<{
               </button>
             </span>
           </div>
+          {skipped > 0 && (
+            <p className="muted" role="status">
+              {t.queue.skippedExisting(skipped)}
+            </p>
+          )}
         </>
       )}
 
