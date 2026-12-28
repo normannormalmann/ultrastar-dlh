@@ -690,7 +690,7 @@ export const es: Katalog = {
           ? `${skipped.toLocaleString(LOCALE)} ya estaban en la cola`
           : "",
         notFound > 0
-          ? `${notFound.toLocaleString(LOCALE)} sin entrada de USDB omitidas`
+          ? `${notFound.toLocaleString(LOCALE)} sin número de USDB en la lista de la colección: vuelve a descargarlas desde la búsqueda`
           : "",
       ]
         .filter(Boolean)

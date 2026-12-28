@@ -700,7 +700,7 @@ export const de = {
           ? `${skipped.toLocaleString(LOCALE)} schon in der Warteschlange`
           : "",
         notFound > 0
-          ? `${notFound.toLocaleString(LOCALE)} ohne USDB-Eintrag übersprungen`
+          ? `${notFound.toLocaleString(LOCALE)} ohne USDB-Nummer in der Bibliotheksliste – bitte über die Suche neu laden`
           : "",
       ]
         .filter(Boolean)

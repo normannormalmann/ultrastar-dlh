@@ -685,7 +685,7 @@ export const en: Katalog = {
           ? `${skipped.toLocaleString(LOCALE)} already queued`
           : "",
         notFound > 0
-          ? `${notFound.toLocaleString(LOCALE)} without a USDB entry skipped`
+          ? `${notFound.toLocaleString(LOCALE)} have no USDB id in the library list – please download them again from Search`
           : "",
       ]
         .filter(Boolean)
