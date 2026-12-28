@@ -128,11 +128,16 @@ export const SEARCH_PAGE_SIZE = 20;
 const selectedFiles = new Set<string>();
 /**
  * Folders the user picked in the dialog. Library roots bound every renderer
- * file access, so only these may become one; each pick counts once.
+ * file access, so only these may become one; each pick counts once. Keyed by
+ * pathKey, the value is the dialog's own spelling: that one gets stored.
  */
-const chosenDirs = new Set<string>();
-const useChosenDir = (path: string): void => {
-  if (!chosenDirs.delete(pathKey(path))) throw new CodedError("notChosen");
+const chosenDirs = new Map<string, string>();
+const useChosenDir = (path: string): string => {
+  const key = pathKey(path);
+  const chosen = chosenDirs.get(key);
+  if (chosen === undefined) throw new CodedError("notChosen");
+  chosenDirs.delete(key);
+  return chosen;
 };
 const usdbCandidates = new Map<string, UsdbCandidate>();
 let previewPending: Promise<string> | null = null;
@@ -315,12 +320,10 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       state.forgetEntry(songDir),
     "library:roots": async () => listRoots(state),
     "library:addRoot": async (path: string) => {
-      useChosenDir(path);
-      await addRoot(state, path);
+      await addRoot(state, useChosenDir(path));
     },
     "library:setRootPath": async (request: { id: string; path: string }) => {
-      useChosenDir(request.path);
-      await setRootPath(state, request.id, request.path);
+      await setRootPath(state, request.id, useChosenDir(request.path));
     },
     "library:setDownloadRoot": async (id: string) =>
       setDownloadRoot(state, id),
@@ -468,12 +471,13 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     },
 
     "settings:chooseDirectory": async () => {
+      chosenDirs.clear();
       const result = await dialog.showOpenDialog({
         properties: ["openDirectory", "createDirectory"],
         defaultPath: state.downloadDir,
       });
       const chosen = result.canceled ? null : (result.filePaths[0] ?? null);
-      if (chosen) chosenDirs.add(pathKey(chosen));
+      if (chosen) chosenDirs.set(pathKey(chosen), chosen);
       return chosen;
     },
 

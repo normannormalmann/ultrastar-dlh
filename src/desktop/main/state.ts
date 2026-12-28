@@ -15,6 +15,7 @@ import {
 } from "../../core/storage/config.ts";
 import {
   type DownloadedEntry,
+  loadDownloadedEntries,
   updateDownloadedEntries,
   writeDownloadedCompact,
 } from "../../core/storage/downloaded.ts";
@@ -323,9 +324,9 @@ class AppState {
   }
 
   /**
-   * Removes the stored entry of a folder from downloaded.json (same lock and
-   * write path as upsertDownloaded). When several entries name the folder,
-   * the newest stays, so the folder stays tracked. Never touches files.
+   * Removes the surplus entries of a folder from downloaded.json (same lock
+   * and write path as upsertDownloaded). The newest stays, so the folder
+   * stays tracked; a single entry is left alone. Never touches files.
    */
   forgetEntry(songDir: string): Promise<void> {
     return this.withLibraryLock(async () => {
@@ -344,15 +345,17 @@ class AppState {
       // Same fallback as upsertDownloaded: read-modify-write. Matched by the
       // folder the entry resolves to, as the index does.
       const key = pathKey(songDir);
-      await Effect.runPromise(
-        updateDownloadedEntries((existing) => {
-          const resolved = resolveEntries(existing, this.roots, this.onlineRoots);
-          const matching = resolved.filter((e) => pathKey(e.songDir) === key);
-          const keep = entryToKeep(matching);
-          const drop = new Set(matching.filter((e) => e !== keep));
-          return existing.filter((_, i) => !drop.has(resolved[i] as ResolvedEntry));
-        }),
-      );
+      const withoutSurplus = (existing: DownloadedEntry[]) => {
+        const resolved = resolveEntries(existing, this.roots, this.onlineRoots);
+        const matching = resolved.filter((e) => pathKey(e.songDir) === key);
+        if (matching.length < 2) return existing;
+        const keep = entryToKeep(matching);
+        const drop = new Set(matching.filter((e) => e !== keep));
+        return existing.filter((_, i) => !drop.has(resolved[i] as ResolvedEntry));
+      };
+      const stored = await Effect.runPromise(loadDownloadedEntries);
+      if (withoutSurplus(stored) === stored) return;
+      await Effect.runPromise(updateDownloadedEntries(withoutSurplus));
     });
   }
 

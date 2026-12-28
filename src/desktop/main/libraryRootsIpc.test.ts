@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { Effect } from "effect";
 import {
   entryDir,
@@ -296,6 +296,30 @@ test("a path from the dialog is accepted, once", async () => {
   await choose(third);
   await handlers["library:setRootPath"]({ id: "r2", path: third });
   expect(state.roots[1]?.path).toBe(third);
+});
+
+test("the dialog's own path is stored, not the renderer's spelling", async () => {
+  const third = `${second}-third`;
+  await mkdir(join(third, "sub"), { recursive: true });
+  const spelled = `${third}${sep}sub${sep}..`;
+  await choose(third);
+  await handlers["library:addRoot"](spelled);
+  expect(state.roots[2]?.path).toBe(third);
+
+  await handlers["library:removeRoot"](id(third));
+  await choose(third);
+  await handlers["library:setRootPath"]({ id: "r2", path: spelled });
+  expect(state.roots[1]?.path).toBe(third);
+});
+
+test("opening the dialog again drops the earlier pick", async () => {
+  const third = `${second}-third`;
+  const fourth = `${second}-fourth`;
+  await mkdir(third);
+  await mkdir(fourth);
+  await choose(third);
+  await choose(fourth);
+  expect(await codeOf(handlers["library:addRoot"](third))).toBe("notChosen");
 });
 
 test("settings:save cannot change the library fields", async () => {

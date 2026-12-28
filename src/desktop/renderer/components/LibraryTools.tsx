@@ -40,6 +40,7 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
   const [checking, setChecking] = useState(false);
   const [limit, setLimit] = useState(100);
   const [applying, setApplying] = useState<string | null>(null);
+  const [forgetting, setForgetting] = useState(false);
   const cancel = useRef(false);
   useEffect(
     () => () => {
@@ -95,6 +96,7 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
   };
   // No confirmation: only the list entry goes, never a file.
   const forget = async (songDir: string) => {
+    setForgetting(true);
     setError("");
     try {
       await window.ultrastar.libraryForgetEntry(songDir);
@@ -110,6 +112,8 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
       );
     } catch (e) {
       setError(thrownErrorText(t, e));
+    } finally {
+      setForgetting(false);
     }
   };
   const apply = async (update: Update, keepLocal = false) => {
@@ -197,6 +201,7 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
                     <button
                       type="button"
                       className="btn small"
+                      disabled={forgetting}
                       onClick={() => void forget(issue.songDir ?? "")}
                     >
                       {t.library.forgetEntry}

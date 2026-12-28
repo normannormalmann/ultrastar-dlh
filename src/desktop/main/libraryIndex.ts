@@ -93,18 +93,17 @@ export class LibraryIndex {
   }
 
   /**
-   * Drops the stored entry of a folder. When several name it, the one
-   * entryToKeep picks stays and the others go. Files are never touched.
+   * Drops the surplus entries of a folder: the one entryToKeep picks stays.
+   * A folder with a single entry keeps it. Files are never touched.
    */
   forget(songDir: string): { kept: ResolvedEntry | undefined; removed: number } {
     const key = pathKey(songDir);
     const list = this.#byKey.get(key);
-    if (!list) return { kept: undefined, removed: 0 };
+    if (!list || list.length < 2) return { kept: undefined, removed: 0 };
     const kept = entryToKeep(list);
     const dropped = new Set(list.filter((entry) => entry !== kept));
     for (const entry of dropped) this.#count(entry, -1);
     if (kept) this.#byKey.set(key, [kept]);
-    else this.#byKey.delete(key);
     this.#all = this.#all.filter((entry) => !dropped.has(entry));
     this.#visible = null;
     return { kept, removed: dropped.size };

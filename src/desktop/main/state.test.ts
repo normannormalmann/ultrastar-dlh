@@ -276,17 +276,15 @@ test("archive import and genre runs are refused while a library load runs", asyn
   expect(state.libraryLoading).toBe(false);
 });
 
-test("forgetEntry drops only the entry; the folder stays", async () => {
+test("forgetEntry leaves a folder's only entry alone", async () => {
   const dir = join(root, "Abba_-_Tiger");
+  const path = await dataFile("downloaded.json");
+  const before = await readFile(path, "utf8");
   await state.forgetEntry(dir);
-  expect(sent).toEqual([
-    { channel: "event:downloadedDelta", payload: { upsert: [], remove: [dir] } },
-  ]);
-  expect((await readEntries()).map((e) => e.apiId)).toEqual([2]);
-  expect(state.downloaded).toEqual([]);
-  expect(state.isDownloadedSong({ apiId: 1, artist: "x", title: "y" })).toBe(
-    false,
-  );
+  await state.withDirectWriter(() => state.forgetEntry(dir));
+  expect(sent).toEqual([]);
+  expect(await readFile(path, "utf8")).toBe(before);
+  expect(state.downloaded.map((e) => e.apiId)).toEqual([1]);
   expect((await stat(dir)).isDirectory()).toBe(true);
 });
 
@@ -316,6 +314,25 @@ test("forgetEntry on a doubled folder keeps the newest entry", async () => {
   expect(delta.remove).toEqual([dir]);
   expect(delta.upsert.map((e) => e.apiId)).toEqual([7]);
   expect((await stat(dir)).isDirectory()).toBe(true);
+});
+
+test("forgetTwiceKeepsTheLastEntry", async () => {
+  await doubled();
+  const dir = join(root, "Abba_-_Tiger");
+  await Promise.all([state.forgetEntry(dir), state.forgetEntry(dir)]);
+  expect((await readEntries()).map((e) => e.apiId)).toEqual([2, 7]);
+  expect(state.downloaded.map((e) => e.apiId)).toEqual([7]);
+  expect(sent).toHaveLength(1);
+});
+
+test("forgetTwiceKeepsTheLastEntry while another writer runs", async () => {
+  await doubled();
+  const dir = join(root, "Abba_-_Tiger");
+  await state.withDirectWriter(async () => {
+    await state.forgetEntry(dir);
+    await state.forgetEntry(dir);
+  });
+  expect((await readEntries()).map((e) => e.apiId)).toEqual([2, 7]);
 });
 
 test("forgetEntry while another writer runs keeps that writer's changes", async () => {
