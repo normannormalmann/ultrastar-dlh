@@ -7,7 +7,7 @@ charset-normalizer==3.5.2
 click==8.5.0
 cloudpickle==3.1.2
 ctranslate2==4.8.4
-cuda-bindings==13.4.4
+cuda-bindings==13.5.1
 cuda-pathfinder==1.8.5
 cuda-toolkit==13.2.2
 decorator==5.3.1
