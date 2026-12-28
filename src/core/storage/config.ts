@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { atomicWrite, serializeFile } from "./atomicFile.ts";
 import { Effect } from "effect";
 import { resolveDataFilePath } from "./paths.ts";
+import type { LibraryRoot } from "../library/libraryRoots.ts";
 
 export type AppConfig = {
   downloadDir: string;
@@ -13,6 +14,9 @@ export type AppConfig = {
   videoQuality?: string;
   /** UI language: "de" | "en" | "es". Absent means follow the system. */
   uiLanguage?: string;
+  /** Library folders. downloadDir is always the path of the download root. */
+  libraryRoots?: LibraryRoot[];
+  downloadRootId?: string;
 };
 const FILE_NAME = "config.json";
 
