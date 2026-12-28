@@ -651,6 +651,50 @@ export const es: Katalog = {
     duplicateHint:
       "Los mismos nombres también pueden corresponder a versiones distintas o a duetos. Compara antes de borrar.",
     openFolder: "Abrir carpeta",
+    group: {
+      trackedMissing: "Canciones registradas sin carpeta",
+      unreadable: "Archivos ilegibles",
+      audioMissing: "Falta AUDIO/MP3",
+      "mediaMissing:audio": "Falta el archivo de audio",
+      endMarkerMissing: "Falta la marca final E",
+      artistTitleMissing: "Falta ARTIST o TITLE",
+      bpmInvalid: "BPM no válido",
+      gapInvalid: "GAP no válido",
+      noteInvalid: "Notas no válidas",
+      noteOverlap: "Notas superpuestas",
+      "mediaMissing:video": "Falta el archivo de vídeo",
+      "mediaMissing:cover": "Falta la portada",
+      "mediaMissing:background": "Falta la imagen de fondo (sin vídeo)",
+    },
+    groupHeading: (label, count) =>
+      `${label} (${count.toLocaleString(LOCALE)})`,
+    songDuplicates: "Posibles duplicados",
+    openInEditor: "Abrir en el editor",
+    fixOverlaps: "Corregir superposiciones simples",
+    fixOverlapsHint:
+      "Acorta una nota que invade la siguiente cuando esta empieza más tarde. Antes del primer cambio se crea una sola vez song.txt.bak. Las notas que empiezan a la vez o antes quedan como aviso para el editor.",
+    confirmFixOverlaps: (notes, songs) =>
+      `¿Acortar ${notes === 1 ? "1 nota" : `${notes.toLocaleString(LOCALE)} notas`} en ${songs === 1 ? "1 canción" : `${songs.toLocaleString(LOCALE)} canciones`}?`,
+    fixingOverlaps: "Corrigiendo …",
+    fixedOverlaps: (notes, songs, failed) =>
+      `${notes === 1 ? "1 nota acortada" : `${notes.toLocaleString(LOCALE)} notas acortadas`} en ${songs === 1 ? "1 canción" : `${songs.toLocaleString(LOCALE)} canciones`}${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} no se pudieron cambiar` : ""}.`,
+    redownload: "Volver a descargar",
+    redownloadHint:
+      "Vuelve a poner las canciones en la cola. La descarga va a una carpeta nueva «(2)»; la carpeta antigua no cambia y se puede borrar después.",
+    redownloaded: (added, skipped, notFound) =>
+      [
+        added === 1
+          ? "1 canción añadida a la cola"
+          : `${added.toLocaleString(LOCALE)} canciones añadidas a la cola`,
+        skipped > 0
+          ? `${skipped.toLocaleString(LOCALE)} ya estaban en la cola`
+          : "",
+        notFound > 0
+          ? `${notFound.toLocaleString(LOCALE)} sin entrada de USDB omitidas`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
     stems: {
       heading: "Separar pistas",
       intro:

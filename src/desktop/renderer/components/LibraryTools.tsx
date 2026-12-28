@@ -1,14 +1,38 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  FolderOpen,
+  Pencil,
+  RefreshCw,
+  Wrench,
+} from "lucide-react";
+import {
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ResolvedEntry } from "../../shared/ipcContract.ts";
 import type {
   LibraryIssue,
   LibraryReport,
+  LibrarySong,
 } from "../../../core/library/inspect.ts";
 import type { UsdbUpdate } from "../../../core/library/usdbUpdates.ts";
 import { thrownErrorText } from "../errorText.ts";
 import { type Katalog, useT } from "../i18n/index.tsx";
 import { useIpcEvent } from "../hooks.ts";
 import { cleanableSurplus } from "../views/libraryView.ts";
+import { useOpenEditor } from "./editor/openEditor.ts";
+import {
+  fixableOverlaps,
+  groupIssues,
+  type IssueGroup,
+  songDirOf,
+  songDirsOf,
+  withoutFixedOverlaps,
+} from "./issueGroups.ts";
 import { StemTools } from "./StemTools.tsx";
 
 type Update = UsdbUpdate & { proposedText?: string };
@@ -76,7 +100,7 @@ const DuplicateEntries = ({
             <span>{t.library.confirmForgetAll(surplus, zahl(surplus))}</span>
             <button
               type="button"
-              className="btn small"
+              className="btn"
               disabled={disabled}
               onClick={() => {
                 setConfirming(false);
@@ -87,7 +111,7 @@ const DuplicateEntries = ({
             </button>
             <button
               type="button"
-              className="btn small"
+              className="btn"
               onClick={() => setConfirming(false)}
             >
               {t.library.confirmNo}
@@ -96,7 +120,7 @@ const DuplicateEntries = ({
         ) : (
           <button
             type="button"
-            className="btn small"
+            className="btn"
             disabled={disabled || surplus === 0}
             onClick={() => setConfirming(true)}
           >
@@ -122,7 +146,7 @@ const DuplicateEntries = ({
               <small>{issue.file}</small>{" "}
               <button
                 type="button"
-                className="btn small"
+                className="btn"
                 disabled={disabled}
                 onClick={() => onForget(issue.songDir ?? "")}
               >
@@ -133,6 +157,236 @@ const DuplicateEntries = ({
         </ul>
       </details>
     </section>
+  );
+};
+
+const PAGE = 100;
+
+/** A long list shows PAGE rows more per click, inside its own box. */
+const Paged = <T,>({
+  items,
+  more,
+  children,
+}: {
+  items: readonly T[];
+  more: string;
+  children: (shown: readonly T[]) => ReactNode;
+}) => {
+  const [limit, setLimit] = useState(PAGE);
+  return (
+    <>
+      {children(items.slice(0, limit))}
+      {items.length > limit && (
+        <button
+          type="button"
+          className="btn"
+          onClick={() => setLimit((value) => value + PAGE)}
+        >
+          {more}
+        </button>
+      )}
+    </>
+  );
+};
+
+/**
+ * One kind of finding: a bordered box, closed by default, whose header
+ * keeps the group's actions in reach while the rows stay folded away.
+ */
+const GroupBox = ({
+  heading,
+  error,
+  actions,
+  children,
+}: {
+  heading: string;
+  error: boolean;
+  actions?: ReactNode;
+  children: ReactNode;
+}) => {
+  const [open, setOpen] = useState(false);
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <section className={`library-issue-group${error ? " is-error" : ""}`}>
+      <div className="library-issue-group-header">
+        <h3>
+          <button
+            type="button"
+            className="library-issue-group-toggle"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          >
+            <Chevron size={16} aria-hidden />
+            {heading}
+          </button>
+        </h3>
+        {actions}
+      </div>
+      {open && <div className="library-issue-group-body">{children}</div>}
+    </section>
+  );
+};
+
+const folderName = (songDir: string): string =>
+  songDir.split(/[\\/]/).pop() ?? songDir;
+
+const OpenFolderButton = ({
+  songDir,
+  onError,
+}: {
+  songDir: string;
+  onError: (e: unknown) => void;
+}) => {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      className="btn"
+      onClick={() => void window.ultrastar.openFolder(songDir).catch(onError)}
+    >
+      <FolderOpen size={14} aria-hidden />
+      {t.library.openFolder}
+    </button>
+  );
+};
+
+/** Rows of one group, with the per-row way to deal with that kind. */
+const IssueRows = ({
+  issues,
+  onError,
+}: {
+  issues: readonly LibraryIssue[];
+  onError: (e: unknown) => void;
+}) => {
+  const t = useT();
+  const openEditor = useOpenEditor();
+  return (
+    <Paged items={issues} more={t.library.moreIssues}>
+      {(shown) => (
+        <ul className="library-issue-rows">
+          {shown.map((issue) => {
+            const songDir = songDirOf(issue);
+            const editable =
+              issue.code === "noteOverlap" ||
+              issue.code === "noteInvalid" ||
+              issue.code === "unreadable";
+            return (
+              <li key={issueKey(issue)}>
+                {issueText(t, issue)}
+                <br />
+                <small>{issue.file}</small>
+                <div className="row">
+                  {editable && (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() =>
+                        openEditor({ songDir, heading: folderName(songDir) })
+                      }
+                    >
+                      <Pencil size={14} aria-hidden />
+                      {t.library.openInEditor}
+                    </button>
+                  )}
+                  {issue.code === "mediaMissing" && (
+                    <OpenFolderButton songDir={songDir} onError={onError} />
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Paged>
+  );
+};
+
+/** "Fix simple overlaps" with its inline two-step confirmation. */
+const FixOverlapsAction = ({
+  issues,
+  disabled,
+  onFix,
+}: {
+  issues: readonly LibraryIssue[];
+  disabled: boolean;
+  onFix: (songDirs: string[]) => void;
+}) => {
+  const t = useT();
+  const [confirming, setConfirming] = useState(false);
+  const { notes, songDirs } = fixableOverlaps(issues);
+  if (confirming)
+    return (
+      <span className="row">
+        <span>{t.library.confirmFixOverlaps(notes, songDirs.length)}</span>
+        <button
+          type="button"
+          className="btn"
+          disabled={disabled}
+          onClick={() => {
+            setConfirming(false);
+            onFix(songDirs);
+          }}
+        >
+          {t.library.confirmYes}
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => setConfirming(false)}
+        >
+          {t.library.confirmNo}
+        </button>
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      className="btn"
+      disabled={disabled || notes === 0}
+      onClick={() => setConfirming(true)}
+    >
+      <Wrench size={14} aria-hidden />
+      {disabled ? t.library.fixingOverlaps : t.library.fixOverlaps}
+    </button>
+  );
+};
+
+/** Possible song duplicates: each group's folders side by side. */
+const SongDuplicates = ({
+  groups,
+  onError,
+}: {
+  groups: LibrarySong[][];
+  onError: (e: unknown) => void;
+}) => {
+  const t = useT();
+  return (
+    <GroupBox
+      heading={t.library.groupHeading(t.library.songDuplicates, groups.length)}
+      error={false}
+    >
+      <p className="muted">{t.library.duplicateHint}</p>
+      <Paged items={groups} more={t.library.moreDuplicates}>
+        {(shown) =>
+          shown.map((group) => (
+            <div key={group[0]?.file} className="library-song-duplicate">
+              <strong>
+                {group[0]?.artist} – {group[0]?.title}
+              </strong>{" "}
+              <span className="muted">({t.library.folders(group.length)})</span>
+              <div className="library-duplicate-folders">
+                {group.map((song) => (
+                  <div key={song.file}>
+                    <small>{song.songDir}</small>
+                    <OpenFolderButton songDir={song.songDir} onError={onError} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))
+        }
+      </Paged>
+    </GroupBox>
   );
 };
 
@@ -147,7 +401,11 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
     total: number;
   } | null>(null);
   const [checking, setChecking] = useState(false);
-  const [limit, setLimit] = useState(100);
+  const [fixing, setFixing] = useState(false);
+  const [fixResult, setFixResult] = useState<string | null>(null);
+  const [redownloadResult, setRedownloadResult] = useState<string | null>(
+    null,
+  );
   const [applying, setApplying] = useState<string | null>(null);
   const [forgetting, setForgetting] = useState(false);
   const [cleaned, setCleaned] = useState<number | null>(null);
@@ -173,7 +431,8 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
     setCleaned(null);
     try {
       setReport(await window.ultrastar.libraryInspect());
-      setLimit(100);
+      setFixResult(null);
+      setRedownloadResult(null);
     } catch (e) {
       setError(thrownErrorText(t, e));
     } finally {
@@ -250,6 +509,66 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
     } finally {
       setForgetting(false);
     }
+  };
+  const showError = (e: unknown): void => setError(thrownErrorText(t, e));
+  const fixOverlaps = async (songDirs: string[]) => {
+    setFixing(true);
+    setError("");
+    try {
+      const result = await window.ultrastar.libraryFixOverlaps(songDirs);
+      setFixResult(
+        t.library.fixedOverlaps(result.notes, result.songs, result.failed),
+      );
+      setReport(
+        (previous) =>
+          previous && {
+            ...previous,
+            issues: withoutFixedOverlaps(previous.issues, result.fixed),
+          },
+      );
+    } catch (e) {
+      showError(e);
+    } finally {
+      setFixing(false);
+    }
+  };
+  const redownload = async (songDirs: string[]) => {
+    setError("");
+    try {
+      const result = await window.ultrastar.libraryRedownload(songDirs);
+      setRedownloadResult(
+        t.library.redownloaded(
+          result.added,
+          result.skippedExisting,
+          result.notFound,
+        ),
+      );
+    } catch (e) {
+      showError(e);
+    }
+  };
+  const groupActions = (group: IssueGroup): ReactNode => {
+    if (group.key === "noteOverlap")
+      return (
+        <FixOverlapsAction
+          issues={group.issues}
+          disabled={fixing}
+          onFix={(songDirs) => void fixOverlaps(songDirs)}
+        />
+      );
+    if (group.key === "mediaMissing:audio")
+      return (
+        <button
+          type="button"
+          className="btn"
+          title={t.library.redownloadHint}
+          onClick={() => void redownload(songDirsOf(group.issues))}
+        >
+          <RefreshCw size={14} aria-hidden />
+          {t.library.redownload}
+        </button>
+      );
+    return null;
   };
   const duplicateEntries =
     report?.issues.filter((issue) => issue.code === "duplicateEntry") ?? [];
@@ -335,6 +654,8 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
               {t.library.cleaned(cleaned, cleaned.toLocaleString(t.locale))}
             </p>
           )}
+          {fixResult && <p role="status">{fixResult}</p>}
+          {redownloadResult && <p role="status">{redownloadResult}</p>}
           {duplicateEntries.length > 0 && (
             <DuplicateEntries
               issues={duplicateEntries}
@@ -343,60 +664,27 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
               onForgetAll={() => void forgetAll()}
             />
           )}
-          <ul>
-            {issues.slice(0, limit).map((issue) => (
-              <li key={issueKey(issue)}>
-                <strong>{t.library.severity[issue.severity]}</strong>:{" "}
-                {issueText(t, issue)}
-                <br />
-                <small>{issue.file}</small>
-              </li>
-            ))}
-          </ul>
-          {issues.length > limit && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setLimit((value) => value + 100)}
+          {groupIssues(issues).map((group) => (
+            <GroupBox
+              key={group.key}
+              heading={t.library.groupHeading(
+                t.library.group[group.key],
+                group.issues.length,
+              )}
+              error={group.severity === "error"}
+              actions={groupActions(group)}
             >
-              {t.library.moreIssues}
-            </button>
-          )}
-          {report.duplicates.slice(0, limit).map((group) => (
-            <details key={group[0]?.file}>
-              <summary>
-                {group[0]?.artist} – {group[0]?.title} (
-                {t.library.folders(group.length)})
-              </summary>
-              <p className="muted">{t.library.duplicateHint}</p>
-              <ul>
-                {group.map((song) => (
-                  <li key={song.file}>
-                    {song.songDir}{" "}
-                    <button
-                      type="button"
-                      className="btn small"
-                      onClick={() =>
-                        void window.ultrastar
-                          .openFolder(song.songDir)
-                          .catch((e) => setError(thrownErrorText(t, e)))
-                      }
-                    >
-                      {t.library.openFolder}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </details>
+              {group.key === "noteOverlap" && (
+                <p className="muted">{t.library.fixOverlapsHint}</p>
+              )}
+              {group.key === "mediaMissing:audio" && (
+                <p className="muted">{t.library.redownloadHint}</p>
+              )}
+              <IssueRows issues={group.issues} onError={showError} />
+            </GroupBox>
           ))}
-          {report.duplicates.length > limit && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setLimit((value) => value + 100)}
-            >
-              {t.library.moreDuplicates}
-            </button>
+          {report.duplicates.length > 0 && (
+            <SongDuplicates groups={report.duplicates} onError={showError} />
           )}
         </details>
       )}

@@ -646,6 +646,50 @@ export const en: Katalog = {
     duplicateHint:
       "Identical names can also stand for different versions or duets. Please compare before deleting.",
     openFolder: "Open folder",
+    group: {
+      trackedMissing: "Tracked songs without a folder",
+      unreadable: "Unreadable files",
+      audioMissing: "AUDIO/MP3 missing",
+      "mediaMissing:audio": "Audio file missing",
+      endMarkerMissing: "End marker E missing",
+      artistTitleMissing: "ARTIST or TITLE missing",
+      bpmInvalid: "Invalid BPM",
+      gapInvalid: "Invalid GAP",
+      noteInvalid: "Invalid notes",
+      noteOverlap: "Overlapping notes",
+      "mediaMissing:video": "Video file missing",
+      "mediaMissing:cover": "Cover missing",
+      "mediaMissing:background": "Background image missing (no video)",
+    },
+    groupHeading: (label, count) =>
+      `${label} (${count.toLocaleString(LOCALE)})`,
+    songDuplicates: "Possible duplicates",
+    openInEditor: "Open in editor",
+    fixOverlaps: "Fix simple overlaps",
+    fixOverlapsHint:
+      "Shortens a note that runs into the next note when that one starts later. song.txt.bak is written once before the first change. Notes that start at the same time or earlier stay as findings for the editor.",
+    confirmFixOverlaps: (notes, songs) =>
+      `Shorten ${notes === 1 ? "1 note" : `${notes.toLocaleString(LOCALE)} notes`} in ${songs === 1 ? "1 song" : `${songs.toLocaleString(LOCALE)} songs`}?`,
+    fixingOverlaps: "Fixing …",
+    fixedOverlaps: (notes, songs, failed) =>
+      `Shortened ${notes === 1 ? "1 note" : `${notes.toLocaleString(LOCALE)} notes`} in ${songs === 1 ? "1 song" : `${songs.toLocaleString(LOCALE)} songs`}${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} could not be changed` : ""}.`,
+    redownload: "Download again",
+    redownloadHint:
+      "Puts the songs back in the queue. The download goes into a new folder “(2)”; the old folder stays unchanged and can be deleted afterwards.",
+    redownloaded: (added, skipped, notFound) =>
+      [
+        added === 1
+          ? "1 song added to the queue"
+          : `${added.toLocaleString(LOCALE)} songs added to the queue`,
+        skipped > 0
+          ? `${skipped.toLocaleString(LOCALE)} already queued`
+          : "",
+        notFound > 0
+          ? `${notFound.toLocaleString(LOCALE)} without a USDB entry skipped`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
     stems: {
       heading: "Separate tracks",
       intro:

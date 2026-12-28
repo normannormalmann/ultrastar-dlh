@@ -3,6 +3,7 @@
 // catalogs, so a key that exists only in German fails to compile.
 import type { LibraryIssue } from "../../../core/library/inspect.ts";
 import type { StemFailureReason } from "../../../core/library/stemRun.ts";
+import type { IssueGroupKey } from "../components/issueGroups.ts";
 
 /** The values a library finding carries; see core/library/inspect.ts. */
 type IssueInfo = Pick<
@@ -660,6 +661,50 @@ export const de = {
     duplicateHint:
       "Gleiche Namen können auch verschiedene Versionen oder Duette bezeichnen. Bitte vor dem Löschen vergleichen.",
     openFolder: "Ordner öffnen",
+    group: {
+      trackedMissing: "Erfasste Songs ohne Ordner",
+      unreadable: "Nicht lesbare Dateien",
+      audioMissing: "AUDIO/MP3 fehlt",
+      "mediaMissing:audio": "Audiodatei fehlt",
+      endMarkerMissing: "Abschlussmarkierung E fehlt",
+      artistTitleMissing: "ARTIST oder TITLE fehlt",
+      bpmInvalid: "BPM ungültig",
+      gapInvalid: "GAP ungültig",
+      noteInvalid: "Ungültige Noten",
+      noteOverlap: "Überlappende Noten",
+      "mediaMissing:video": "Videodatei fehlt",
+      "mediaMissing:cover": "Cover fehlt",
+      "mediaMissing:background": "Hintergrundbild fehlt (ohne Video)",
+    } satisfies Record<IssueGroupKey, string>,
+    groupHeading: (label: string, count: number) =>
+      `${label} (${count.toLocaleString(LOCALE)})`,
+    songDuplicates: "Mögliche Duplikate",
+    openInEditor: "Im Editor öffnen",
+    fixOverlaps: "Einfache Überlappungen korrigieren",
+    fixOverlapsHint:
+      "Kürzt eine Note, die in die später beginnende nächste Note hineinragt. Vor der ersten Änderung entsteht einmalig song.txt.bak. Noten, die gleichzeitig oder früher beginnen, bleiben als Hinweis für den Editor.",
+    confirmFixOverlaps: (notes: number, songs: number) =>
+      `${notes === 1 ? "1 Note" : `${notes.toLocaleString(LOCALE)} Noten`} in ${songs === 1 ? "1 Song" : `${songs.toLocaleString(LOCALE)} Songs`} kürzen?`,
+    fixingOverlaps: "Wird korrigiert …",
+    fixedOverlaps: (notes: number, songs: number, failed: number) =>
+      `${notes === 1 ? "1 Note" : `${notes.toLocaleString(LOCALE)} Noten`} in ${songs === 1 ? "1 Song" : `${songs.toLocaleString(LOCALE)} Songs`} gekürzt${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} nicht änderbar` : ""}.`,
+    redownload: "Neu herunterladen",
+    redownloadHint:
+      "Stellt die Songs erneut in die Warteschlange. Der Download landet in einem neuen Ordner „(2)“; der alte Ordner bleibt unverändert und kann danach gelöscht werden.",
+    redownloaded: (added: number, skipped: number, notFound: number) =>
+      [
+        added === 1
+          ? "1 Song in die Warteschlange gestellt"
+          : `${added.toLocaleString(LOCALE)} Songs in die Warteschlange gestellt`,
+        skipped > 0
+          ? `${skipped.toLocaleString(LOCALE)} schon in der Warteschlange`
+          : "",
+        notFound > 0
+          ? `${notFound.toLocaleString(LOCALE)} ohne USDB-Eintrag übersprungen`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
     stems: {
       heading: "Spuren trennen",
       intro:
