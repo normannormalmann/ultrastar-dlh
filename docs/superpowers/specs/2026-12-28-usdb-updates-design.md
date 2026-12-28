@@ -12,6 +12,40 @@ Die Bibliothek des Users hat 29.022 Songs, 28.949 davon mit USDB-ID. Fast alle s
 - Beim Übernehmen wird nur die `song.txt` ersetzt. Video und Ton bleiben die alten, auch wenn das Update GAP oder Timing für ein anderes Video ändert. Der Song läuft dann versetzt.
 - Der User kann nicht beurteilen, ob eine Fassung besser ist. Ein Beispiel ist „Tweet – Oops (Oh My)“: BPM 492 und 328, aber jede Note liegt an derselben Millisekunde. Der Unterschied ist nur das Raster, plus feinere Verzierungen und ein Fehler (`ARTIST:` ohne `#`).
 
+## Änderungen nach der Gegenprüfung (gehen dem Text unten vor)
+
+Ein Devil's Advocate hat das Design gegen den Code geprüft. Die folgenden Regeln ersetzen widersprechende Stellen weiter unten.
+
+**Herkunft der Songs (gemessen, 28.12.):** 27.865 der 29.022 Einträge stammen vom März 2026. Eine Stichprobe von 60 Songs ergab: alles App-Downloads, `#MP3` und `#VIDEO` zeigen auf dieselbe Videodatei, keine `usdbSource.json`. Die fehlende Basis heißt also nicht „unbekannte Archivfassung“, sondern „vor Einführung der Basis geladen“. Ein Unterschied zu USDB ist dort fast immer eine echte USDB-Änderung seit März. `downloaded.json` führt die Songs noch unter `J:\Ultrastar`; der Lauf löst Pfade wie heute über `realSongDir` auf.
+
+1. **Keine Kopfzeile geht verloren.** `mergeUsdbText` baut die Datei heute aus den USDB-Kopfzeilen neu und behält nur die acht Medien-Kopfzeilen. Lokale Zusatzzeilen wie `#PREVIEWSTART`, `#MEDLEY…`, `P1`/`P2`-Namen oder eigene Tags fallen weg, ebenso Text nach `E`. Neu: Die Übernahme ersetzt nur Noten und die Kopfzeilen, die USDB hat. Alle lokalen Kopfzeilen, die USDB nicht hat, bleiben. Ein Update, das eine lokale Kopfzeile entfernen würde, ist nie eindeutig.
+2. **Musikalische Kopfzeilen sind festgelegt:** BPM, GAP, `#START`, `#END`, `#VIDEOGAP`, `#PREVIEWSTART`, `#MEDLEYSTARTBEAT`, `#MEDLEYENDBEAT`, `#CALCMEDLEY`, `#RESOLUTION`, `#NOTESGAP`, `#RELATIVE`. Beat-basierte Werte vergleicht die Einordnung in Millisekunden. Eine Änderung an `#START` oder `#END` ist `timing`. „Metadaten“ sind nur noch TITLE, ARTIST, GENRE, YEAR, LANGUAGE, EDITION, CREATOR und unbekannte Tags; ARTIST/TITLE bleiben nie eindeutig.
+3. **`gridOnly` ist streng:** BPM muss sich tatsächlich unterscheiden, und die mittlere Verschiebung aller Noten muss unter 5 ms liegen. Sonst rutscht eine kleine GAP-Verschiebung durch die Toleranz. Silben werden wörtlich verglichen, auch das führende Leerzeichen (es trennt Wörter, siehe `songTxt.ts`). Zeilenumbrüche müssen nach denselben Noten sitzen; verschobene Umbrüche sind ein Unterschied für die Liste, nicht eindeutig.
+4. **Duette** werden pro Stimme verglichen, gruppiert nach `markerKey`, nicht nach Index im Array. `parseSongTxt` legt bei P1, P2, P1 drei Spuren an.
+5. **`fixesErrors` nur, wo es sauber geht:** Eindeutig ist nur das Ergänzen von `endMarkerMissing` und `artistTitleMissing` bei sonst gleichen Noten. Lässt sich die lokale Datei nicht parsen (etwa `ARTIST:` ohne `#`), ist der Fall `content` mit dem Fakt „lokale Datei fehlerhaft“; die App übernimmt ihn nicht selbst.
+6. **Schalter „Automatisch übernehmen“** neben dem Start, voreingestellt an. Ausgeschaltet läuft die Prüfung nur als Bericht, und die eindeutigen Fälle stehen mit Kategorie in der Liste und lassen sich gesammelt übernehmen. So kann der User einen ersten Lauf ohne Änderungen machen.
+7. **Übernahme mit Neudownload in fester Reihenfolge, mit Journal:**
+   1. Eintrag ins Journal (Absicht, alte und neue Dateinamen).
+   2. Video in einen temporären Namen laden und prüfen: Dauer mindestens bis zum Ende der letzten Note (und bis `#END`, falls gesetzt), sonst Abbruch.
+   3. `song.txt` atomar schreiben, mit neuen Noten und Kopfzeilen, die auf die neue Datei zeigen.
+   4. Erst danach die alten Medien, alten Spuren und die alte `song.txt` in den Papierkorb.
+   5. Journal-Eintrag abschließen.
+
+   Schlägt Schritt 2 fehl, ist nichts geändert. Nach einem Absturz rollt der nächste Start jeden offenen Journal-Eintrag zu Ende oder zurück. Ist eine Datei gesperrt (EBUSY/EPERM, etwa weil Melody Mania oder der Editor sie offen hat), bricht dieser Song ab und meldet das; nichts wird halb ersetzt.
+8. **Eigener Download, nicht `downloadSong`:** `downloadSong` sucht ohne USDB-Link bei YouTube und überspringt den Download, wenn schon eine `video.mp4` über 1 MB existiert. Der Neudownload nutzt nur den USDB-Link. Gibt es keinen, gibt es keinen Neudownload, sondern den Hinweis „Timing geändert, kein Video auf USDB verlinkt“. Hat der Link keinen VIDEOGAP, wird `#VIDEOGAP` entfernt statt den alten Wert zu behalten. **Vor dem Bauen** wird an einem bekannten Song geprüft, wie `#VIDEOGAP` wirkt, wenn `#MP3` und `#VIDEO` dieselbe Datei sind; der Plan hat dafür einen eigenen ersten Schritt.
+9. **Speicher für Ergebnisse und Protokoll:**
+   - Ergebnisse stehen in `usdbUpdates.jsonl`, eine Zeile pro geprüftem Song, angehängt; beim Laden gilt die letzte Zeile pro Song. Gelegentlich (beim Start) wird verdichtet.
+   - Das Übernahme-Protokoll steht getrennt in `usdbApplied.jsonl`, nur angehängt, und wird nie automatisch verworfen. „Zustandsdatei kaputt“ betrifft nur die Ergebnisse.
+   - Schlüssel ist der Pfad relativ zur Bibliothek plus `apiId`, nicht der absolute Pfad.
+10. **Abgelaufener Login:** Liefern fünf Songs hintereinander „Song nicht gefunden“, prüft der Lauf einen bekannten Song. Fehlt auch der, pausiert er mit `usdbLoginRequired`. Fehler-Ergebnisse zählen nie als geprüft; die 30-Tage-Regel überspringt sie nicht.
+11. **Papierkorb:**
+    - Wiederherstellen arbeitet pro Vorgang (Text, Medien und Spuren zusammen), nicht pro Datei.
+    - Der Eintrag in `trash.json` wird vor dem Verschieben geschrieben.
+    - Im Papierkorb liegen keine `.txt`-Dateien: die alte `song.txt` heißt dort `song.txt.trashed`. So liest weder diese App noch UltraStar Deluxe, Vocaluxe oder Melody Mania den Papierkorb als Songs ein.
+    - Die `.bak`-Datei im Songordner entfällt; die alte `song.txt` liegt stattdessen im Papierkorb.
+    - Vor einem Neudownload prüft die App den freien Platz (mindestens 500 MB plus das Dreifache der alten Mediengröße).
+12. **Sperren:** Die App übernimmt keinen Song, der im Editor offen ist oder gerade getrennt wird (auch beim Trennen einzelner Songs, das als Nächstes kommt).
+
 ## Ziele
 
 1. Die Prüfung läuft als Hintergrundauftrag im Hauptprozess. Sie lässt sich abbrechen, setzt fort und übersteht einen Neustart. **(User: Weg B)**
