@@ -74,6 +74,22 @@ Detailed setup including archive import: **[Tutorial](docs/TUTORIAL.en.md)**
 
 ---
 
+## 💽 Library across several drives
+
+Your songs may live on several drives. Everything is under **Settings → Library**:
+
+- **Adding a folder:** "Add folder…". Folders must not lie inside one another.
+- **Download target:** "Set as download target" decides where new songs go.
+- **Drive letter changed:** "Change path…", the entries stay with the folder.
+- **Offline:** songs on a disconnected drive stay visible and are not downloaded again. After connecting it, click "Refresh" under "Downloaded".
+- **Moving to 1.9.0:** on the first start the app assigns your existing list to the folders once, after saving it as `downloaded.json.before-1.9.0` (Windows: `%LOCALAPPDATA%\ultrastar-cli\Cache`).
+
+The terminal version keeps using one folder, the download target.
+
+More in **[Tutorial → Library across several drives](docs/TUTORIAL.en.md#library-across-several-drives)**.
+
+---
+
 ## 🖥️ Terminal Version (CLI/TUI)
 
 For servers, power users, and macOS/Linux, there's still a terminal interface built on the same core (search, queue, repair):

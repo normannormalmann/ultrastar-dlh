@@ -244,3 +244,18 @@ test("validateIpc checks the root channels", () => {
   expect(() => ok("library:removeRoot", "r1")).not.toThrow();
   expect(() => ok("library:removeRoot", undefined)).toThrow();
 });
+
+test("adding a folder does not rewrite downloaded.json without need", async () => {
+  // The migration's one-time backup must still find the file as it was.
+  const path = await dataFile("downloaded.json");
+  const before = `${JSON.stringify([entry(first, 1, "Tiger")], null, 2)}\n`;
+  await writeFile(
+    path,
+    before.replace('"songDir"', '"rootId": "r1", "relDir": "x", "songDir"'),
+  );
+  const bytes = await readFile(path, "utf8");
+  const third = `${second}-third`;
+  await mkdir(third);
+  await roots.addRoot(state, third);
+  expect(await readFile(path, "utf8")).toBe(bytes);
+});

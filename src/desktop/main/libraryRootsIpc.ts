@@ -8,7 +8,11 @@ import {
 } from "../../core/library/libraryRoots.ts";
 import type { ResolvedEntry } from "../../core/library/migrateEntries.ts";
 import type { AppConfig } from "../../core/storage/config.ts";
-import { updateDownloadedEntries } from "../../core/storage/downloaded.ts";
+import {
+  type DownloadedEntry,
+  loadDownloadedEntries,
+  updateDownloadedEntries,
+} from "../../core/storage/downloaded.ts";
 import { CodedError } from "../shared/appErrors.ts";
 import type { LibraryRootInfo } from "../shared/ipcContract.ts";
 import { onlineRootIds } from "./libraryLoad.ts";
@@ -68,6 +72,21 @@ const withRoots = (
 });
 
 /**
+ * Applies `change` to downloaded.json and writes only when it altered an
+ * entry, so the migration's one-time backup still sees the file as it was.
+ * `change` returns the entry itself when there is nothing to do.
+ */
+const rewriteEntries = async (
+  change: (entry: DownloadedEntry) => DownloadedEntry,
+): Promise<void> => {
+  const stored = await Effect.runPromise(loadDownloadedEntries);
+  if (stored.every((entry) => change(entry) === entry)) return;
+  await Effect.runPromise(
+    updateDownloadedEntries((entries) => entries.map(change)),
+  );
+};
+
+/**
  * Entries of a folder that was removed earlier point at a root id that no
  * longer exists. Those lying in the added folder move to it.
  */
@@ -76,17 +95,13 @@ const reattachEntries = async (
   roots: LibraryRoot[],
 ): Promise<void> => {
   const known = new Set(roots.map((r) => r.id));
-  await Effect.runPromise(
-    updateDownloadedEntries((entries) =>
-      entries.map((entry) => {
-        if (entry.rootId === undefined || known.has(entry.rootId)) return entry;
-        const inside = rootForPath([root], entry.songDir);
-        return inside
-          ? { ...entry, rootId: root.id, relDir: inside.relDir }
-          : entry;
-      }),
-    ),
-  );
+  await rewriteEntries((entry) => {
+    if (entry.rootId === undefined || known.has(entry.rootId)) return entry;
+    const inside = rootForPath([root], entry.songDir);
+    return inside
+      ? { ...entry, rootId: root.id, relDir: inside.relDir }
+      : entry;
+  });
 };
 
 export const addRoot = async (
@@ -135,17 +150,12 @@ export const setRootPath = async (
     {
       reload: true,
       // Genre lookup and repair find entries by their stored songDir.
-      beforeLoad: async () => {
-        await Effect.runPromise(
-          updateDownloadedEntries((entries) =>
-            entries.map((entry) =>
-              entry.rootId === id && entry.relDir !== undefined
-                ? { ...entry, songDir: entryDir(moved, entry.relDir) }
-                : entry,
-            ),
-          ),
-        );
-      },
+      beforeLoad: () =>
+        rewriteEntries((entry) => {
+          if (entry.rootId !== id || entry.relDir === undefined) return entry;
+          const songDir = entryDir(moved, entry.relDir);
+          return songDir === entry.songDir ? entry : { ...entry, songDir };
+        }),
     },
   );
 };

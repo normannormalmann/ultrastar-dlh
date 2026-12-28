@@ -73,6 +73,22 @@ Ausführliche Einrichtung inkl. Archiv-Import: **[Tutorial](docs/TUTORIAL.md)**
 
 ---
 
+## 💽 Bibliothek über mehrere Festplatten
+
+Deine Songs dürfen auf mehreren Festplatten liegen. Alles dazu unter **Einstellungen → Bibliothek**:
+
+- **Ordner hinzufügen:** „Ordner hinzufügen…". Ordner dürfen nicht ineinander liegen.
+- **Download-Ziel:** „Als Download-Ziel festlegen" bestimmt, wohin neue Songs gehen.
+- **Laufwerksbuchstabe geändert:** „Pfad ändern…", die Einträge bleiben am Ordner.
+- **Offline:** Songs einer abgesteckten Festplatte bleiben sichtbar und werden nicht erneut geladen. Nach dem Anschließen unter „Heruntergeladen" auf „Aktualisieren".
+- **Umstieg auf 1.9.0:** Beim ersten Start ordnet die App die vorhandene Liste einmalig den Ordnern zu und sichert sie vorher als `downloaded.json.before-1.9.0` (Windows: `%LOCALAPPDATA%\ultrastar-cli\Cache`).
+
+Die Terminal-Version arbeitet weiter mit einem Ordner, dem Download-Ziel.
+
+Mehr im **[Tutorial → Bibliothek über mehrere Festplatten](docs/TUTORIAL.md#bibliothek-über-mehrere-festplatten)**.
+
+---
+
 ## 🖥️ Terminal-Version (CLI/TUI)
 
 Für Server, Power-User und macOS/Linux gibt es weiterhin die Terminal-Oberfläche mit demselben Kern (Suche, Queue, Reparatur):

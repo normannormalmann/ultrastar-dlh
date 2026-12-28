@@ -40,7 +40,7 @@ Abre **Ajustes** (el engranaje de la barra lateral):
 
 ![Ajustes](screenshots/es/settings.png)
 
-- **Carpeta de descargas:** la carpeta donde están (o estarán) tus canciones — p. ej. `D:\UltraStar\Songs`. Se elige con «Examinar…». *Es la misma carpeta que añades como carpeta de canciones en Melody Mania o indicas como SongDir en UltraStar Deluxe.*
+- **Biblioteca:** las carpetas donde están (o estarán) tus canciones — p. ej. `D:\UltraStar\Songs`. Las descargas nuevas van al **destino de descarga**, ver [Biblioteca en varios discos](#biblioteca-en-varios-discos). *Son las mismas carpetas que añades como carpetas de canciones en Melody Mania o indicas como SongDir en UltraStar Deluxe.*
 - **Navegador para las cookies de YouTube:** elige el navegador en el que hayas **iniciado sesión** en YouTube (p. ej. Edge, Chrome o Firefox). YouTube bloquea a menudo las descargas anónimas; con las cookies de tu navegador la aplicación lo sortea. Importante al descargar: cierra el navegador, si no su base de datos de cookies queda bloqueada.
 - **Descargas:**
   - *Estructura de carpetas para las descargas nuevas* — cómo se guardan las canciones nuevas:
@@ -61,11 +61,25 @@ Más abajo están estas secciones:
 - **Aplicación:** la versión instalada y **«Buscar actualizaciones»**.
 - **Idioma:** alemán, inglés o español. La interfaz cambia al momento; la elección se guarda de forma permanente con «Guardar» más arriba. Si no eliges nada, la aplicación sigue el idioma de tu sistema.
 
+### Biblioteca en varios discos
+
+En **Ajustes → Biblioteca** están todas tus carpetas de canciones, cada una con su ruta, estado («disponible» o «sin conexión») y número de canciones. Los cambios aquí se aplican al momento, sin «Guardar».
+
+- **Añadir una carpeta:** elige **«Añadir carpeta…»**. Las carpetas pueden estar en discos distintos, pero no una dentro de otra, porque las canciones se contarían dos veces. Si la carpeta ya contiene canciones que la aplicación no conoce, pásalas a la lista con la [importación de archivo](#3-importar-una-colección-existente).
+- **Destino de descarga:** las canciones nuevas y las creadas por ti van a una sola carpeta. Cámbiala con **«Usar como destino de descarga»**.
+- **¿Ha cambiado la letra de la unidad?** Elige **«Cambiar ruta…»** en esa carpeta e indica su nueva ubicación. Las entradas siguen con la carpeta, no se descarga nada de nuevo. No la quites para volver a añadirla: con una ruta nueva las entradas no se reconocerían.
+- **Disco no conectado:** sus canciones siguen en la biblioteca, en gris y marcadas como «Sin conexión». Cuentan como presentes y no se vuelven a descargar. Después de conectarlo, pulsa **«Actualizar»** en **Descargadas**. Si el destino de descarga está sin conexión, la cola no arranca.
+- **«Quitar»:** solo retira la carpeta de la lista, tus archivos no se tocan. Si vuelves a añadir la misma carpeta, sus canciones reaparecen. La última carpeta no se puede quitar.
+
+**Migración única en la 1.9.0:** en el primer arranque la aplicación asigna cada entrada existente a su carpeta, aunque la letra de la unidad haya cambiado. Con colecciones grandes tarda un poco, una barra de progreso muestra el avance. Antes del primer cambio guarda la lista antigua como `downloaded.json.before-1.9.0` junto a `downloaded.json` (en Windows, en `%LOCALAPPDATA%\ultrastar-cli\Cache`). Las entradas sin carpeta encontrada no se borran. Si están en un disco que ahora falta, añade su carpeta y la aplicación las asignará.
+
+Si varias entradas apuntan a la misma carpeta, **«Comprobar validez y duplicados»** avisa de una entrada duplicada. **«Olvidar entrada»** elimina solo la entrada sobrante de la lista, nunca archivos.
+
 ## 3. Importar una colección existente
 
 ¿Ya tienes canciones en el disco? Impórtalas primero — si no, la aplicación no sabe qué tienes y descargaría canciones dos veces.
 
-1. Asegúrate de que la **carpeta de descargas** (capítulo 2) apunta a tu colección.
+1. Asegúrate de que tu colección está en **Ajustes → Biblioteca** (capítulo 2).
 2. Abre **Descargadas** en la barra lateral → pulsa **«Importar colección»**.
 3. La aplicación recorre todas las carpetas de canciones (también anidadas un nivel, p. ej. `ABBA\ABBA - Waterloo\`) y toma cada carpeta que tenga un `song.txt` — **sin descargar nada**. En colecciones grandes (más de 10 000) tarda unos minutos; una barra de progreso muestra por dónde va.
 4. Lee el mensaje del resultado: «N canciones importadas (N de ellas sin vídeo — ejecuta la reparación) · M ya estaban». Las canciones **sin vídeo** solo aparecen en la lista tras una [reparación](#8-reparar-vídeos), pero ya están protegidas contra descargas duplicadas.
@@ -147,7 +161,7 @@ Muchas canciones de USDB llegan sin género — y tus filtros se quedan igual de
 Cuando faltan vídeos o están dañados (descargas interrumpidas, archivos borrados, colecciones importadas sin vídeo):
 
 1. **Reparación** en la barra lateral → **«Iniciar análisis»**.
-2. La aplicación recorre la carpeta de descargas en busca de canciones con un `video.mp4` ausente o sospechosamente pequeño y vuelve a descargar **solo los vídeos** — las letras y las portadas quedan intactas. Las canciones sin registro de seguimiento se reconstruyen por el camino.
+2. La aplicación recorre todas las carpetas disponibles de la biblioteca en busca de canciones con un `video.mp4` ausente o sospechosamente pequeño y vuelve a descargar **solo los vídeos** — las letras y las portadas quedan intactas. Las canciones sin registro de seguimiento se reconstruyen por el camino.
 3. El informe final muestra reparadas / reconstruidas / irreparables. Las irreparables aparecen agrupadas por causa, cada grupo con una indicación de qué ayuda. Las canciones recién reparadas aparecen después en la colección.
 
 ![Informe de reparación](screenshots/es/repair.png)
