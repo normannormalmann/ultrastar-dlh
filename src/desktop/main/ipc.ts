@@ -100,6 +100,13 @@ import {
   requestQueueCancel,
 } from "./downloads.ts";
 import {
+  addRoot,
+  listRoots,
+  removeRoot,
+  setDownloadRoot,
+  setRootPath,
+} from "./libraryRootsIpc.ts";
+import {
   broadcast,
   reloadDownloadedEntries,
   reloadWithProgress,
@@ -298,6 +305,13 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       ),
     "library:forgetEntry": async (songDir: string) =>
       state.forgetEntry(songDir),
+    "library:roots": async () => listRoots(state),
+    "library:addRoot": async (path: string) => addRoot(state, path),
+    "library:setRootPath": async (request: { id: string; path: string }) =>
+      setRootPath(state, request.id, request.path),
+    "library:setDownloadRoot": async (id: string) =>
+      setDownloadRoot(state, id),
+    "library:removeRoot": async (id: string) => removeRoot(state, id),
     "search:preview": async (song: Song) => {
       if (previewPending)
         throw new CodedError("previewBusy");

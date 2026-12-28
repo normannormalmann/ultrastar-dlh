@@ -322,9 +322,20 @@ export const en: Katalog = {
   },
   settings: {
     title: "Settings",
-    downloadFolder: "Download folder",
-    pathPlaceholder: "e.g. D:\\Karaoke\\songs",
-    browse: "Browse…",
+    roots: {
+      heading: "Library",
+      hint: "Your songs may live in several folders, also on different drives. Removing only takes the folder off the list; files stay untouched. After plugging in a drive: Downloaded → “Refresh”.",
+      empty: "No folder yet. Add the folder your songs live (or should live) in.",
+      add: "Add folder…",
+      changePath: "Change path…",
+      setTarget: "Set as download target",
+      target: "Download target",
+      remove: "Remove",
+      online: "reachable",
+      offline: "offline",
+      songs: (n: number, formatted: string) =>
+        `${formatted} ${n === 1 ? "song" : "songs"}`,
+    },
     cookieBrowser: "Browser for YouTube cookies",
     cookieBrowserHint:
       "yt-dlp uses this browser's cookies to get past YouTube's bot protection. You should be signed in to YouTube there.",
@@ -571,6 +582,7 @@ export const en: Katalog = {
     relativeHint: "The file is in RELATIVE format and is saved that way again.",
   },
   library: {
+    forgetEntry: "Forget entry",
     offline: "Offline",
     label: "Library check",
     inspect: "Check validity & duplicates",
@@ -697,6 +709,9 @@ export const en: Katalog = {
       usdbLoginRequired: "Please log in to USDB first.",
       usdbUnknownSong: "Not a known USDB song.",
       usdbCheckFirst: "Please check the current USDB version first.",
+      nested: "This folder lies inside a library folder or contains one. Songs would be counted twice.",
+      duplicate: "This folder is already in the library.",
+      lastRoot: "The last library folder cannot be removed.",
       melodyManiaMissing: "Melody Mania was not found. Please start the game once.",
       analysisCancelled: "Analysis cancelled.",
       analysisTimeout: "The analysis exceeded the time limit of 30 minutes.",

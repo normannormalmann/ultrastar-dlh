@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { DownloadedEntry } from "../../shared/ipcContract.ts";
+import type { ResolvedEntry } from "../../shared/ipcContract.ts";
 import type {
   LibraryIssue,
   LibraryReport,
@@ -27,7 +27,7 @@ const issueKey = (issue: LibraryIssue): string =>
     issue.note ?? "",
   ].join("|");
 
-export const LibraryTools = ({ entries }: { entries: DownloadedEntry[] }) => {
+export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
   const t = useT();
   const [report, setReport] = useState<LibraryReport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,8 +48,9 @@ export const LibraryTools = ({ entries }: { entries: DownloadedEntry[] }) => {
     [],
   );
 
-  const usdbCount = useMemo(
-    () => entries.filter((e) => e.apiId > 0).length,
+  // Offline folders cannot be checked; they would only show up as errors.
+  const usdbSongs = useMemo(
+    () => entries.filter((e) => e.apiId > 0 && !e.offline),
     [entries],
   );
 
@@ -70,7 +71,7 @@ export const LibraryTools = ({ entries }: { entries: DownloadedEntry[] }) => {
     setChecking(true);
     setUpdates([]);
     setError("");
-    const songs = entries.filter((entry) => entry.apiId > 0);
+    const songs = usdbSongs;
     setProgress({ current: 0, total: songs.length });
     for (const [index, song] of songs.entries()) {
       if (cancel.current) break;
@@ -91,6 +92,25 @@ export const LibraryTools = ({ entries }: { entries: DownloadedEntry[] }) => {
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
     setChecking(false);
+  };
+  // No confirmation: only the list entry goes, never a file.
+  const forget = async (songDir: string) => {
+    setError("");
+    try {
+      await window.ultrastar.libraryForgetEntry(songDir);
+      setReport(
+        (previous) =>
+          previous && {
+            ...previous,
+            issues: previous.issues.filter(
+              (issue) =>
+                issue.code !== "duplicateEntry" || issue.songDir !== songDir,
+            ),
+          },
+      );
+    } catch (e) {
+      setError(thrownErrorText(t, e));
+    }
   };
   const apply = async (update: Update, keepLocal = false) => {
     if (!update.localRevision || !update.remoteRevision) return;
@@ -129,7 +149,7 @@ export const LibraryTools = ({ entries }: { entries: DownloadedEntry[] }) => {
           disabled={checking}
           onClick={() => void checkUpdates()}
         >
-          {t.library.checkUpdates(usdbCount)}
+          {t.library.checkUpdates(usdbSongs.length)}
         </button>
         {checking && (
           <button
@@ -171,6 +191,18 @@ export const LibraryTools = ({ entries }: { entries: DownloadedEntry[] }) => {
                 {issueText(t, issue)}
                 <br />
                 <small>{issue.file}</small>
+                {issue.code === "duplicateEntry" && issue.songDir && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="btn small"
+                      onClick={() => void forget(issue.songDir ?? "")}
+                    >
+                      {t.library.forgetEntry}
+                    </button>
+                  </>
+                )}
               </li>
             ))}
           </ul>

@@ -325,9 +325,20 @@ export const es: Katalog = {
   },
   settings: {
     title: "Ajustes",
-    downloadFolder: "Carpeta de descargas",
-    pathPlaceholder: "p. ej. D:\\Karaoke\\songs",
-    browse: "Examinar…",
+    roots: {
+      heading: "Biblioteca",
+      hint: "Tus canciones pueden estar en varias carpetas, incluso en discos distintos. Quitar solo retira la carpeta de la lista; los archivos no se tocan. Después de conectar un disco: Descargadas → «Actualizar».",
+      empty: "Todavía no hay ninguna carpeta. Añade la carpeta donde están (o estarán) tus canciones.",
+      add: "Añadir carpeta…",
+      changePath: "Cambiar ruta…",
+      setTarget: "Usar como destino de descarga",
+      target: "Destino de descarga",
+      remove: "Quitar",
+      online: "disponible",
+      offline: "sin conexión",
+      songs: (n: number, formatted: string) =>
+        `${formatted} ${n === 1 ? "canción" : "canciones"}`,
+    },
     cookieBrowser: "Navegador para las cookies de YouTube",
     cookieBrowserHint:
       "yt-dlp usa las cookies de este navegador para sortear la protección antibots de YouTube. Deberías haber iniciado sesión en YouTube ahí.",
@@ -576,6 +587,7 @@ export const es: Katalog = {
     relativeHint: "El archivo está en formato RELATIVE y se guarda de nuevo así.",
   },
   library: {
+    forgetEntry: "Olvidar entrada",
     offline: "Sin conexión",
     label: "Revisión de la biblioteca",
     inspect: "Comprobar validez y duplicados",
@@ -702,6 +714,9 @@ export const es: Katalog = {
       usdbLoginRequired: "Inicia sesión primero en USDB.",
       usdbUnknownSong: "No es una canción conocida de USDB.",
       usdbCheckFirst: "Comprueba primero la versión actual de USDB.",
+      nested: "Esta carpeta está dentro de una carpeta de la biblioteca o contiene una. Las canciones se contarían dos veces.",
+      duplicate: "Esta carpeta ya está en la biblioteca.",
+      lastRoot: "La última carpeta de la biblioteca no se puede quitar.",
       melodyManiaMissing: "No se encontró Melody Mania. Inicia el juego una vez.",
       analysisCancelled: "Análisis cancelado.",
       analysisTimeout: "El análisis superó el límite de 30 minutos.",

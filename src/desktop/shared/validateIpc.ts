@@ -111,7 +111,17 @@ export const validateIpcPayload = (
       valid = string(value);
       break;
     case "library:forgetEntry":
+    case "library:addRoot":
+    case "library:setDownloadRoot":
+    case "library:removeRoot":
       valid = string(value) && value !== "";
+      break;
+    case "library:setRootPath":
+      valid =
+        object(value) &&
+        string(value.id, 128) &&
+        string(value.path) &&
+        value.path !== "";
       break;
     case "library:usdbApply":
       valid =
@@ -141,6 +151,14 @@ export const validateIpcPayload = (
       valid =
         object(value) &&
         string(value.downloadDir) &&
+        (value.libraryRoots === undefined ||
+          (Array.isArray(value.libraryRoots) &&
+            value.libraryRoots.every(
+              (root) =>
+                object(root) && string(root.id, 128) && string(root.path),
+            ))) &&
+        (value.downloadRootId === undefined ||
+          string(value.downloadRootId, 128)) &&
         typeof value.browser === "string" &&
         [
           "edge",

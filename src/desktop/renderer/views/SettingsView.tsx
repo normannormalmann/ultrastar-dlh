@@ -7,6 +7,7 @@ import type {
   EnvironmentStatus,
   UpdateState,
 } from "../../shared/ipcContract.ts";
+import { LibraryRoots } from "../components/LibraryRoots.tsx";
 import { MelodyManiaSection } from "../components/MelodyManiaSection.tsx";
 import { thrownErrorText } from "../errorText.ts";
 import { useIpcEvent } from "../hooks.ts";
@@ -83,9 +84,8 @@ export const SettingsView: FC<{
 }> = ({ initialConfig, version, update, onSprache }) => {
   const t = useT();
   const sprache = useSprache();
-  const [downloadDir, setDownloadDir] = useState(
-    initialConfig?.downloadDir ?? "",
-  );
+  // Owned by the library section; never a local copy that could go stale.
+  const downloadDir = initialConfig?.downloadDir ?? "";
   const [browser, setBrowser] = useState(initialConfig?.browser ?? "edge");
   const [genreProvider, setGenreProvider] = useState(
     initialConfig?.genreProvider ?? "deezer",
@@ -125,11 +125,6 @@ export const SettingsView: FC<{
 
   const binariesProgress = useIpcEvent("event:binariesProgress", null);
   const envProgress = useIpcEvent("event:environmentProgress", null);
-
-  const choose = async (): Promise<void> => {
-    const dir = await window.ultrastar.chooseDirectory();
-    if (dir) setDownloadDir(dir);
-  };
 
   const save = async (): Promise<void> => {
     await window.ultrastar.settingsSave({
@@ -189,19 +184,7 @@ export const SettingsView: FC<{
     <div>
       <h2>{t.settings.title}</h2>
 
-      <h3>{t.settings.downloadFolder}</h3>
-      <div className="row" style={{ marginBottom: 18 }}>
-        <input
-          className="input"
-          style={{ flex: 1, maxWidth: 520 }}
-          value={downloadDir}
-          onChange={(e) => setDownloadDir(e.target.value)}
-          placeholder={t.settings.pathPlaceholder}
-        />
-        <button className="btn" type="button" onClick={() => void choose()}>
-          {t.settings.browse}
-        </button>
-      </div>
+      <LibraryRoots config={initialConfig} />
 
       <h3>{t.settings.cookieBrowser}</h3>
       <p className="muted" style={{ maxWidth: 560 }}>

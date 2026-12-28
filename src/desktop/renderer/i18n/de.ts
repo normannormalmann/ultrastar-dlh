@@ -333,9 +333,20 @@ export const de = {
   },
   settings: {
     title: "Einstellungen",
-    downloadFolder: "Download-Ordner",
-    pathPlaceholder: "z.B. D:\\Karaoke\\songs",
-    browse: "Durchsuchen…",
+    roots: {
+      heading: "Bibliothek",
+      hint: "Deine Songs dürfen in mehreren Ordnern liegen, auch auf verschiedenen Festplatten. Entfernen nimmt nur den Ordner aus der Liste, Dateien bleiben unberührt. Nach dem Anschließen einer Festplatte: Heruntergeladen → „Aktualisieren“.",
+      empty: "Noch kein Ordner. Füge den Ordner hinzu, in dem deine Songs liegen (sollen).",
+      add: "Ordner hinzufügen…",
+      changePath: "Pfad ändern…",
+      setTarget: "Als Download-Ziel festlegen",
+      target: "Download-Ziel",
+      remove: "Entfernen",
+      online: "erreichbar",
+      offline: "offline",
+      songs: (n: number, formatted: string) =>
+        `${formatted} ${n === 1 ? "Song" : "Songs"}`,
+    },
     cookieBrowser: "Browser für YouTube-Cookies",
     cookieBrowserHint:
       "yt-dlp nutzt die Cookies dieses Browsers, um YouTube-Bot-Schutz zu umgehen. Du solltest dort in YouTube eingeloggt sein.",
@@ -584,6 +595,7 @@ export const de = {
     relativeHint: "Die Datei ist im RELATIVE-Format und wird so auch wieder gespeichert.",
   },
   library: {
+    forgetEntry: "Eintrag vergessen",
     offline: "Offline",
     label: "Bibliotheksprüfung",
     inspect: "Gültigkeit & Duplikate prüfen",
@@ -712,6 +724,9 @@ export const de = {
       usdbLoginRequired: "Bitte zuerst bei USDB anmelden.",
       usdbUnknownSong: "Kein bekannter USDB-Song.",
       usdbCheckFirst: "Bitte zuerst die aktuelle USDB-Fassung prüfen.",
+      nested: "Dieser Ordner liegt in einem Bibliotheksordner oder enthält einen. Songs würden sonst doppelt gezählt.",
+      duplicate: "Dieser Ordner ist schon in der Bibliothek.",
+      lastRoot: "Der letzte Bibliotheksordner lässt sich nicht entfernen.",
       melodyManiaMissing: "Melody Mania wurde nicht gefunden. Bitte das Spiel einmal starten.",
       analysisCancelled: "Analyse abgebrochen.",
       analysisTimeout:

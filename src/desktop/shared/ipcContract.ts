@@ -64,6 +64,14 @@ export type CoverSuche = {
   thumbnailUrl?: string;
 };
 
+/** One library folder as Settings lists it. */
+export type LibraryRootInfo = {
+  id: string;
+  path: string;
+  online: boolean;
+  songCount: number;
+};
+
 export type SearchRequest = {
   artist: string;
   title: string;
@@ -260,6 +268,11 @@ export const INVOKE_CHANNELS = [
   "library:usdbCheck",
   "library:usdbApply",
   "library:forgetEntry",
+  "library:roots",
+  "library:addRoot",
+  "library:setRootPath",
+  "library:setDownloadRoot",
+  "library:removeRoot",
   "search:preview",
   "usdb:search",
   "download:single",
@@ -430,6 +443,14 @@ export type UltrastarApi = {
    * newest stays. Never touches files.
    */
   libraryForgetEntry: (songDir: string) => Promise<void>;
+  libraryRoots: () => Promise<LibraryRootInfo[]>;
+  /** Rejects with "nested" or "duplicate"; so does librarySetRootPath. */
+  libraryAddRoot: (path: string) => Promise<void>;
+  /** For a changed drive letter; the entries stay with the folder. */
+  librarySetRootPath: (id: string, path: string) => Promise<void>;
+  librarySetDownloadRoot: (id: string) => Promise<void>;
+  /** Files and entries stay. Rejects with "lastRoot" for the only folder. */
+  libraryRemoveRoot: (id: string) => Promise<void>;
   queueAdd: (songs: Song[]) => Promise<QueueAddResult>;
   queueRemove: (apiId: number) => Promise<void>;
   queueClear: () => Promise<void>;

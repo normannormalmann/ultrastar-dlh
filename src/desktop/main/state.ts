@@ -116,7 +116,7 @@ class AppState {
   }
 
   get downloadDir(): string {
-    return this.config?.downloadDir ?? join(process.cwd(), "songs");
+    return this.config?.downloadDir || join(process.cwd(), "songs");
   }
   get browser(): string {
     return this.config?.browser ?? "edge";
@@ -364,21 +364,26 @@ class AppState {
   /**
    * Saves settings. The library fields are normalized in the same save:
    * a changed downloadDir becomes (or selects) the download root. When the
-   * root list changed, the library is loaded again.
+   * root list changed (or `reload` asks for it), the library is loaded again.
+   * A function gets the current config under the config lock and may throw to
+   * refuse. `beforeLoad` runs under the library lock, right before that load.
    */
-  async saveConfigAndApply(config: AppConfig): Promise<void> {
+  async saveConfigAndApply(
+    change: AppConfig | ((current: AppConfig | null) => AppConfig),
+    options: { beforeLoad?: () => Promise<void>; reload?: boolean } = {},
+  ): Promise<void> {
     const rootsChanged = await this.#withConfigLock(async () => {
       const rootsBefore = JSON.stringify(this.roots);
       const { config: normalized } = normalizeLibraryConfig({
         ...this.config,
-        ...config,
+        ...(typeof change === "function" ? change(this.config) : change),
       });
       this.config = await Effect.runPromise(saveConfig(normalized));
       broadcast("event:config", this.config);
       return JSON.stringify(this.roots) !== rootsBefore;
     });
-    if (rootsChanged)
-      await reloadWithProgress().catch((error) =>
+    if (rootsChanged || options.reload)
+      await reloadWithProgress(options.beforeLoad).catch((error) =>
         broadcast("event:error", { context: "library", message: String(error) }),
       );
   }
@@ -395,6 +400,8 @@ export const reloadDownloadedEntries = (
   onProgress?: (p: { current: number; total: number }) => void,
   /** Tests only: e.g. a MigrateFs that holds the migration. */
   testOptions: Partial<LibraryLoadOptions> = {},
+  /** A write to downloaded.json this load must see; same lock. */
+  beforeLoad?: () => Promise<void>,
 ): Promise<void> =>
   state.withLibraryLock(async () => {
     state.setLibraryLoading(true);
@@ -402,11 +409,15 @@ export const reloadDownloadedEntries = (
       // Published before the migration reads the roots. The load never
       // writes state.config itself, so a Settings save during it stands.
       await state.normalizeConfig();
-      const loaded = await loadLibrary(state.config, {
-        logDir: join(app.getPath("userData"), "logs"),
-        onProgress,
-        ...testOptions,
-      }).catch((error: unknown) => {
+      const load = async () => {
+        await beforeLoad?.();
+        return loadLibrary(state.config, {
+          logDir: join(app.getPath("userData"), "logs"),
+          onProgress,
+          ...testOptions,
+        });
+      };
+      const loaded = await load().catch((error: unknown) => {
         state.markLibraryStale();
         throw error;
       });
@@ -419,10 +430,14 @@ export const reloadDownloadedEntries = (
   });
 
 /** reloadDownloadedEntries with its progress sent to the window. */
-export const reloadWithProgress = async (): Promise<void> => {
+export const reloadWithProgress = async (
+  beforeLoad?: () => Promise<void>,
+): Promise<void> => {
   try {
-    await reloadDownloadedEntries((p) =>
-      broadcast("event:libraryRefreshProgress", p),
+    await reloadDownloadedEntries(
+      (p) => broadcast("event:libraryRefreshProgress", p),
+      {},
+      beforeLoad,
     );
   } finally {
     broadcast("event:libraryRefreshProgress", null);

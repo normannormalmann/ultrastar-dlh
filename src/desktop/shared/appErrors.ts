@@ -38,6 +38,10 @@ export const APP_ERROR_CODES = [
   "usdbUnknownSong",
   "usdbCheckFirst",
   "melodyManiaMissing",
+  // Library folders (Settings).
+  "nested",
+  "duplicate",
+  "lastRoot",
   // Thrown by core/ itself, see core/codedError.ts.
   ...CORE_ERROR_CODES,
 ] as const;
