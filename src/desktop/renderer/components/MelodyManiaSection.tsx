@@ -1,4 +1,4 @@
-import { Download, Keyboard, RefreshCw } from "lucide-react";
+import { Download, Keyboard, RefreshCw, SlidersVertical } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type {
   MelodyManiaInstallResult,
@@ -104,6 +104,10 @@ export const MelodyManiaSection = () => {
       <p className="muted" style={{ marginTop: 8 }}>
         <Keyboard size={14} aria-hidden style={{ verticalAlign: "-2px" }} />{" "}
         {m.keys}
+      </p>
+      <p className="muted" style={{ marginTop: 4 }}>
+        <SlidersVertical size={14} aria-hidden style={{ verticalAlign: "-2px" }} />{" "}
+        {m.midi}
       </p>
       {error && <div className="error-banner">{error}</div>}
     </>

@@ -1,10 +1,15 @@
-import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { atomicWrite } from "../storage/atomicFile.ts";
 
-/** Folder name of the mod; Melody Mania lists enabled mods by this name. */
-export const MOD_NAME = "VocalsHotkeys";
+/**
+ * Folder names of the mods, each a folder under the bundled `melody-mania-mod`
+ * and under the game's Mods; Melody Mania lists enabled mods by these names.
+ * VocalsHotkeys holds the logic, VocalsMidi reads MIDI controllers for it
+ * (a mod of its own: it needs mscorlib, which hides most types from its code).
+ */
+export const MOD_NAMES = ["VocalsHotkeys", "VocalsMidi"] as const;
 
 const SETTINGS_FILE = "Settings.json";
 const BACKUP_FILE = "Settings.json.bak-dlh";
@@ -80,12 +85,13 @@ const modVersion = (modDir: string) =>
     Effect.map((text) => (text ? (/^version:\s*(\S+)/m.exec(text)?.[1] ?? null) : null)),
   );
 
+/** True when every mod is listed in EnabledMods. */
 const isEnabled = (dataDir: string) =>
   readText(join(dataDir, SETTINGS_FILE)).pipe(
     Effect.map((text) => {
       if (!text) return false;
-      const match = ENABLED_MODS.exec(text);
-      return match ? (match[2] ?? "").includes(`"${MOD_NAME}"`) : false;
+      const listed = ENABLED_MODS.exec(text)?.[2] ?? "";
+      return MOD_NAMES.every((name) => listed.includes(`"${name}"`));
     }),
   );
 
@@ -95,32 +101,51 @@ const exists = (path: string) =>
     Effect.orElseSucceed(() => false),
   );
 
-/** Where the mod stands in the game's data folder. Never fails. */
+/**
+ * Where the mods stand in the game's data folder, as one: not installed when
+ * any is missing, outdated when any differs from the bundle. Never fails.
+ */
 export const modStatus = (
   dataDir: string,
-  bundledModDir: string,
+  bundledRoot: string,
 ): Effect.Effect<ModStatus> =>
   Effect.gen(function* () {
     if (!(yield* exists(dataDir))) return { state: "gameMissing", enabled: false };
     const enabled = yield* isEnabled(dataDir);
-    const installed = yield* modVersion(join(dataDir, "Mods", MOD_NAME));
-    if (installed === null) return { state: "notInstalled", enabled };
-    const bundled = yield* modVersion(bundledModDir);
-    return { state: installed === bundled ? "installed" : "outdated", enabled };
+    let outdated = false;
+    for (const name of MOD_NAMES) {
+      const installed = yield* modVersion(join(dataDir, "Mods", name));
+      if (installed === null) return { state: "notInstalled", enabled };
+      if (installed !== (yield* modVersion(join(bundledRoot, name)))) outdated = true;
+    }
+    return { state: outdated ? "outdated" : "installed", enabled };
   });
 
-/** Copies the bundled mod into the game's Mods folder, replacing an older copy. */
+/**
+ * Copies the bundled mods into the game's Mods folder. Each mod folder ends
+ * up holding exactly the bundled files: the game compiles every .cs file in
+ * it, so a file an older version left behind would still run.
+ */
 export const installMod = (
   dataDir: string,
-  bundledModDir: string,
+  bundledRoot: string,
 ): Effect.Effect<void, { code: "copyFailed" }> =>
   Effect.tryPromise({
     try: async () => {
-      const target = join(dataDir, "Mods", MOD_NAME);
-      await mkdir(target, { recursive: true });
-      for (const entry of await readdir(bundledModDir, { withFileTypes: true })) {
-        if (entry.isFile()) {
-          await copyFile(join(bundledModDir, entry.name), join(target, entry.name));
+      for (const name of MOD_NAMES) {
+        const source = join(bundledRoot, name);
+        const target = join(dataDir, "Mods", name);
+        const files = (await readdir(source, { withFileTypes: true }))
+          .filter((entry) => entry.isFile())
+          .map((entry) => entry.name);
+        await mkdir(target, { recursive: true });
+        for (const entry of await readdir(target, { withFileTypes: true })) {
+          if (entry.isFile() && !files.includes(entry.name)) {
+            await rm(join(target, entry.name));
+          }
+        }
+        for (const file of files) {
+          await copyFile(join(source, file), join(target, file));
         }
       }
     },
@@ -128,16 +153,19 @@ export const installMod = (
   });
 
 /**
- * Lists the mod in the game's EnabledMods. Only call while Melody Mania is
+ * Lists the mods in the game's EnabledMods. Only call while Melody Mania is
  * closed: the game rewrites Settings.json when it exits. The first call keeps
- * the user's original file as a backup. True when the mod is listed afterwards.
+ * the user's original file as a backup. True when all are listed afterwards.
  */
 export const enableMod = (dataDir: string): Effect.Effect<boolean> =>
   Effect.gen(function* () {
     const path = join(dataDir, SETTINGS_FILE);
     const text = yield* readText(path);
     if (text === null) return false;
-    const next = withModEnabled(text, MOD_NAME);
+    let next: string | null = text;
+    for (const name of MOD_NAMES) {
+      next = next === null ? null : withModEnabled(next, name);
+    }
     if (next === null) return false;
     if (next === text) return true;
     const backup = join(dataDir, BACKUP_FILE);
