@@ -182,6 +182,27 @@ test("nothing found: no write, no backup, file unchanged", async () => {
   ).rejects.toThrow();
 });
 
+test("a second load that only finds nothing again writes no log", async () => {
+  const root = await libraryWithSong("lib-rerun");
+  await writeEntries([
+    entry({ songDir: join(root, "Abba - Tiger") }),
+    entry({ apiId: 2, songDir: "J:\\Nowhere\\Lost - Song", dirName: "Lost - Song" }),
+  ]);
+  const firstLogs = join(base, "logs-rerun-first");
+  const first = await loadLibrary(config(root), { logDir: firstLogs, now: NOW });
+  expect(await readdir(firstLogs)).toHaveLength(1);
+
+  const secondLogs = join(base, "logs-rerun-second");
+  const second = await loadLibrary(first.config, {
+    logDir: secondLogs,
+    now: NOW,
+  });
+  // The lost entry still lacks a root, so the migration ran, but changed nothing.
+  expect(second.migration?.wrote).toBe(false);
+  expect(second.migration?.report.notFound).toBe(1);
+  await expect(readdir(secondLogs)).rejects.toThrow();
+});
+
 test("an unplugged root keeps its entries, offline", async () => {
   const root = join(base, "unplugged-drive");
   await writeEntries([entry({ songDir: join(root, "Abba - Tiger") })]);

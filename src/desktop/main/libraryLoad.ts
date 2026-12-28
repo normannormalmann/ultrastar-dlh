@@ -122,21 +122,23 @@ export const loadLibrary = async (
       entries = result.entries;
     }
     migration = { report, wrote: changed };
-    await writeMigrationLog(options.logDir, now(), [
-      `${now().toISOString()} library migration`,
-      ...roots.map(
-        (root) =>
-          `root ${root.id}: ${root.path} (${online.has(root.id) ? "online" : "offline"})`,
-      ),
-      `entries ${result.entries.length}: assigned ${report.assigned}, found ${report.found}, not found ${report.notFound}`,
-      `downloaded.json ${changed ? "written" : "unchanged"}${backupCreated ? ", backup downloaded.json.before-1.9.0 created" : ""}`,
-      ...(report.notFoundSamples.length > 0
-        ? [
-            "not found (first entries):",
-            ...report.notFoundSamples.map((dir) => `  ${dir}`),
-          ]
-        : []),
-    ]).catch((error) => console.error("Migration log failed:", error));
+    // A rerun over entries that stay notFound changes nothing: no log.
+    if (changed || backupCreated)
+      await writeMigrationLog(options.logDir, now(), [
+        `${now().toISOString()} library migration`,
+        ...roots.map(
+          (root) =>
+            `root ${root.id}: ${root.path} (${online.has(root.id) ? "online" : "offline"})`,
+        ),
+        `entries ${result.entries.length}: assigned ${report.assigned}, found ${report.found}, not found ${report.notFound}`,
+        `downloaded.json ${changed ? "written" : "unchanged"}${backupCreated ? ", backup downloaded.json.before-1.9.0 created" : ""}`,
+        ...(report.notFoundSamples.length > 0
+          ? [
+              "not found (first entries):",
+              ...report.notFoundSamples.map((dir) => `  ${dir}`),
+            ]
+          : []),
+      ]).catch((error) => console.error("Migration log failed:", error));
   }
 
   return {
