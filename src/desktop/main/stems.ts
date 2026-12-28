@@ -265,7 +265,7 @@ export const createStems = (deps: StemsDeps) => {
     } else {
       await rm(deps.stateFile(), { force: true });
     }
-    // Before the event: the renderer plans again on it, and that one stays.
+    // Before the event, so nobody reacting to it still reads the old summary.
     forgetPlan();
     deps.broadcast("event:stemsFinished", {
       done: final.done.length,

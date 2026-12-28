@@ -51,9 +51,16 @@ export const StemTools = () => {
       window.ultrastar.on("event:stemsFinished", (finished) => {
         setStarting(false);
         setResult(finished);
-        void loadPlan();
+        // The run changed the disk; scanning again is up to the button.
+        setLast(null);
       }),
-    [loadPlan],
+    [],
+  );
+
+  // A reloaded library (main sends the full list) outdates the summary too.
+  useEffect(
+    () => window.ultrastar.on("event:downloadedChanged", () => setLast(null)),
+    [],
   );
 
   const start = async () => {

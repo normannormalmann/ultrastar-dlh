@@ -557,7 +557,7 @@ test("lastPlanIsClearedAfterRun", async () => {
     broadcast: (channel) => {
       if (channel !== "event:stemsFinished") return;
       atFinish = ctx.stems.lastPlan();
-      // The renderer plans again on this event; that plan must survive.
+      // A plan asked for once the run is over must be remembered.
       replanned = ctx.stems.plan();
     },
   });
