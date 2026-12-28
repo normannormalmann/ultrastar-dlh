@@ -459,3 +459,52 @@ test("the inspect handler reports progress and ends with null", async () => {
   expect(events[0]).toEqual({ phase: "walking", current: 0 });
   expect(events.at(-1)).toBeNull();
 });
+
+const recordSource = (content: string): Promise<void> =>
+  writeFile(join(root, "Abba_-_Tiger", "usdbSource.json"), content);
+
+test("keepsTheIdRecordedInUsdbSource", async () => {
+  // apiId 1 is the older entry, 7 the newer one.
+  await doubled();
+  await recordSource(JSON.stringify({ apiId: 1 }));
+  await state.forgetEntry(join(root, "Abba_-_Tiger"));
+  expect((await readEntries()).map((e) => e.apiId)).toEqual([1, 2]);
+  expect(state.downloaded.map((e) => e.apiId)).toEqual([1]);
+
+  await doubled();
+  expect(await state.forgetDuplicates()).toEqual({ folders: 1, removed: 1 });
+  expect((await readEntries()).map((e) => e.apiId)).toEqual([1, 2]);
+
+  await doubled();
+  await state.withDirectWriter(() => state.forgetDuplicates());
+  expect((await readEntries()).map((e) => e.apiId)).toEqual([1, 2]);
+
+  await doubled();
+  await state.withDirectWriter(() =>
+    state.forgetEntry(join(root, "Abba_-_Tiger")),
+  );
+  expect((await readEntries()).map((e) => e.apiId)).toEqual([1, 2]);
+});
+
+test("an unreadable usdbSource.json leaves the usual order", async () => {
+  await doubled();
+  await recordSource("{ broken");
+  await state.forgetDuplicates();
+  expect((await readEntries()).map((e) => e.apiId)).toEqual([2, 7]);
+});
+
+test("forgetDuplicatesSkipsAllMissingFolders", async () => {
+  const gone = [lost(), { ...lost(), apiId: 8 }];
+  await writeFile(
+    await dataFile("downloaded.json"),
+    JSON.stringify([entry(), ...gone]),
+  );
+  await reloadDownloadedEntries();
+  sent.length = 0;
+  expect(await state.forgetDuplicates()).toEqual({ folders: 0, removed: 0 });
+  expect(
+    await state.withDirectWriter(() => state.forgetDuplicates()),
+  ).toEqual({ folders: 0, removed: 0 });
+  expect(sent).toEqual([]);
+  expect((await readEntries()).map((e) => e.apiId)).toEqual([1, 2, 8]);
+});

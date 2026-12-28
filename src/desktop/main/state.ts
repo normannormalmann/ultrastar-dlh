@@ -26,8 +26,10 @@ import {
   rootForPath,
 } from "../../core/library/libraryRoots.ts";
 import {
+  nodeMigrateFs,
   type ResolvedEntry,
   resolveEntries,
+  usdbApiId,
 } from "../../core/library/migrateEntries.ts";
 import {
   collapseEntries,
@@ -59,6 +61,23 @@ export const broadcast = <C extends EventChannel>(
   for (const win of BrowserWindow.getAllWindows()) {
     win.webContents.send(channel, payload);
   }
+};
+
+/**
+ * The apiId each folder's usdbSource.json records, by pathKey. Read only
+ * where the entries disagree; absent or unreadable files are left out.
+ */
+const recordedUsdbIds = async (
+  folders: readonly (readonly ResolvedEntry[])[],
+): Promise<Map<string, number>> => {
+  const ids = new Map<string, number>();
+  for (const list of folders) {
+    const [first] = list;
+    if (!first || list.every((e) => e.apiId === first.apiId)) continue;
+    const apiId = await usdbApiId(nodeMigrateFs, first.songDir);
+    if (apiId !== null) ids.set(pathKey(first.songDir), apiId);
+  }
+  return ids;
 };
 
 class AppState {
@@ -335,7 +354,11 @@ class AppState {
   forgetEntry(songDir: string): Promise<void> {
     return this.withLibraryLock(async () => {
       const shown = this.#index.entryFor(songDir);
-      const { kept, removed } = this.#index.forget(songDir);
+      const recorded = await recordedUsdbIds([this.#index.entriesOf(songDir)]);
+      const { kept, removed } = this.#index.forget(
+        songDir,
+        recorded.get(pathKey(songDir)),
+      );
       if (removed > 0)
         broadcast("event:downloadedDelta", {
           upsert: kept && !kept.missing ? [kept] : [],
@@ -350,10 +373,12 @@ class AppState {
     });
   }
 
-  /** forgetEntry for every doubled folder: one write, one list. */
+  /** forgetEntry for every folder duplicates() reports: one write, one list. */
   forgetDuplicates(): Promise<{ folders: number; removed: number }> {
     return this.withLibraryLock(async () => {
-      const result = this.#index.forgetDuplicates();
+      const result = this.#index.forgetDuplicates(
+        await recordedUsdbIds(this.#index.duplicates()),
+      );
       if (result.removed > 0)
         broadcast("event:downloadedChanged", this.downloaded);
       if (this.#indexLoaded && this.#directWriters === 0) {
@@ -368,14 +393,14 @@ class AppState {
   /**
    * The fallback of the forget calls, like that of upsertDownloaded:
    * read-modify-write. Entries are matched by the folder they resolve to, as
-   * the index does; without onlyKey every folder is collapsed.
+   * the index does; without onlyKey every folder with two or more present
+   * entries is collapsed.
    */
   async #collapseOnDisk(
     onlyKey?: string,
   ): Promise<{ folders: number; removed: number }> {
     let result = { folders: 0, removed: 0 };
-    const collapse = (existing: DownloadedEntry[]): DownloadedEntry[] => {
-      const resolved = resolveEntries(existing, this.roots, this.onlineRoots);
+    const foldersOf = (resolved: ResolvedEntry[]): ResolvedEntry[][] => {
       const folders = new Map<string, ResolvedEntry[]>();
       for (const entry of resolved) {
         const key = pathKey(entry.songDir);
@@ -384,10 +409,25 @@ class AppState {
         if (list) list.push(entry);
         else folders.set(key, [entry]);
       }
+      return [...folders.values()].filter(
+        (list) =>
+          onlyKey !== undefined ||
+          list.filter((entry) => !entry.missing).length > 1,
+      );
+    };
+    const stored = await Effect.runPromise(loadDownloadedEntries);
+    const recorded = await recordedUsdbIds(
+      foldersOf(resolveEntries(stored, this.roots, this.onlineRoots)),
+    );
+    const collapse = (existing: DownloadedEntry[]): DownloadedEntry[] => {
+      const resolved = resolveEntries(existing, this.roots, this.onlineRoots);
       const drop = new Set<ResolvedEntry>();
       const donors = new Map<ResolvedEntry, ResolvedEntry[]>();
-      for (const list of folders.values()) {
-        const plan = collapseEntries(list);
+      for (const list of foldersOf(resolved)) {
+        const plan = collapseEntries(
+          list,
+          recorded.get(pathKey((list[0] as ResolvedEntry).songDir)),
+        );
         if (!plan) continue;
         for (const entry of plan.dropped) drop.add(entry);
         donors.set(plan.original, plan.dropped);
@@ -402,7 +442,6 @@ class AppState {
         return [dropped ? fillFromDropped(entry, dropped) : entry];
       });
     };
-    const stored = await Effect.runPromise(loadDownloadedEntries);
     if (collapse(stored) !== stored)
       await Effect.runPromise(updateDownloadedEntries(collapse));
     return result;

@@ -115,7 +115,10 @@ const same = (header: string | undefined, value: string): boolean => {
 };
 
 /** usdbSource.json's apiId, or null when the file is absent or unreadable. */
-const usdbApiId = async (fs: MigrateFs, dir: string): Promise<number | null> => {
+export const usdbApiId = async (
+  fs: MigrateFs,
+  dir: string,
+): Promise<number | null> => {
   const bytes = await fs.readText(join(dir, USDB_SOURCE_FILE));
   if (bytes === null) return null;
   try {

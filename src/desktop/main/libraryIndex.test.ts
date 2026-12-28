@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { join, resolve } from "node:path";
 import type { ResolvedEntry } from "../../core/library/migrateEntries.ts";
+import { pathKey } from "../../core/library/inspect.ts";
 import { LibraryIndex } from "./libraryIndex.ts";
 
 const ROOT = resolve("library-index-test-root");
@@ -224,6 +225,19 @@ describe("forget rule", () => {
     expect(kept.year).toBeUndefined();
   });
 
+  test("keepsTheIdRecordedInUsdbSource", () => {
+    const recorded = entry({ apiId: 12 });
+    const newer = entry({ apiId: 13, downloadedAt: "2026-05-01T00:00:00.000Z" });
+    const index = new LibraryIndex([newer, recorded]);
+    expect(index.forget(recorded.songDir, 12).kept).toEqual(recorded);
+    // An id no entry has changes nothing about the order.
+    const other = new LibraryIndex([newer, recorded]);
+    expect(other.forget(recorded.songDir, 99).kept).toEqual(newer);
+    const bulk = new LibraryIndex([newer, recorded]);
+    bulk.forgetDuplicates(new Map([[pathKey(recorded.songDir), 12]]));
+    expect(bulk.all()).toEqual([recorded]);
+  });
+
   test("forgetDuplicates collapses every doubled folder, keeping file order", () => {
     const a1 = entry({ apiId: 1 });
     const single = entry({ apiId: 2, songDir: join(ROOT, "B") });
@@ -231,8 +245,8 @@ describe("forget rule", () => {
     const c1 = entry({ apiId: 3, songDir: join(ROOT, "C"), missing: true });
     const c2 = entry({ apiId: 4, songDir: join(ROOT, "C"), missing: true });
     const index = new LibraryIndex([a1, single, a2, c1, c2]);
-    expect(index.forgetDuplicates()).toEqual({ folders: 2, removed: 2 });
-    expect(index.all()).toEqual([a1, single, c1]);
+    expect(index.forgetDuplicates()).toEqual({ folders: 1, removed: 1 });
+    expect(index.all()).toEqual([a1, single, c1, c2]);
     expect(index.forgetDuplicates()).toEqual({ folders: 0, removed: 0 });
   });
 });

@@ -20,9 +20,18 @@ const newest = (list: ResolvedEntry[]): ResolvedEntry | undefined => {
   return best;
 };
 
-/** Better to keep: present over missing, then a USDB id, then newer. */
-const beats = (a: ResolvedEntry, b: ResolvedEntry): boolean => {
+/**
+ * Better to keep: present over missing, then the id the folder's
+ * usdbSource.json records, then a USDB id, then newer.
+ */
+const beats = (
+  a: ResolvedEntry,
+  b: ResolvedEntry,
+  recordedId: number | undefined,
+): boolean => {
   if (!a.missing !== !b.missing) return !a.missing;
+  if ((a.apiId === recordedId) !== (b.apiId === recordedId))
+    return a.apiId === recordedId;
   if (a.apiId > 0 !== b.apiId > 0) return a.apiId > 0;
   return a.downloadedAt > b.downloadedAt;
 };
@@ -75,13 +84,15 @@ export const fillFromDropped = <E extends DownloadedEntry>(
 /**
  * What "forget" does with the stored entries of one folder: `original` stays,
  * as `kept` (filled), and `dropped` goes. None for a single entry.
+ * recordedId is the apiId from the folder's usdbSource.json, if readable.
  */
 export const collapseEntries = <E extends ResolvedEntry>(
   list: readonly E[],
+  recordedId?: number,
 ): { original: E; kept: E; dropped: E[] } | undefined => {
   if (list.length < 2) return undefined;
   const original = list.reduce((best, entry) =>
-    beats(entry, best) ? entry : best,
+    beats(entry, best, recordedId) ? entry : best,
   );
   const dropped = list.filter((entry) => entry !== original);
   return { original, kept: fillFromDropped(original, dropped), dropped };
@@ -146,24 +157,45 @@ export class LibraryIndex {
    * Drops the surplus entries of a folder (rule: collapseEntries). A folder
    * with a single entry keeps it. Files are never touched.
    */
-  forget(songDir: string): { kept: ResolvedEntry | undefined; removed: number } {
-    const { kept, removed } = this.#collapse([pathKey(songDir)]);
+  forget(
+    songDir: string,
+    recordedId?: number,
+  ): { kept: ResolvedEntry | undefined; removed: number } {
+    const key = pathKey(songDir);
+    const recorded = new Map<string, number>();
+    if (recordedId !== undefined) recorded.set(key, recordedId);
+    const { kept, removed } = this.#collapse([key], recorded);
     return { kept: kept[0], removed };
   }
 
-  /** forget for every folder with two or more entries, in one pass. */
-  forgetDuplicates(): { folders: number; removed: number } {
-    const { kept, removed } = this.#collapse([...this.#byKey.keys()]);
+  /**
+   * forget for every folder duplicates() reports, in one pass. recorded maps
+   * a folder's pathKey to the apiId in its usdbSource.json.
+   */
+  forgetDuplicates(recorded: ReadonlyMap<string, number> = new Map()): {
+    folders: number;
+    removed: number;
+  } {
+    const keys = this.duplicates().map((group) =>
+      pathKey((group[0] as ResolvedEntry).songDir),
+    );
+    const { kept, removed } = this.#collapse(keys, recorded);
     return { folders: kept.length, removed };
   }
 
-  #collapse(keys: string[]): { kept: ResolvedEntry[]; removed: number } {
+  #collapse(
+    keys: string[],
+    recorded: ReadonlyMap<string, number>,
+  ): { kept: ResolvedEntry[]; removed: number } {
     const kept: ResolvedEntry[] = [];
     /** Entry in #all to its successor; null drops it. */
     const changes = new Map<ResolvedEntry, ResolvedEntry | null>();
     let removed = 0;
     for (const key of keys) {
-      const plan = collapseEntries(this.#byKey.get(key) ?? []);
+      const plan = collapseEntries(
+        this.#byKey.get(key) ?? [],
+        recorded.get(key),
+      );
       if (!plan) continue;
       for (const entry of plan.dropped) {
         this.#count(entry, -1);
@@ -181,6 +213,11 @@ export class LibraryIndex {
     });
     this.#visible = null;
     return { kept, removed };
+  }
+
+  /** Every stored entry of a folder, missing ones included. */
+  entriesOf(songDir: string): readonly ResolvedEntry[] {
+    return this.#byKey.get(pathKey(songDir)) ?? [];
   }
 
   /** Every stored entry, file order. Do not mutate. */
