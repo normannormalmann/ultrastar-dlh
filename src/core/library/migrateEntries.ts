@@ -96,10 +96,23 @@ const candidatesOf = (entry: DownloadedEntry): string[] => {
   return candidates;
 };
 
-const same = (a: string | undefined, b: string): boolean =>
-  a !== undefined &&
-  a.trim().normalize("NFC").toLowerCase() ===
-    b.trim().normalize("NFC").toLowerCase();
+const comparable = (value: string): string =>
+  value.trim().normalize("NFC").toLowerCase();
+
+/**
+ * Header value against entry value. An older writer cut header values at
+ * the first ":" ("12:51" stored as "#TITLE:12"), so the entry value cut
+ * there matches too, unless that cut leaves nothing.
+ */
+const same = (header: string | undefined, value: string): boolean => {
+  if (header === undefined) return false;
+  const stored = comparable(header);
+  if (stored === comparable(value)) return true;
+  const colon = value.indexOf(":");
+  if (colon < 0) return false;
+  const cut = comparable(value.slice(0, colon));
+  return cut !== "" && stored === cut;
+};
 
 /** usdbSource.json's apiId, or null when the file is absent or unreadable. */
 const usdbApiId = async (fs: MigrateFs, dir: string): Promise<number | null> => {

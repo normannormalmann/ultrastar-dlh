@@ -222,6 +222,46 @@ test("acceptsMatchingTxtOtherThanSongTxt", async () => {
   expect(report.found).toBe(1);
 });
 
+test("acceptsHeaderTruncatedAtColon", async () => {
+  const path = await tempDir();
+  // An older writer cut header values at the first ":".
+  await song(path, "Bitter - 12", { artist: "Bitter", title: "12" });
+  const { report } = await run(
+    [
+      entry({
+        artist: "Bitter:Sweet",
+        title: "12:51",
+        dirName: "Bitter - 12",
+        songDir: "J:\\Ultrastar\\Bitter - 12",
+      }),
+    ],
+    [{ id: "r1", path }],
+  );
+  expect(report.found).toBe(1);
+});
+
+test("rejectsTruncatedHeaderThatDiffersBeforeTheColon", async () => {
+  const path = await tempDir();
+  await song(path, "Abba - 12", { title: "13" });
+  const original = entry({
+    title: "12:51",
+    dirName: "Abba - 12",
+    songDir: "J:\\Ultrastar\\Abba - 12",
+  });
+  const { entries, report } = await run([original], [{ id: "r1", path }]);
+  expect(entries).toEqual([original]);
+  expect(report.notFound).toBe(1);
+
+  // An empty header never matches a value that starts with ":".
+  const emptyPath = await tempDir();
+  await song(emptyPath, "Abba - 12", { title: "" });
+  const empty = await run(
+    [entry({ title: ":51", dirName: "Abba - 12", songDir: "J:\\Ultrastar\\Abba - 12" })],
+    [{ id: "r1", path: emptyPath }],
+  );
+  expect(empty.report.notFound).toBe(1);
+});
+
 test("acceptsSongTxtWithMalformedBody", async () => {
   const path = await tempDir();
   await song(path, "Abba - Tiger", {
