@@ -181,3 +181,58 @@ describe("LibraryIndex", () => {
     expect(index.forget(join(ROOT, "nowhere"))).toEqual({ kept: undefined, removed: 0 });
   });
 });
+
+describe("forget rule", () => {
+  test("keepsTheUsdbIdOverANewerLocalId", () => {
+    const usdb = entry({ apiId: 12 });
+    const local = entry({ apiId: -5, downloadedAt: "2026-05-01T00:00:00.000Z" });
+    const index = new LibraryIndex([local, usdb]);
+    expect(index.forget(usdb.songDir)).toEqual({ kept: usdb, removed: 1 });
+    expect(index.all()).toEqual([usdb]);
+  });
+
+  test("a present entry wins over a missing one with a USDB id", () => {
+    const gone = entry({ apiId: 12, missing: true });
+    const present = entry({ apiId: -5 });
+    const index = new LibraryIndex([gone, present]);
+    expect(index.forget(present.songDir).kept).toEqual(present);
+  });
+
+  test("fillsMissingFieldsFromDroppedEntries", () => {
+    const kept = entry({ apiId: 12, genre: "Pop", language: "", explicit: false });
+    const older = entry({
+      apiId: -1,
+      downloadedAt: "2026-02-01T00:00:00.000Z",
+      language: "German",
+      year: 1980,
+      bpm: 100,
+    });
+    const newer = entry({
+      apiId: -2,
+      downloadedAt: "2026-03-01T00:00:00.000Z",
+      genre: "Rock",
+      year: 1990,
+      explicit: true,
+    });
+    const index = new LibraryIndex([older, kept, newer]);
+    const result = index.forget(kept.songDir);
+    expect(result.removed).toBe(2);
+    expect(index.all()).toEqual([
+      { ...kept, language: "German", year: 1990, bpm: 100 },
+    ]);
+    expect(index.visible()).toEqual(index.all());
+    expect(kept.year).toBeUndefined();
+  });
+
+  test("forgetDuplicates collapses every doubled folder, keeping file order", () => {
+    const a1 = entry({ apiId: 1 });
+    const single = entry({ apiId: 2, songDir: join(ROOT, "B") });
+    const a2 = entry({ apiId: -1, downloadedAt: "2026-05-01T00:00:00.000Z" });
+    const c1 = entry({ apiId: 3, songDir: join(ROOT, "C"), missing: true });
+    const c2 = entry({ apiId: 4, songDir: join(ROOT, "C"), missing: true });
+    const index = new LibraryIndex([a1, single, a2, c1, c2]);
+    expect(index.forgetDuplicates()).toEqual({ folders: 2, removed: 2 });
+    expect(index.all()).toEqual([a1, single, c1]);
+    expect(index.forgetDuplicates()).toEqual({ folders: 0, removed: 0 });
+  });
+});

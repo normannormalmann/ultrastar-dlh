@@ -73,7 +73,7 @@ Further down are these sections:
 
 **One-time migration in 1.9.0:** on the first start the app assigns every existing entry to its folder, even if the drive letter has changed since. With large collections this takes a moment, a progress bar shows where it is. Before its first change it saves the old list as `downloaded.json.before-1.9.0` next to `downloaded.json` (on Windows in `%LOCALAPPDATA%\ultrastar-cli\Cache`). Entries for which no folder is found are not deleted. If they live on a drive that is missing right now, add its folder and the app will assign them.
 
-If several entries point at the same folder, **"Check validity & duplicates"** reports a duplicate entry. **"Forget entry"** removes only the surplus list entry, never files.
+If several entries point at the same folder, **"Check validity & duplicates"** reports a duplicate entry. **"Forget entry"** removes only the surplus list entry, never files; **"Clean up all"** does the same for every affected folder at once, after asking.
 
 ## 3. Importing an existing collection
 

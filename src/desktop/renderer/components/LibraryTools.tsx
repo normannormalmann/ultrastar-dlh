@@ -7,6 +7,7 @@ import type {
 import type { UsdbUpdate } from "../../../core/library/usdbUpdates.ts";
 import { thrownErrorText } from "../errorText.ts";
 import { type Katalog, useT } from "../i18n/index.tsx";
+import { useIpcEvent } from "../hooks.ts";
 import { StemTools } from "./StemTools.tsx";
 
 type Update = UsdbUpdate & { proposedText?: string };
@@ -27,6 +28,108 @@ const issueKey = (issue: LibraryIssue): string =>
     issue.note ?? "",
   ].join("|");
 
+/** Progress of a running inspection, next to its button. */
+const InspectStatus = () => {
+  const t = useT();
+  const progress = useIpcEvent("event:inspectProgress", null);
+  if (!progress) return null;
+  const zahl = (n: number): string => n.toLocaleString(t.locale);
+  return (
+    <span role="status">
+      {progress.phase === "walking"
+        ? t.library.inspectWalking(zahl(progress.current))
+        : t.library.inspectChecking(
+            zahl(progress.current),
+            zahl(progress.total ?? 0),
+          )}
+    </span>
+  );
+};
+
+/**
+ * Folders with more than one list entry, apart from the file findings, with
+ * a bulk cleanup that asks once inside the button row.
+ */
+const DuplicateEntries = ({
+  issues,
+  disabled,
+  onForget,
+  onForgetAll,
+}: {
+  issues: LibraryIssue[];
+  disabled: boolean;
+  onForget: (songDir: string) => void;
+  onForgetAll: () => void;
+}) => {
+  const t = useT();
+  const [confirming, setConfirming] = useState(false);
+  const zahl = (n: number): string => n.toLocaleString(t.locale);
+  const surplus = issues.reduce(
+    (sum, issue) => sum + (issue.entries ?? 2) - 1,
+    0,
+  );
+  return (
+    <section className="library-duplicate-entries">
+      <h3>{t.library.duplicateEntries(zahl(issues.length))}</h3>
+      <p className="muted">{t.library.duplicateEntriesHint}</p>
+      <div className="row">
+        {confirming ? (
+          <>
+            <span>{t.library.confirmForgetAll(surplus, zahl(surplus))}</span>
+            <button
+              type="button"
+              className="btn small"
+              disabled={disabled}
+              onClick={() => {
+                setConfirming(false);
+                onForgetAll();
+              }}
+            >
+              {t.library.confirmYes}
+            </button>
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => setConfirming(false)}
+            >
+              {t.library.confirmNo}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="btn small"
+            disabled={disabled}
+            onClick={() => setConfirming(true)}
+          >
+            {t.library.forgetAll}
+          </button>
+        )}
+      </div>
+      <details open={issues.length <= 10}>
+        <summary>{t.library.showEntries}</summary>
+        <ul>
+          {issues.map((issue) => (
+            <li key={issueKey(issue)}>
+              {issueText(t, issue)}
+              <br />
+              <small>{issue.file}</small>{" "}
+              <button
+                type="button"
+                className="btn small"
+                disabled={disabled}
+                onClick={() => onForget(issue.songDir ?? "")}
+              >
+                {t.library.forgetEntry}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </section>
+  );
+};
+
 export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
   const t = useT();
   const [report, setReport] = useState<LibraryReport | null>(null);
@@ -41,6 +144,9 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
   const [limit, setLimit] = useState(100);
   const [applying, setApplying] = useState<string | null>(null);
   const [forgetting, setForgetting] = useState(false);
+  const [cleaned, setCleaned] = useState<number | null>(null);
+  // Also true when the run was started before the view was left.
+  const inspecting = useIpcEvent("event:inspectProgress", null) !== null;
   const cancel = useRef(false);
   useEffect(
     () => () => {
@@ -58,6 +164,7 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
   const inspect = async () => {
     setBusy(true);
     setError("");
+    setCleaned(null);
     try {
       setReport(await window.ultrastar.libraryInspect());
       setLimit(100);
@@ -116,6 +223,31 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
       setForgetting(false);
     }
   };
+  const forgetAll = async () => {
+    setForgetting(true);
+    setError("");
+    try {
+      const { removed } = await window.ultrastar.libraryForgetDuplicates();
+      setCleaned(removed);
+      setReport(
+        (previous) =>
+          previous && {
+            ...previous,
+            issues: previous.issues.filter(
+              (issue) => issue.code !== "duplicateEntry",
+            ),
+          },
+      );
+    } catch (e) {
+      setError(thrownErrorText(t, e));
+    } finally {
+      setForgetting(false);
+    }
+  };
+  const duplicateEntries =
+    report?.issues.filter((issue) => issue.code === "duplicateEntry") ?? [];
+  const issues =
+    report?.issues.filter((issue) => issue.code !== "duplicateEntry") ?? [];
   const apply = async (update: Update, keepLocal = false) => {
     if (!update.localRevision || !update.remoteRevision) return;
     setApplying(update.songDir);
@@ -142,11 +274,12 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
         <button
           type="button"
           className="btn"
-          disabled={busy}
+          disabled={busy || inspecting}
           onClick={() => void inspect()}
         >
-          {busy ? t.library.inspecting : t.library.inspect}
+          {busy || inspecting ? t.library.inspecting : t.library.inspect}
         </button>
+        <InspectStatus />
         <button
           type="button"
           className="btn"
@@ -183,35 +316,37 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
           <summary>
             {t.library.summary(
               report.scanned,
-              report.issues.length,
+              issues.length,
               report.duplicates.length,
             )}
           </summary>
-          {report.issues.length === 0 && <p>{t.library.noIssues}</p>}
+          {report.issues.length === 0 && cleaned === null && (
+            <p>{t.library.noIssues}</p>
+          )}
+          {cleaned !== null && (
+            <p role="status">
+              {t.library.cleaned(cleaned, cleaned.toLocaleString(t.locale))}
+            </p>
+          )}
+          {duplicateEntries.length > 0 && (
+            <DuplicateEntries
+              issues={duplicateEntries}
+              disabled={forgetting}
+              onForget={(songDir) => void forget(songDir)}
+              onForgetAll={() => void forgetAll()}
+            />
+          )}
           <ul>
-            {report.issues.slice(0, limit).map((issue) => (
+            {issues.slice(0, limit).map((issue) => (
               <li key={issueKey(issue)}>
                 <strong>{t.library.severity[issue.severity]}</strong>:{" "}
                 {issueText(t, issue)}
                 <br />
                 <small>{issue.file}</small>
-                {issue.code === "duplicateEntry" && issue.songDir && (
-                  <>
-                    {" "}
-                    <button
-                      type="button"
-                      className="btn small"
-                      disabled={forgetting}
-                      onClick={() => void forget(issue.songDir ?? "")}
-                    >
-                      {t.library.forgetEntry}
-                    </button>
-                  </>
-                )}
               </li>
             ))}
           </ul>
-          {report.issues.length > limit && (
+          {issues.length > limit && (
             <button
               type="button"
               className="btn"

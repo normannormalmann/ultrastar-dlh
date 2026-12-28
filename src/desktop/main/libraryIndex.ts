@@ -2,6 +2,7 @@ import type { Song } from "../../core/api/usdb/search.ts";
 import { sanitizeForPath } from "../../core/download/naming.ts";
 import { pathKey } from "../../core/library/inspect.ts";
 import type { ResolvedEntry } from "../../core/library/migrateEntries.ts";
+import type { DownloadedEntry } from "../../core/storage/downloaded.ts";
 
 const bump = <K>(counts: Map<K, number>, key: K, delta: number): void => {
   const next = (counts.get(key) ?? 0) + delta;
@@ -19,22 +20,71 @@ const newest = (list: ResolvedEntry[]): ResolvedEntry | undefined => {
   return best;
 };
 
+/** Better to keep: present over missing, then a USDB id, then newer. */
+const beats = (a: ResolvedEntry, b: ResolvedEntry): boolean => {
+  if (!a.missing !== !b.missing) return !a.missing;
+  if (a.apiId > 0 !== b.apiId > 0) return a.apiId > 0;
+  return a.downloadedAt > b.downloadedAt;
+};
+
+const OPTIONAL_FIELDS = [
+  "language",
+  "genre",
+  "edition",
+  "creator",
+  "year",
+  "bpm",
+  "realBpm",
+  "explicit",
+] as const;
+
+const blank = (value: unknown): boolean =>
+  value === undefined || value === null || value === "";
+
 /**
- * The entry "forget" keeps when several stored entries name one folder: the
- * newest present one (else the newest at all); none for a single entry.
+ * The kept entry with its empty optional fields filled from the dropped ones,
+ * newest first. Nothing is overwritten; returns `kept` itself when there is
+ * nothing to fill.
  */
-export const entryToKeep = <E extends ResolvedEntry>(list: E[]): E | undefined => {
-  if (list.length < 2) return undefined;
-  let best: E | undefined;
-  for (const entry of list) {
-    if (
-      !best ||
-      (best.missing && !entry.missing) ||
-      (!best.missing === !entry.missing && entry.downloadedAt > best.downloadedAt)
-    )
-      best = entry;
+export const fillFromDropped = <E extends DownloadedEntry>(
+  kept: E,
+  dropped: readonly DownloadedEntry[],
+): E => {
+  const donors = [...dropped].sort((a, b) =>
+    b.downloadedAt.localeCompare(a.downloadedAt),
+  );
+  const filled: Partial<Record<keyof DownloadedEntry, unknown>> = {};
+  for (const field of OPTIONAL_FIELDS) {
+    if (!blank(kept[field])) continue;
+    const donor = donors.find((entry) => !blank(entry[field]));
+    if (donor) filled[field] = donor[field];
   }
-  return best;
+  // Root and folder below it only travel together.
+  if (kept.rootId === undefined) {
+    const donor = donors.find((entry) => entry.rootId !== undefined);
+    if (donor) {
+      filled.rootId = donor.rootId;
+      filled.relDir = donor.relDir;
+    }
+  }
+  return Object.keys(filled).length > 0
+    ? ({ ...kept, ...filled } as E)
+    : kept;
+};
+
+/**
+ * What "forget" does with the stored entries of one folder: `original` stays,
+ * as `kept` (filled), and `dropped` goes. None for a single entry.
+ */
+export const collapseEntries = <E extends ResolvedEntry>(
+  list: readonly E[],
+): { original: E; kept: E; dropped: E[] } | undefined => {
+  if (list.length < 2) return undefined;
+  const original = list.reduce((best, entry) =>
+    beats(entry, best) ? entry : best,
+  );
+  const dropped = list.filter((entry) => entry !== original);
+  return { original, kept: fillFromDropped(original, dropped), dropped };
 };
 
 /**
@@ -93,20 +143,44 @@ export class LibraryIndex {
   }
 
   /**
-   * Drops the surplus entries of a folder: the one entryToKeep picks stays.
-   * A folder with a single entry keeps it. Files are never touched.
+   * Drops the surplus entries of a folder (rule: collapseEntries). A folder
+   * with a single entry keeps it. Files are never touched.
    */
   forget(songDir: string): { kept: ResolvedEntry | undefined; removed: number } {
-    const key = pathKey(songDir);
-    const list = this.#byKey.get(key);
-    if (!list || list.length < 2) return { kept: undefined, removed: 0 };
-    const kept = entryToKeep(list);
-    const dropped = new Set(list.filter((entry) => entry !== kept));
-    for (const entry of dropped) this.#count(entry, -1);
-    if (kept) this.#byKey.set(key, [kept]);
-    this.#all = this.#all.filter((entry) => !dropped.has(entry));
+    const { kept, removed } = this.#collapse([pathKey(songDir)]);
+    return { kept: kept[0], removed };
+  }
+
+  /** forget for every folder with two or more entries, in one pass. */
+  forgetDuplicates(): { folders: number; removed: number } {
+    const { kept, removed } = this.#collapse([...this.#byKey.keys()]);
+    return { folders: kept.length, removed };
+  }
+
+  #collapse(keys: string[]): { kept: ResolvedEntry[]; removed: number } {
+    const kept: ResolvedEntry[] = [];
+    /** Entry in #all to its successor; null drops it. */
+    const changes = new Map<ResolvedEntry, ResolvedEntry | null>();
+    let removed = 0;
+    for (const key of keys) {
+      const plan = collapseEntries(this.#byKey.get(key) ?? []);
+      if (!plan) continue;
+      for (const entry of plan.dropped) {
+        this.#count(entry, -1);
+        changes.set(entry, null);
+      }
+      changes.set(plan.original, plan.kept);
+      this.#byKey.set(key, [plan.kept]);
+      kept.push(plan.kept);
+      removed += plan.dropped.length;
+    }
+    if (removed === 0) return { kept, removed };
+    this.#all = this.#all.flatMap((entry) => {
+      const next = changes.get(entry);
+      return next === undefined ? [entry] : next === null ? [] : [next];
+    });
     this.#visible = null;
-    return { kept, removed: dropped.size };
+    return { kept, removed };
   }
 
   /** Every stored entry, file order. Do not mutate. */

@@ -587,6 +587,23 @@ export const es: Katalog = {
     relativeHint: "El archivo está en formato RELATIVE y se guarda de nuevo así.",
   },
   library: {
+    loading: "Cargando la biblioteca …",
+    loadingCount: (current: string, total: string) =>
+      `${current} de ${total} entradas`,
+    inspectWalking: (found: string) => `${found} carpetas encontradas`,
+    inspectChecking: (done: string, total: string) =>
+      `${done} de ${total} comprobadas`,
+    duplicateEntries: (n: string) => `Entradas duplicadas (${n})`,
+    duplicateEntriesHint:
+      "Solo se eliminan entradas de la lista de la biblioteca, nunca archivos.",
+    forgetAll: "Limpiar todo",
+    confirmForgetAll: (n: number, text: string) =>
+      n === 1 ? "¿Limpiar 1 entrada?" : `¿Limpiar ${text} entradas?`,
+    confirmYes: "Sí",
+    confirmNo: "Cancelar",
+    showEntries: "Mostrar entradas",
+    cleaned: (n: number, text: string) =>
+      n === 1 ? "1 entrada limpiada" : `${text} entradas limpiadas`,
     forgetEntry: "Olvidar entrada",
     offline: "Sin conexión",
     label: "Revisión de la biblioteca",

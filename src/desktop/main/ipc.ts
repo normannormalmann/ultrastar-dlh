@@ -113,6 +113,7 @@ import {
   state,
   eventState,
 } from "./state.ts";
+import { throttleProgress } from "./progressThrottle.ts";
 import {
   checkForUpdate,
   downloadUpdate,
@@ -303,19 +304,26 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
         "event:activeDownloads": state.activeDownloads,
         "event:downloadedChanged": state.downloaded,
       })[channel],
-    "library:inspect": async () =>
-      Effect.runPromise(
-        inspectLibrary(
-          state.onlineRootPaths(),
-          // Offline roots are not scanned: their folders are not "missing".
-          state.downloaded
-            .filter((entry) => !entry.offline && !entry.missing)
-            .map((entry) => entry.songDir),
-          state.libraryIndex
-            .duplicates()
-            .map((group) => group.map((entry) => entry.songDir)),
-        ),
-      ),
+    "library:inspect": async () => {
+      try {
+        return await Effect.runPromise(
+          inspectLibrary(
+            state.onlineRootPaths(),
+            // Offline roots are not scanned: their folders are not "missing".
+            state.downloaded
+              .filter((entry) => !entry.offline && !entry.missing)
+              .map((entry) => entry.songDir),
+            state.libraryIndex
+              .duplicates()
+              .map((group) => group.map((entry) => entry.songDir)),
+            throttleProgress((p) => broadcast("event:inspectProgress", p)),
+          ),
+        );
+      } finally {
+        broadcast("event:inspectProgress", null);
+      }
+    },
+    "library:forgetDuplicates": async () => state.forgetDuplicates(),
     "library:forgetEntry": async (songDir: string) =>
       state.forgetEntry(songDir),
     "library:roots": async () => listRoots(state),

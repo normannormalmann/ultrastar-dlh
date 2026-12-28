@@ -37,6 +37,11 @@ test("stem channels take no payload: a library root from the renderer is rejecte
   }
 });
 
+test("forgetDuplicates takes no payload", () => {
+  expect(() => validateIpcPayload("library:forgetDuplicates", undefined)).not.toThrow();
+  expect(() => validateIpcPayload("library:forgetDuplicates", "D:/Lib/Song")).toThrow();
+});
+
 test("forgetEntry takes exactly one folder path", () => {
   expect(() => validateIpcPayload("library:forgetEntry", "D:/Lib/Song")).not.toThrow();
   expect(() => validateIpcPayload("library:forgetEntry", undefined)).toThrow();

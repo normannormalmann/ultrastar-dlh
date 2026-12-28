@@ -107,3 +107,30 @@ test("entries sharing one folder are reported as duplicateEntry", async () => {
     },
   ]);
 });
+
+test("reports walking and checking progress, and survives a throwing callback", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ultrastar-inspect-"));
+  roots.push(root);
+  for (const folder of ["One", "Two"]) {
+    await mkdir(join(root, folder), { recursive: true });
+    await writeFile(join(root, folder, "song.txt"), "#ARTIST:A\nE\n");
+  }
+  const seen: unknown[] = [];
+  await Effect.runPromise(
+    inspectLibrary([root], [], [], (p) => seen.push(p)),
+  );
+  expect(seen).toEqual([
+    { phase: "walking", current: 0 },
+    { phase: "walking", current: 1 },
+    { phase: "walking", current: 2 },
+    { phase: "checking", current: 0, total: 2 },
+    { phase: "checking", current: 1, total: 2 },
+    { phase: "checking", current: 2, total: 2 },
+  ]);
+  const report = await Effect.runPromise(
+    inspectLibrary([root], [], [], () => {
+      throw new Error("closed window");
+    }),
+  );
+  expect(report.scanned).toBe(2);
+});

@@ -582,6 +582,23 @@ export const en: Katalog = {
     relativeHint: "The file is in RELATIVE format and is saved that way again.",
   },
   library: {
+    loading: "Loading library …",
+    loadingCount: (current: string, total: string) =>
+      `${current} of ${total} entries`,
+    inspectWalking: (found: string) => `${found} folders found`,
+    inspectChecking: (done: string, total: string) =>
+      `${done} of ${total} checked`,
+    duplicateEntries: (n: string) => `Duplicate entries (${n})`,
+    duplicateEntriesHint:
+      "Only entries in the library list are removed, never files.",
+    forgetAll: "Clean up all",
+    confirmForgetAll: (n: number, text: string) =>
+      n === 1 ? "Really clean up 1 entry?" : `Really clean up ${text} entries?`,
+    confirmYes: "Yes",
+    confirmNo: "Cancel",
+    showEntries: "Show entries",
+    cleaned: (n: number, text: string) =>
+      n === 1 ? "1 entry cleaned up" : `${text} entries cleaned up`,
     forgetEntry: "Forget entry",
     offline: "Offline",
     label: "Library check",

@@ -49,16 +49,28 @@ export type LibraryReport = {
   duplicates: LibrarySong[][];
 };
 
+/** walking: song folders found so far; checking: songs checked of total. */
+export type InspectProgress = {
+  phase: "walking" | "checking";
+  current: number;
+  total?: number;
+};
+
 /** Never follows directory symlinks; supports flat, artist, and letter layouts. */
-export const scanSongFiles = async (root: string): Promise<string[]> => {
+export const scanSongFiles = async (
+  root: string,
+  onSong?: () => void,
+): Promise<string[]> => {
   const files: string[] = [];
   const visit = async (dir: string): Promise<void> => {
     const entries = await readdir(dir, { withFileTypes: true });
     for (const entry of entries) {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) await visit(path);
-      else if (entry.isFile() && entry.name.toLowerCase() === "song.txt")
+      else if (entry.isFile() && entry.name.toLowerCase() === "song.txt") {
         files.push(path);
+        onSong?.();
+      }
     }
   };
   await visit(root);
@@ -106,16 +118,32 @@ const duplicateKey = (text: string): string =>
  * groups duplicates across roots. trackedDirs are folders downloaded.json
  * tracks (only those below a root are checked); trackedDuplicates are
  * groups of stored entries that name one folder, reported as duplicateEntry.
+ * onProgress is called per song found and per song checked.
  */
 export const inspectLibrary = (
   roots: readonly string[],
   trackedDirs: string[] = [],
   trackedDuplicates: string[][] = [],
+  onProgress?: (progress: InspectProgress) => void,
 ): Effect.Effect<LibraryReport, Error> =>
   Effect.tryPromise({
     try: async () => {
+      const report = (progress: InspectProgress): void => {
+        try {
+          onProgress?.(progress);
+        } catch {
+          // Progress reporting must never break the inspection.
+        }
+      };
       const files: string[] = [];
-      for (const root of roots) files.push(...(await scanSongFiles(root)));
+      let songsFound = 0;
+      report({ phase: "walking", current: 0 });
+      for (const root of roots)
+        files.push(
+          ...(await scanSongFiles(root, () =>
+            report({ phase: "walking", current: ++songsFound }),
+          )),
+        );
       const issues: LibraryIssue[] = [];
       const found = new Set(files.map(pathKey));
       const insideRoot = (dir: string): boolean =>
@@ -144,7 +172,8 @@ export const inspectLibrary = (
         });
       }
       const groups = new Map<string, LibrarySong[]>();
-      for (const file of files) {
+      report({ phase: "checking", current: 0, total: files.length });
+      for (const [fileIndex, file] of files.entries()) {
         const songDir = resolve(file, "..");
         const issue = (
           code: LibraryIssueCode,
@@ -214,6 +243,11 @@ export const inspectLibrary = (
             detail: error instanceof Error ? error.message : String(error),
           });
         }
+        report({
+          phase: "checking",
+          current: fileIndex + 1,
+          total: files.length,
+        });
       }
       return {
         scanned: files.length,

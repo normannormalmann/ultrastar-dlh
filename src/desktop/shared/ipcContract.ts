@@ -1,7 +1,10 @@
 import type { UsdbUpdate } from "../../core/library/usdbUpdates.ts";
 import type { StemPlanProgress } from "../../core/library/stemRun.ts";
 import type { OriginalPitch } from "../../core/edit/originalVocal.ts";
-import type { LibraryReport } from "../../core/library/inspect.ts";
+import type {
+  InspectProgress,
+  LibraryReport,
+} from "../../core/library/inspect.ts";
 import type { Page, Song, SearchOrder } from "../../core/api/usdb/search.ts";
 import type {
   RepairErrorType,
@@ -268,6 +271,7 @@ export const INVOKE_CHANNELS = [
   "library:usdbCheck",
   "library:usdbApply",
   "library:forgetEntry",
+  "library:forgetDuplicates",
   "library:roots",
   "library:addRoot",
   "library:setRootPath",
@@ -352,6 +356,7 @@ export const EVENT_CHANNELS = [
   "event:fetchAllProgress",
   "event:archiveImportProgress",
   "event:libraryRefreshProgress",
+  "event:inspectProgress",
   "event:queueRunning",
   "event:repair",
   "event:binariesProgress",
@@ -390,6 +395,7 @@ export type EventPayloads = {
   "event:fetchAllProgress": FetchAllProgress;
   "event:archiveImportProgress": ArchiveImportProgress | null;
   "event:libraryRefreshProgress": { current: number; total: number } | null;
+  "event:inspectProgress": InspectProgress | null;
   "event:queueRunning": boolean;
   "event:repair": RepairState;
   "event:binariesProgress": BinariesProgress;
@@ -443,6 +449,7 @@ export type UltrastarApi = {
    * newest stays. Never touches files.
    */
   libraryForgetEntry: (songDir: string) => Promise<void>;
+  libraryForgetDuplicates: () => Promise<{ folders: number; removed: number }>;
   libraryRoots: () => Promise<LibraryRootInfo[]>;
   /** Rejects with "nested" or "duplicate"; so does librarySetRootPath. */
   libraryAddRoot: (path: string) => Promise<void>;

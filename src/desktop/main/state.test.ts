@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { watch } from "node:fs";
+import { dirname, join } from "node:path";
 import { Effect } from "effect";
 import type { DownloadedEntry } from "../../core/storage/downloaded.ts";
 import { getCacheDir, resolveDataFilePath } from "../../core/storage/paths.ts";
@@ -376,4 +377,85 @@ test("a library reload discards the remembered stem plan", async () => {
   expect(await handlers["stems:lastPlan"]()).not.toBeNull();
   await reloadDownloadedEntries();
   expect(await handlers["stems:lastPlan"]()).toBeNull();
+});
+
+/** Three folders: two doubled (one with a newer local id), one single. */
+const manyDoubled = async (): Promise<void> => {
+  const queen = join(root, "Queen_-_Bohemian");
+  await mkdir(queen, { recursive: true });
+  await writeFile(
+    await dataFile("downloaded.json"),
+    JSON.stringify([
+      entry(),
+      lost(),
+      entry({ apiId: -7, genre: "Pop", downloadedAt: "2026-05-01T00:00:00.000Z" }),
+      fresh(),
+      entry({ ...fresh(), apiId: 4, downloadedAt: "2026-07-01T00:00:00.000Z" }),
+    ]),
+  );
+  await reloadDownloadedEntries();
+  sent.length = 0;
+};
+
+test("forgetDuplicatesWritesOnce", async () => {
+  await manyDoubled();
+  const path = await dataFile("downloaded.json");
+  let writes = 0;
+  const watcher = watch(dirname(path), (_event, file) => {
+    // atomicWrite renames its temp file onto the target: one event per write.
+    if (file === "downloaded.json") writes++;
+  });
+  let changes: string[] = [];
+  try {
+    const result = await handlers["library:forgetDuplicates"]();
+    expect(result).toEqual({ folders: 2, removed: 2 });
+    changes = sent.map((s) => s.channel);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  } finally {
+    watcher.close();
+  }
+  expect(changes).toEqual(["event:downloadedChanged"]);
+  expect(writes).toBeGreaterThan(0);
+  expect(writes).toBeLessThanOrEqual(2);
+});
+
+test("forgetDuplicatesKeepsOneEntryPerFolder", async () => {
+  await manyDoubled();
+  await state.forgetDuplicates();
+  const stored = await readEntries();
+  expect(stored.map((e) => e.apiId)).toEqual([1, 2, 4]);
+  expect(stored[0]?.genre).toBe("Pop");
+  expect(state.libraryIndex.duplicates()).toEqual([]);
+  expect(state.downloaded.map((e) => e.apiId)).toEqual([1, 4]);
+});
+
+test("forgetDuplicatesInFallbackPath", async () => {
+  await manyDoubled();
+  await state.withDirectWriter(async () => {
+    const onDisk = await readEntries();
+    await writeFile(
+      await dataFile("downloaded.json"),
+      JSON.stringify([...onDisk, entry({ apiId: 9, songDir: join(root, "Imported") })]),
+    );
+    expect(await state.forgetDuplicates()).toEqual({ folders: 2, removed: 2 });
+  });
+  const stored = await readEntries();
+  expect(stored.map((e) => e.apiId)).toEqual([1, 2, 4, 9]);
+  expect(stored[0]?.genre).toBe("Pop");
+  expect(stored[0]).not.toHaveProperty("missing");
+});
+
+test("a library load announces itself before any counts are known", async () => {
+  const seen: { current: number; total: number }[] = [];
+  await reloadDownloadedEntries((p) => seen.push(p));
+  expect(seen[0]).toEqual({ current: 0, total: 0 });
+});
+
+test("the inspect handler reports progress and ends with null", async () => {
+  await handlers["library:inspect"]();
+  const events = sent
+    .filter((s) => s.channel === "event:inspectProgress")
+    .map((s) => s.payload as { phase: string; current: number } | null);
+  expect(events[0]).toEqual({ phase: "walking", current: 0 });
+  expect(events.at(-1)).toBeNull();
 });

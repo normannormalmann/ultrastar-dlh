@@ -11,6 +11,7 @@ import {
 import type { FC } from "react";
 import type { AppStatus } from "../../shared/ipcContract.ts";
 import { type Katalog, useT } from "../i18n/index.tsx";
+import { LibraryLoadStatus } from "./LibraryProgress.tsx";
 import StatusDots from "./StatusDots.tsx";
 
 export type ViewId =
@@ -66,6 +67,7 @@ export const Sidebar: FC<{
       </button>
     ))}
     <div className="spacer" />
+    <LibraryLoadStatus />
     <StatusDots status={status} />
   </nav>
   );

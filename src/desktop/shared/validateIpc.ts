@@ -116,6 +116,9 @@ export const validateIpcPayload = (
     case "library:removeRoot":
       valid = string(value) && value !== "";
       break;
+    case "library:forgetDuplicates":
+      valid = value === undefined;
+      break;
     case "library:setRootPath":
       valid =
         object(value) &&

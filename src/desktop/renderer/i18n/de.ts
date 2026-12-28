@@ -595,6 +595,23 @@ export const de = {
     relativeHint: "Die Datei ist im RELATIVE-Format und wird so auch wieder gespeichert.",
   },
   library: {
+    loading: "Bibliothek wird geladen …",
+    loadingCount: (current: string, total: string) =>
+      `${current} von ${total} Einträgen`,
+    inspectWalking: (found: string) => `${found} Ordner gefunden`,
+    inspectChecking: (done: string, total: string) =>
+      `${done} von ${total} geprüft`,
+    duplicateEntries: (n: string) => `Doppelte Einträge (${n})`,
+    duplicateEntriesHint:
+      "Entfernt werden nur Einträge der Bibliotheksliste, nie Dateien.",
+    forgetAll: "Alle bereinigen",
+    confirmForgetAll: (n: number, text: string) =>
+      n === 1 ? "1 Eintrag wirklich bereinigen?" : `${text} Einträge wirklich bereinigen?`,
+    confirmYes: "Ja",
+    confirmNo: "Abbrechen",
+    showEntries: "Einträge anzeigen",
+    cleaned: (n: number, text: string) =>
+      n === 1 ? "1 Eintrag bereinigt" : `${text} Einträge bereinigt`,
     forgetEntry: "Eintrag vergessen",
     offline: "Offline",
     label: "Bibliotheksprüfung",

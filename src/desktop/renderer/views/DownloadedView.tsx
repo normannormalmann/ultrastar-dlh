@@ -24,6 +24,7 @@ import CoverThumb from "../components/CoverThumb.tsx";
 import {
   EnrichProgress,
   ScanProgress,
+  useLibraryLoading,
 } from "../components/LibraryProgress.tsx";
 import { thrownErrorText } from "../errorText.ts";
 import { useOpenEditor } from "../components/editor/openEditor.ts";
@@ -99,6 +100,8 @@ export const DownloadedView: FC<{ entries: ResolvedEntry[] }> = ({
 }) => {
   const t = useT();
   const zahl = (n: number): string => n.toLocaleString(t.locale);
+  // An empty list during a load is not an empty library.
+  const loading = useLibraryLoading() && entries.length === 0;
   const [filter, setFilter] = useState("");
   const [langFilter, setLangFilter] = useState("");
   const [genreFilter, setGenreFilter] = useState("");
@@ -209,7 +212,7 @@ export const DownloadedView: FC<{ entries: ResolvedEntry[] }> = ({
 
   return (
     <div>
-      <h2>{t.downloaded.heading(zahl(entries.length))}</h2>
+      <h2>{t.downloaded.heading(loading ? "…" : zahl(entries.length))}</h2>
       <LibraryTools entries={rows} />
       <div className="row" style={{ marginBottom: 14 }}>
         <input
@@ -325,7 +328,9 @@ export const DownloadedView: FC<{ entries: ResolvedEntry[] }> = ({
       )}
       <ScanProgress />
 
-      {entries.length === 0 ? (
+      {loading ? (
+        <p className="muted">{t.library.loading}</p>
+      ) : entries.length === 0 ? (
         <div style={{ marginTop: 8 }}>
           <p className="muted" style={{ maxWidth: 520 }}>
             {t.downloaded.empty}

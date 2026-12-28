@@ -29,7 +29,11 @@ import {
   type ResolvedEntry,
   resolveEntries,
 } from "../../core/library/migrateEntries.ts";
-import { entryToKeep, LibraryIndex } from "./libraryIndex.ts";
+import {
+  collapseEntries,
+  fillFromDropped,
+  LibraryIndex,
+} from "./libraryIndex.ts";
 import { type LibraryLoadOptions, loadLibrary } from "./libraryLoad.ts";
 import { loadQueue, saveQueue } from "../../core/storage/queue.ts";
 import type { Song } from "../../core/api/usdb/search.ts";
@@ -325,8 +329,8 @@ class AppState {
 
   /**
    * Removes the surplus entries of a folder from downloaded.json (same lock
-   * and write path as upsertDownloaded). The newest stays, so the folder
-   * stays tracked; a single entry is left alone. Never touches files.
+   * and write path as upsertDownloaded). One stays (collapseEntries), so the
+   * folder stays tracked; a single entry is left alone. Never touches files.
    */
   forgetEntry(songDir: string): Promise<void> {
     return this.withLibraryLock(async () => {
@@ -342,21 +346,66 @@ class AppState {
           await Effect.runPromise(writeDownloadedCompact(this.#index.all()));
         return;
       }
-      // Same fallback as upsertDownloaded: read-modify-write. Matched by the
-      // folder the entry resolves to, as the index does.
-      const key = pathKey(songDir);
-      const withoutSurplus = (existing: DownloadedEntry[]) => {
-        const resolved = resolveEntries(existing, this.roots, this.onlineRoots);
-        const matching = resolved.filter((e) => pathKey(e.songDir) === key);
-        if (matching.length < 2) return existing;
-        const keep = entryToKeep(matching);
-        const drop = new Set(matching.filter((e) => e !== keep));
-        return existing.filter((_, i) => !drop.has(resolved[i] as ResolvedEntry));
-      };
-      const stored = await Effect.runPromise(loadDownloadedEntries);
-      if (withoutSurplus(stored) === stored) return;
-      await Effect.runPromise(updateDownloadedEntries(withoutSurplus));
+      await this.#collapseOnDisk(pathKey(songDir));
     });
+  }
+
+  /** forgetEntry for every doubled folder: one write, one list. */
+  forgetDuplicates(): Promise<{ folders: number; removed: number }> {
+    return this.withLibraryLock(async () => {
+      const result = this.#index.forgetDuplicates();
+      if (result.removed > 0)
+        broadcast("event:downloadedChanged", this.downloaded);
+      if (this.#indexLoaded && this.#directWriters === 0) {
+        if (result.removed > 0)
+          await Effect.runPromise(writeDownloadedCompact(this.#index.all()));
+        return result;
+      }
+      return this.#collapseOnDisk();
+    });
+  }
+
+  /**
+   * The fallback of the forget calls, like that of upsertDownloaded:
+   * read-modify-write. Entries are matched by the folder they resolve to, as
+   * the index does; without onlyKey every folder is collapsed.
+   */
+  async #collapseOnDisk(
+    onlyKey?: string,
+  ): Promise<{ folders: number; removed: number }> {
+    let result = { folders: 0, removed: 0 };
+    const collapse = (existing: DownloadedEntry[]): DownloadedEntry[] => {
+      const resolved = resolveEntries(existing, this.roots, this.onlineRoots);
+      const folders = new Map<string, ResolvedEntry[]>();
+      for (const entry of resolved) {
+        const key = pathKey(entry.songDir);
+        if (onlyKey !== undefined && key !== onlyKey) continue;
+        const list = folders.get(key);
+        if (list) list.push(entry);
+        else folders.set(key, [entry]);
+      }
+      const drop = new Set<ResolvedEntry>();
+      const donors = new Map<ResolvedEntry, ResolvedEntry[]>();
+      for (const list of folders.values()) {
+        const plan = collapseEntries(list);
+        if (!plan) continue;
+        for (const entry of plan.dropped) drop.add(entry);
+        donors.set(plan.original, plan.dropped);
+      }
+      result = { folders: donors.size, removed: drop.size };
+      if (drop.size === 0) return existing;
+      // The stored entry is filled, not the resolved one: paths stay as they are.
+      return existing.flatMap((entry, i) => {
+        const match = resolved[i] as ResolvedEntry;
+        if (drop.has(match)) return [];
+        const dropped = donors.get(match);
+        return [dropped ? fillFromDropped(entry, dropped) : entry];
+      });
+    };
+    const stored = await Effect.runPromise(loadDownloadedEntries);
+    if (collapse(stored) !== stored)
+      await Effect.runPromise(updateDownloadedEntries(collapse));
+    return result;
   }
 
   setQueueRunning(running: boolean): void {
@@ -409,6 +458,8 @@ export const reloadDownloadedEntries = (
   state.withLibraryLock(async () => {
     state.setLibraryLoading(true);
     try {
+      // Visible from the start; the counts follow once the migration knows them.
+      onProgress?.({ current: 0, total: 0 });
       // Published before the migration reads the roots. The load never
       // writes state.config itself, so a Settings save during it stands.
       await state.normalizeConfig();

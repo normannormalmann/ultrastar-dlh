@@ -2,7 +2,7 @@
  * Progress lines of the library view. Each subscribes to its own channel, so
  * a progress tick re-renders only the line and not the song list.
  */
-import type { FC } from "react";
+import { type FC, useEffect, useState } from "react";
 import { useIpcEvent } from "../hooks.ts";
 import { useT } from "../i18n/index.tsx";
 
@@ -64,7 +64,7 @@ export const ScanProgress: FC = () => {
           total={importProgress.total}
         />
       )}
-      {refreshProgress && (
+      {refreshProgress && refreshProgress.total > 0 && (
         <ProgressLine
           text={t.downloaded.checkingLibrary(
             zahl(refreshProgress.current),
@@ -75,5 +75,53 @@ export const ScanProgress: FC = () => {
         />
       )}
     </>
+  );
+};
+
+/**
+ * True while main loads the library. A boolean, so a view that needs only
+ * this does not re-render on every progress tick.
+ */
+export const useLibraryLoading = (): boolean => {
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let received = false;
+    const off = window.ultrastar.on("event:libraryRefreshProgress", (p) => {
+      received = true;
+      setLoading(p !== null);
+    });
+    void window.ultrastar
+      .getEventState("event:libraryRefreshProgress")
+      .then((snapshot) => {
+        if (active && !received && snapshot !== undefined)
+          setLoading(snapshot !== null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      off();
+    };
+  }, []);
+  return loading;
+};
+
+/** Sidebar line, visible from every view while the library loads. */
+export const LibraryLoadStatus: FC = () => {
+  const t = useT();
+  const progress = useIpcEvent("event:libraryRefreshProgress", null);
+  if (!progress) return null;
+  return (
+    <div className="library-load-status" role="status">
+      {t.library.loading}
+      {progress.total > 0 && (
+        <span>
+          {t.library.loadingCount(
+            progress.current.toLocaleString(t.locale),
+            progress.total.toLocaleString(t.locale),
+          )}
+        </span>
+      )}
+    </div>
   );
 };
