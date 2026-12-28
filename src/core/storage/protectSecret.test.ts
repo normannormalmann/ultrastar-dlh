@@ -12,4 +12,7 @@ import { protectSecret } from "./protectSecret.ts";
       protectSecret("bm90IGEgRFBBUEkgYmxvYg==", true),
     ).rejects.toThrow();
   },
+  // Three PowerShell starts in a row; a cold Windows CI runner needs one to
+  // two seconds each, which broke the default 5 s limit more than once.
+  30_000,
 );
