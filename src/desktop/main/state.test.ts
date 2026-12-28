@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
@@ -274,4 +274,82 @@ test("archive import and genre runs are refused while a library load runs", asyn
   gated.open();
   await loading;
   expect(state.libraryLoading).toBe(false);
+});
+
+test("forgetEntry drops only the entry; the folder stays", async () => {
+  const dir = join(root, "Abba_-_Tiger");
+  await state.forgetEntry(dir);
+  expect(sent).toEqual([
+    { channel: "event:downloadedDelta", payload: { upsert: [], remove: [dir] } },
+  ]);
+  expect((await readEntries()).map((e) => e.apiId)).toEqual([2]);
+  expect(state.downloaded).toEqual([]);
+  expect(state.isDownloadedSong({ apiId: 1, artist: "x", title: "y" })).toBe(
+    false,
+  );
+  expect((await stat(dir)).isDirectory()).toBe(true);
+});
+
+/** Two entries for the Abba folder: apiId 1 (older) and 7 (newer). */
+const doubled = async (): Promise<void> => {
+  await writeFile(
+    await dataFile("downloaded.json"),
+    JSON.stringify([
+      entry(),
+      lost(),
+      entry({ apiId: 7, downloadedAt: "2026-05-01T00:00:00.000Z" }),
+    ]),
+  );
+  await reloadDownloadedEntries();
+  sent.length = 0;
+};
+
+test("forgetEntry on a doubled folder keeps the newest entry", async () => {
+  await doubled();
+  const dir = join(root, "Abba_-_Tiger");
+  expect(state.libraryIndex.duplicates()).toHaveLength(1);
+  await state.forgetEntry(dir);
+  expect((await readEntries()).map((e) => e.apiId)).toEqual([2, 7]);
+  expect(state.libraryIndex.duplicates()).toEqual([]);
+  expect(state.downloaded.map((e) => e.apiId)).toEqual([7]);
+  const delta = sent[0]?.payload as { upsert: DownloadedEntry[]; remove: string[] };
+  expect(delta.remove).toEqual([dir]);
+  expect(delta.upsert.map((e) => e.apiId)).toEqual([7]);
+  expect((await stat(dir)).isDirectory()).toBe(true);
+});
+
+test("forgetEntry while another writer runs keeps that writer's changes", async () => {
+  await doubled();
+  await state.withDirectWriter(async () => {
+    const onDisk = await readEntries();
+    await writeFile(
+      await dataFile("downloaded.json"),
+      JSON.stringify([...onDisk, entry({ apiId: 9, songDir: join(root, "Imported") })]),
+    );
+    await state.forgetEntry(join(root, "Abba_-_Tiger"));
+  });
+  expect((await readEntries()).map((e) => e.apiId)).toEqual([2, 7, 9]);
+});
+
+test("the forgetEntry handler and the inspection report doubled entries", async () => {
+  await doubled();
+  const dir = join(root, "Abba_-_Tiger");
+  const report = await handlers["library:inspect"]();
+  expect(
+    report.issues.filter((i: { code: string }) => i.code === "duplicateEntry"),
+  ).toEqual([
+    {
+      file: join(dir, "song.txt"),
+      severity: "warning",
+      code: "duplicateEntry",
+      songDir: dir,
+      entries: 2,
+    },
+  ]);
+  await handlers["library:forgetEntry"](dir);
+  expect((await readEntries()).map((e) => e.apiId)).toEqual([2, 7]);
+  const after = await handlers["library:inspect"]();
+  expect(
+    after.issues.filter((i: { code: string }) => i.code === "duplicateEntry"),
+  ).toEqual([]);
 });

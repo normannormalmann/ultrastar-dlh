@@ -250,6 +250,7 @@ export const INVOKE_CHANNELS = [
   "library:inspect",
   "library:usdbCheck",
   "library:usdbApply",
+  "library:forgetEntry",
   "search:preview",
   "usdb:search",
   "download:single",
@@ -414,6 +415,11 @@ export type UltrastarApi = {
   failedList: () => Promise<FailedDownload[]>;
   archiveImport: () => Promise<ArchiveImportResult>;
   libraryRefresh: () => Promise<void>;
+  /**
+   * Drops a folder's entry from downloaded.json; when several name it, the
+   * newest stays. Never touches files.
+   */
+  libraryForgetEntry: (songDir: string) => Promise<void>;
   queueAdd: (songs: Song[]) => Promise<number>;
   queueRemove: (apiId: number) => Promise<void>;
   queueClear: () => Promise<void>;

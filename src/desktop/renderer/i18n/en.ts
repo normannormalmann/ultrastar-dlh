@@ -586,6 +586,8 @@ export const en: Katalog = {
     issue: {
       trackedMissing: () =>
         "Tracked song: song.txt or the song folder is missing.",
+      duplicateEntry: (i) =>
+        `Duplicate entry: ${i.entries ?? 2} entries of the library list point to this folder.`,
       endMarkerMissing: () => "The end marker E is missing.",
       artistTitleMissing: () => "ARTIST or TITLE is missing.",
       bpmInvalid: () => "BPM is missing or invalid.",

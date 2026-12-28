@@ -24,12 +24,16 @@ export type ScanProgress =
   | { phase: "listing"; folders: number }
   | { phase: "reading"; done: number; total: number };
 
-/** Like scanSongFiles (no directory symlinks), but takes every *.txt. */
+/**
+ * Like scanSongFiles (no directory symlinks), but takes every *.txt. Roots
+ * are listed one after the other, each sorted; the folder count runs on.
+ */
 const listTxtFiles = async (
-  root: string,
+  roots: readonly string[],
   onFolder?: (folders: number) => void,
 ): Promise<string[]> => {
-  const files: string[] = [];
+  const all: string[] = [];
+  let files: string[] = [];
   let folders = 0;
   const visit = async (dir: string): Promise<void> => {
     let entries: import("node:fs").Dirent[];
@@ -46,23 +50,28 @@ const listTxtFiles = async (
         files.push(path);
     }
   };
-  await visit(root);
-  return files.sort();
+  for (const root of roots) {
+    files = [];
+    await visit(root);
+    all.push(...files.sort());
+  }
+  return all;
 };
 
 /**
- * Finds every UltraStar song below root, whatever the txt is called. Files
- * that are not songs (no parse, no title/artist) are ignored silently.
+ * Finds every UltraStar song below the root(s), whatever the txt is called.
+ * Files that are not songs (no parse, no title/artist) are ignored silently.
  */
 export const scanUltraStarSongs = (
-  root: string,
+  root: string | readonly string[],
   onProgress?: (progress: ScanProgress) => void,
 ): Effect.Effect<{ songs: ScannedSong[]; skipped: ScanSkip[] }, never> =>
   Effect.promise(async () => {
     const songs: ScannedSong[] = [];
     const skipped: ScanSkip[] = [];
-    const files = await listTxtFiles(root, (folders) =>
-      onProgress?.({ phase: "listing", folders }),
+    const files = await listTxtFiles(
+      typeof root === "string" ? [root] : root,
+      (folders) => onProgress?.({ phase: "listing", folders }),
     );
     let done = 0;
     for (const file of files) {

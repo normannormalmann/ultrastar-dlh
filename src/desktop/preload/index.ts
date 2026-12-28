@@ -38,6 +38,8 @@ const api: UltrastarApi = {
   failedList: () => ipcRenderer.invoke("downloads:failedList"),
   archiveImport: () => ipcRenderer.invoke("archive:import"),
   libraryRefresh: () => ipcRenderer.invoke("library:refresh"),
+  libraryForgetEntry: (songDir) =>
+    ipcRenderer.invoke("library:forgetEntry", songDir),
   queueAdd: (songs) => ipcRenderer.invoke("queue:add", songs),
   queueRemove: (apiId) => ipcRenderer.invoke("queue:remove", apiId),
   queueClear: () => ipcRenderer.invoke("queue:clear"),

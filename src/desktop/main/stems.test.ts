@@ -111,7 +111,7 @@ const setup = async (
   const lib = await library(names);
   const events: { channel: string; payload: unknown }[] = [];
   const stems = createStems({
-    libraryRoot: () => lib.root,
+    libraryRoots: () => [lib.root],
     stateFile: () => lib.stateFile,
     newWorker: () => fakeWorker(fake),
     scratchDir: () => lib.scratch,
@@ -171,7 +171,7 @@ test("start separates every open song, reports progress and deletes the state fi
   expect(fake.shutdowns).toBe(1);
 });
 
-test("startResumesFromStateFile: songs failed in the saved run are not retried", async () => {
+test("startResumesFromStateFile: an old state file with one root is resumed", async () => {
   const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
   const { stems, events, root, stateFile } = await setup(["a", "b"], fake);
   const failedA = { file: join(root, "a", "song.txt"), reason: "device_error" };
@@ -212,7 +212,7 @@ test("cancelAbortsAndKeepsState: kills the in-flight job, keeps the song open an
   expect(existsSync(stateFile)).toBe(true);
   const saved = JSON.parse(await readFile(stateFile, "utf8"));
   // The aborted song is open, not failed: the resumed run retries it.
-  expect(saved).toEqual({ root, done: [], failed: [] });
+  expect(saved).toEqual({ roots: [root], done: [], failed: [] });
   expect(finished(events)).toEqual([{ done: 0, failed: [] }]);
   expect(stems.isRunning()).toBe(false);
 });
@@ -529,4 +529,14 @@ test("start reports the scan progress before the first song, then null", async (
   const planNull = events.findIndex((e) => e.channel === "event:stemsPlanProgress" && e.payload === null);
   expect(planNull).toBeGreaterThan(-1);
   expect(planNull).toBeLessThan(firstSong);
+});
+
+test("plan counts songs from every library root", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const first = await library(["a"]);
+  const second = await library(["b", "c"]);
+  const { stems } = await setup([], fake, {
+    libraryRoots: () => [first.root, second.root],
+  });
+  expect((await stems.plan()).open).toBe(3);
 });

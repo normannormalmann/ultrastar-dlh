@@ -20,6 +20,24 @@ const newest = (list: ResolvedEntry[]): ResolvedEntry | undefined => {
 };
 
 /**
+ * The entry "forget" keeps when several stored entries name one folder: the
+ * newest present one (else the newest at all); none for a single entry.
+ */
+export const entryToKeep = <E extends ResolvedEntry>(list: E[]): E | undefined => {
+  if (list.length < 2) return undefined;
+  let best: E | undefined;
+  for (const entry of list) {
+    if (
+      !best ||
+      (best.missing && !entry.missing) ||
+      (!best.missing === !entry.missing && entry.downloadedAt > best.downloadedAt)
+    )
+      best = entry;
+  }
+  return best;
+};
+
+/**
  * Main's in-memory copy of downloaded.json, resolved against the roots. It
  * keeps every stored entry (also duplicates and missing ones, so a write
  * loses nothing) and the "already downloaded" lookups, updated per change
@@ -72,6 +90,24 @@ export class LibraryIndex {
     const dropped = new Set(list);
     this.#all = this.#all.filter((entry) => !dropped.has(entry));
     this.#visible = null;
+  }
+
+  /**
+   * Drops the stored entry of a folder. When several name it, the one
+   * entryToKeep picks stays and the others go. Files are never touched.
+   */
+  forget(songDir: string): { kept: ResolvedEntry | undefined; removed: number } {
+    const key = pathKey(songDir);
+    const list = this.#byKey.get(key);
+    if (!list) return { kept: undefined, removed: 0 };
+    const kept = entryToKeep(list);
+    const dropped = new Set(list.filter((entry) => entry !== kept));
+    for (const entry of dropped) this.#count(entry, -1);
+    if (kept) this.#byKey.set(key, [kept]);
+    else this.#byKey.delete(key);
+    this.#all = this.#all.filter((entry) => !dropped.has(entry));
+    this.#visible = null;
+    return { kept, removed: dropped.size };
   }
 
   /** Every stored entry, file order. Do not mutate. */

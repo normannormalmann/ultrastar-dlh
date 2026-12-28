@@ -39,29 +39,34 @@ export const insideLibrary = (
 /**
  * insideLibrary on the resolved paths: a junction or symlink inside the
  * library would otherwise lead the editor to a folder anywhere on disk.
- * Returns the real folder to work in, or null.
+ * Valid when the folder lies below one of the given roots, both as written
+ * and after realpath (the real folder may lie in another listed root).
+ * Callers pass the reachable roots only. Returns the real folder, or null.
  */
 export const realSongDir = async (
-  libraryDir: string,
+  roots: readonly string[],
   songDir: unknown,
 ): Promise<string | null> => {
-  if (!insideLibrary(libraryDir, songDir)) return null;
-  try {
-    const [bibliothek, ordner] = await Promise.all([
-      realpath(libraryDir),
-      realpath(songDir),
-    ]);
-    return insideLibrary(bibliothek, ordner) ? ordner : null;
-  } catch {
-    return null;
-  }
+  if (!roots.some((root) => insideLibrary(root, songDir))) return null;
+  const real = (path: string): Promise<string | null> =>
+    realpath(path).catch(() => null);
+  const [ordner, ...bibliotheken] = await Promise.all([
+    real(songDir as string),
+    ...roots.map(real),
+  ]);
+  if (ordner === null || ordner === undefined) return null;
+  return bibliotheken.some(
+    (bibliothek) => bibliothek !== null && insideLibrary(bibliothek, ordner),
+  )
+    ? ordner
+    : null;
 };
 
 export const loadForEditor = async (
-  libraryDir: string,
+  roots: readonly string[],
   songDir: unknown,
 ): Promise<EditorLoadResult> => {
-  const ordner = await realSongDir(libraryDir, songDir);
+  const ordner = await realSongDir(roots, songDir);
   if (ordner === null) {
     return { ok: false, error: { code: "outsideLibrary" } };
   }
@@ -98,10 +103,10 @@ export const loadForEditor = async (
 };
 
 export const saveFromEditor = async (
-  libraryDir: string,
+  roots: readonly string[],
   req: EditorSaveRequest,
 ): Promise<EditorSaveResult> => {
-  const ordner = await realSongDir(libraryDir, req?.songDir);
+  const ordner = await realSongDir(roots, req?.songDir);
   if (ordner === null || typeof req.revision !== "string") {
     return { ok: false, error: { code: "outsideLibrary" } };
   }

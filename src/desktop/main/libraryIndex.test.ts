@@ -161,4 +161,22 @@ describe("LibraryIndex", () => {
     expect(hits).toBe(10_000);
     expect(elapsed).toBeLessThan(200);
   });
+
+  test("forgetDropsTheOnlyEntryOrKeepsTheNewestOfAFolder", () => {
+    const older = entry({ apiId: 1 });
+    const newer = entry({ apiId: 2, downloadedAt: "2026-02-01T00:00:00.000Z" });
+    const other = entry({
+      apiId: 3,
+      dirName: "Queen - Bohemian",
+      songDir: join(ROOT, "Queen - Bohemian"),
+    });
+    const index = new LibraryIndex([older, other, newer]);
+    expect(index.forget(older.songDir)).toEqual({ kept: newer, removed: 1 });
+    expect(index.all()).toEqual([other, newer]);
+    expect(index.isDownloaded({ apiId: 1, artist: "x", title: "y" })).toBe(false);
+    expect(index.isDownloaded({ apiId: 2, artist: "x", title: "y" })).toBe(true);
+    expect(index.forget(newer.songDir)).toEqual({ kept: undefined, removed: 1 });
+    expect(index.all()).toEqual([other]);
+    expect(index.forget(join(ROOT, "nowhere"))).toEqual({ kept: undefined, removed: 0 });
+  });
 });

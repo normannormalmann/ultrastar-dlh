@@ -10,6 +10,7 @@ import { headerValue, parseSongTxt } from "../edit/songTxt.ts";
  */
 export type LibraryIssueCode =
   | "trackedMissing"
+  | "duplicateEntry"
   | "endMarkerMissing"
   | "artistTitleMissing"
   | "bpmInvalid"
@@ -32,6 +33,9 @@ export type LibraryIssue = {
   note?: number;
   /** unreadable: the underlying OS or parser message. */
   detail?: string;
+  /** duplicateEntry: the folder, and how many stored entries name it. */
+  songDir?: string;
+  entries?: number;
 };
 export type LibrarySong = {
   file: string;
@@ -97,29 +101,47 @@ const duplicateKey = (text: string): string =>
     .replace(/[\s\p{P}]+/gu, " ")
     .trim();
 
+/**
+ * Checks every song below the given roots, one root after the other, and
+ * groups duplicates across roots. trackedDirs are folders downloaded.json
+ * tracks (only those below a root are checked); trackedDuplicates are
+ * groups of stored entries that name one folder, reported as duplicateEntry.
+ */
 export const inspectLibrary = (
-  root: string,
+  roots: readonly string[],
   trackedDirs: string[] = [],
+  trackedDuplicates: string[][] = [],
 ): Effect.Effect<LibraryReport, Error> =>
   Effect.tryPromise({
     try: async () => {
-      const files = await scanSongFiles(root);
+      const files: string[] = [];
+      for (const root of roots) files.push(...(await scanSongFiles(root)));
       const issues: LibraryIssue[] = [];
       const found = new Set(files.map(pathKey));
+      const insideRoot = (dir: string): boolean =>
+        roots.some((root) => {
+          const rel = relative(resolve(root), resolve(dir));
+          return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+        });
       for (const dir of trackedDirs) {
-        const rel = relative(resolve(root), resolve(dir));
         const file = join(dir, "song.txt");
-        if (
-          rel &&
-          !rel.startsWith("..") &&
-          !isAbsolute(rel) &&
-          !found.has(pathKey(file))
-        )
+        if (insideRoot(dir) && !found.has(pathKey(file)))
           issues.push({
             file,
             severity: "error",
             code: "trackedMissing",
           });
+      }
+      for (const group of trackedDuplicates) {
+        const [songDir] = group;
+        if (songDir === undefined || group.length < 2) continue;
+        issues.push({
+          file: join(songDir, "song.txt"),
+          severity: "warning",
+          code: "duplicateEntry",
+          songDir,
+          entries: group.length,
+        });
       }
       const groups = new Map<string, LibrarySong[]>();
       for (const file of files) {

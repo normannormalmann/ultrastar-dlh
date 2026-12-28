@@ -7,7 +7,7 @@ import type { StemFailureReason } from "../../../core/library/stemRun.ts";
 /** The values a library finding carries; see core/library/inspect.ts. */
 type IssueInfo = Pick<
   LibraryIssue,
-  "media" | "value" | "track" | "note" | "detail"
+  "media" | "value" | "track" | "note" | "detail" | "entries"
 >;
 
 export const de = {
@@ -599,6 +599,8 @@ export const de = {
     issue: {
       trackedMissing: (_i: IssueInfo) =>
         "Erfasster Song: song.txt oder der Songordner fehlt.",
+      duplicateEntry: (i: IssueInfo) =>
+        `Doppelter Eintrag: ${i.entries ?? 2} Einträge der Bibliotheksliste zeigen auf diesen Ordner.`,
       endMarkerMissing: (_i: IssueInfo) => "Abschlussmarkierung E fehlt.",
       artistTitleMissing: (_i: IssueInfo) => "ARTIST oder TITLE fehlt.",
       bpmInvalid: (_i: IssueInfo) => "BPM fehlt oder ist ungültig.",

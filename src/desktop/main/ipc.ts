@@ -247,7 +247,7 @@ export const creations = createCreations({
  * in userData.
  */
 export const stems = createStems({
-  libraryRoot: () => state.downloadDir,
+  libraryRoots: () => state.onlineRootPaths(),
   stateFile: () => join(app.getPath("userData"), "stemRun.json"),
   newWorker: () => new SidecarWorker({ managedEnvDir: managedEnvDir() }),
   scratchDir: stemScratchDir,
@@ -264,7 +264,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       midiOffset: 48 | 60;
     }) => {
       return analyzeForEditor(
-        state.downloadDir,
+        state.onlineRootPaths(),
         request.songDir,
         request.midiOffset,
         () => creations.releaseIdleWorker(),
@@ -285,10 +285,18 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     "library:inspect": async () =>
       Effect.runPromise(
         inspectLibrary(
-          state.downloadDir,
-          state.downloaded.map((entry) => entry.songDir),
+          state.onlineRootPaths(),
+          // Offline roots are not scanned: their folders are not "missing".
+          state.downloaded
+            .filter((entry) => !entry.offline && !entry.missing)
+            .map((entry) => entry.songDir),
+          state.libraryIndex
+            .duplicates()
+            .map((group) => group.map((entry) => entry.songDir)),
         ),
       ),
+    "library:forgetEntry": async (songDir: string) =>
+      state.forgetEntry(songDir),
     "search:preview": async (song: Song) => {
       if (previewPending)
         throw new CodedError("previewBusy");
@@ -322,7 +330,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       const entry = state.downloaded.find(
         (e) => pathKey(e.songDir) === pathKey(songDir),
       );
-      const folder = await realSongDir(state.downloadDir, songDir);
+      const folder = await realSongDir(state.onlineRootPaths(), songDir);
       if (
         !entry ||
         entry.apiId <= 0 ||
@@ -362,7 +370,10 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       remoteRevision: string;
       keepLocal?: boolean;
     }) => {
-      const folder = await realSongDir(state.downloadDir, request.songDir);
+      const folder = await realSongDir(
+        state.onlineRootPaths(),
+        request.songDir,
+      );
       const candidate = folder ? usdbCandidates.get(folder) : null;
       if (
         !folder ||
@@ -426,14 +437,25 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     },
 
     "shell:openFolder": async (path: string) => {
-      const folder = await realSongDir(state.downloadDir, path);
-      const root = await realpath(state.downloadDir);
-      if (
-        (!folder && pathKey(path) !== pathKey(root)) ||
-        !(await stat(folder ?? root)).isDirectory()
-      )
+      const roots = state.onlineRootPaths();
+      const folder = await realSongDir(roots, path);
+      // A library root itself may be opened too (named as configured or
+      // resolved); its real folder is opened.
+      const realRoots = await Promise.all(
+        roots.map(async (root) => ({
+          root,
+          real: await realpath(root).catch(() => null),
+        })),
+      );
+      const root = realRoots.find(
+        ({ root, real }) =>
+          real !== null &&
+          (pathKey(path) === pathKey(real) || pathKey(path) === pathKey(root)),
+      )?.real;
+      const target = folder ?? root;
+      if (!target || !(await stat(target)).isDirectory())
         throw new CodedError("folderOutsideLibrary");
-      const error = await shell.openPath(folder ?? root);
+      const error = await shell.openPath(target);
       if (error) throw new Error(error);
     },
 
@@ -478,7 +500,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       try {
         return await state.withDirectWriter(async () => {
           const result = await Effect.runPromise(
-            importArchive(state.downloadDir, (p) =>
+            importArchive(state.onlineRootList, (p) =>
               broadcast("event:archiveImportProgress", p),
             ),
           );
@@ -555,7 +577,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
         .withDirectWriter(async () => {
           const result = await Effect.runPromise(
             scanAndRepairVideos(
-              state.downloadDir,
+              state.onlineRootPaths(),
               state.cookie,
               state.browser,
               (p) =>
@@ -682,7 +704,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       return getCoverDataUrl(apiId);
     },
     "covers:getLocal": async (songDir: string) => {
-      const folder = await realSongDir(state.downloadDir, songDir);
+      const folder = await realSongDir(state.onlineRootPaths(), songDir);
       return folder && (await safeSongFile(folder, "cover.jpg"))
         ? getLocalCoverDataUrl(folder)
         : null;
@@ -745,9 +767,9 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     "update:download": async () => downloadUpdate(),
     "update:install": async () => installUpdate(),
     "editor:load": async (songDir: unknown) =>
-      loadForEditor(state.downloadDir, songDir),
+      loadForEditor(state.onlineRootPaths(), songDir),
     "editor:save": async (req: EditorSaveRequest) =>
-      saveFromEditor(state.downloadDir, req),
+      saveFromEditor(state.onlineRootPaths(), req),
     "stems:plan": async () => stems.plan(),
     "stems:start": async () => stems.start(),
     "stems:cancel": async () => {

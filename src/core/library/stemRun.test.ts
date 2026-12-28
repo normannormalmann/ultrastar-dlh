@@ -13,6 +13,7 @@ import { Effect } from "effect";
 import {
   estimateBytes,
   planStemRun,
+  readStemRunState,
   type StemPlanProgress,
   runStemGroups,
   type StemRunState,
@@ -67,7 +68,7 @@ const run = async (
   separate: StemSeparator,
   opts: { state?: StemRunState | null; signal?: AbortSignal } = {},
 ) => {
-  const plan = await Effect.runPromise(planStemRun(root, opts.state ?? null));
+  const plan = await Effect.runPromise(planStemRun([root], opts.state ?? null));
   const saved: StemRunState[] = [];
   const state = await runStemGroups({
     groups: plan.groups,
@@ -206,14 +207,14 @@ test("resumeSkipsFailuresOfTheSameRunButFreshRunRetriesThem", async () => {
   const root = await tmp();
   await song(root, "a", { "song.txt": ["#TITLE:B", "#ARTIST:A", "#MP3:x.mp3"] });
   const state: StemRunState = {
-    root,
+    roots: [root],
     done: [],
     failed: [{ file: join(root, "a", "song.txt"), reason: "device_error" }],
   };
-  const resumed = await Effect.runPromise(planStemRun(root, state));
+  const resumed = await Effect.runPromise(planStemRun([root], state));
   expect(resumed.groups).toEqual([]);
   expect(resumed.state.failed).toEqual(state.failed);
-  const fresh = await Effect.runPromise(planStemRun(root, null));
+  const fresh = await Effect.runPromise(planStemRun([root], null));
   expect(fresh.groups).toHaveLength(1);
 });
 
@@ -279,10 +280,10 @@ test("scanSkipsAreReportedAsFailures", async () => {
   await writeFile(join(root, "a", "song.txt"), txt(["#TITLE:B", "#ARTIST:A"]));
   await mkdir(join(root, "b"));
   await writeFile(join(root, "b", "song.txt"), txt(["#TITLE:D", "#ARTIST:C", "#MP3:gone.mp3"]));
-  const plan = await Effect.runPromise(planStemRun(root, null));
+  const plan = await Effect.runPromise(planStemRun([root], null));
   expect(plan.groups).toEqual([]);
   expect(plan.state).toEqual({
-    root,
+    roots: [root],
     done: [],
     failed: [
       { file: join(root, "a", "song.txt"), reason: "noAudioHeader" },
@@ -290,7 +291,7 @@ test("scanSkipsAreReportedAsFailures", async () => {
     ],
   });
   // Resuming does not duplicate them.
-  const again = await Effect.runPromise(planStemRun(root, plan.state));
+  const again = await Effect.runPromise(planStemRun([root], plan.state));
   expect(again.state.failed).toHaveLength(2);
 });
 
@@ -333,7 +334,7 @@ test("crashBetweenTxtsResumesWithoutSeparating", async () => {
   await writeFile(join(root, "a", "A_-_B [Vocals].ogg"), "v");
   await writeFile(join(root, "a", "A_-_B [Instrumental].ogg"), "i");
   const fake = fakeSeparator();
-  const state: StemRunState = { root, done: [join(root, "a", "a.txt")], failed: [] };
+  const state: StemRunState = { roots: [root], done: [join(root, "a", "a.txt")], failed: [] };
   const { state: after } = await run(root, fake.separate, { state });
   expect(fake.calls).toHaveLength(0);
   expect(after.done).toEqual([join(root, "a", "a.txt"), join(root, "a", "b.txt")]);
@@ -404,8 +405,59 @@ test("planReportsCheckingProgressUpToEverySong", async () => {
   await song(root, "a", { "song.txt": ["#TITLE:T1", "#ARTIST:A", "#MP3:x.mp3"] });
   await song(root, "b", { "song.txt": ["#TITLE:T2", "#ARTIST:A", "#MP3:x.mp3"] });
   const events: StemPlanProgress[] = [];
-  await Effect.runPromise(planStemRun(root, null, (p) => events.push(p)));
+  await Effect.runPromise(planStemRun([root], null, (p) => events.push(p)));
   const checking = events.filter((e) => e.phase === "checking");
   expect(checking.at(-1)).toEqual({ phase: "checking", done: 2, total: 2 });
   expect(events[0]?.phase).toBe("listing");
+});
+
+test("planCountsSongsFromEveryRoot", async () => {
+  const one = await tmp();
+  const two = await tmp();
+  await song(one, "a", { "song.txt": ["#TITLE:T1", "#ARTIST:A", "#MP3:x.mp3"] });
+  await song(two, "b", { "song.txt": ["#TITLE:T2", "#ARTIST:B", "#MP3:x.mp3"] });
+  await song(two, "c", { "song.txt": ["#TITLE:T3", "#ARTIST:C"] });
+  const plan = await Effect.runPromise(planStemRun([one, two], null));
+  expect(plan.groups.map((g) => g.songDir).sort()).toEqual(
+    [join(one, "a"), join(two, "b")].sort(),
+  );
+  expect(plan.state.roots).toEqual([one, two]);
+  expect(plan.state.failed).toEqual([
+    { file: join(two, "c", "song.txt"), reason: "noAudioHeader" },
+  ]);
+});
+
+test("resumesOnlyWithTheSameRootList", async () => {
+  const one = await tmp();
+  const two = await tmp();
+  await song(one, "a", { "song.txt": ["#TITLE:T1", "#ARTIST:A", "#MP3:x.mp3"] });
+  const failed = [{ file: join(one, "a", "song.txt"), reason: "device_error" as const }];
+  const same = await Effect.runPromise(
+    planStemRun([one, two], { roots: [two, one], done: [], failed }),
+  );
+  expect(same.groups).toEqual([]);
+  const other = await Effect.runPromise(
+    planStemRun([one, two], { roots: [one], done: [], failed }),
+  );
+  expect(other.groups).toHaveLength(1);
+  expect(other.state.failed).toEqual([]);
+});
+
+test("anOldStateWithOneRootIsReadAsARootListAndResumed", async () => {
+  const root = await tmp();
+  await song(root, "a", { "song.txt": ["#TITLE:T1", "#ARTIST:A", "#MP3:x.mp3"] });
+  const failed = [{ file: join(root, "a", "song.txt"), reason: "device_error" as const }];
+  const old = readStemRunState({ root, done: [], failed });
+  expect(old).toEqual({ roots: [root], done: [], failed });
+  const resumed = await Effect.runPromise(planStemRun([root], old));
+  expect(resumed.groups).toEqual([]);
+  expect(resumed.state.failed).toEqual(failed);
+  expect(readStemRunState({ roots: [root], done: [], failed })).toEqual({
+    roots: [root],
+    done: [],
+    failed,
+  });
+  expect(readStemRunState({ root: 3, done: [], failed: [] })).toBeNull();
+  expect(readStemRunState({ roots: [root], done: [], failed: [{ file: "x", reason: "mystery" }] })).toBeNull();
+  expect(readStemRunState(null)).toBeNull();
 });

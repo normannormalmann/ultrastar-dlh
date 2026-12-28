@@ -28,7 +28,7 @@ import {
   type ResolvedEntry,
   resolveEntries,
 } from "../../core/library/migrateEntries.ts";
-import { LibraryIndex } from "./libraryIndex.ts";
+import { entryToKeep, LibraryIndex } from "./libraryIndex.ts";
 import { type LibraryLoadOptions, loadLibrary } from "./libraryLoad.ts";
 import { loadQueue, saveQueue } from "../../core/storage/queue.ts";
 import type { Song } from "../../core/api/usdb/search.ts";
@@ -94,6 +94,16 @@ class AppState {
   get downloadRoot(): LibraryRoot | null {
     const id = this.config?.downloadRootId;
     return this.roots.find((root) => root.id === id) ?? null;
+  }
+  /**
+   * The roots found reachable at the last library load, in list order.
+   * Every scan and every path check runs over these only.
+   */
+  get onlineRootList(): LibraryRoot[] {
+    return this.roots.filter((root) => this.onlineRoots.has(root.id));
+  }
+  onlineRootPaths(): string[] {
+    return this.onlineRootList.map((root) => root.path);
   }
   /** What the library shows: one row per folder, no missing entries. */
   get downloaded(): ResolvedEntry[] {
@@ -286,6 +296,40 @@ class AppState {
           stored,
           ...existing.filter((e) => pathKey(e.songDir) !== key),
         ]),
+      );
+    });
+  }
+
+  /**
+   * Removes the stored entry of a folder from downloaded.json (same lock and
+   * write path as upsertDownloaded). When several entries name the folder,
+   * the newest stays, so the folder stays tracked. Never touches files.
+   */
+  forgetEntry(songDir: string): Promise<void> {
+    return this.withLibraryLock(async () => {
+      const shown = this.#index.entryFor(songDir);
+      const { kept, removed } = this.#index.forget(songDir);
+      if (removed > 0)
+        broadcast("event:downloadedDelta", {
+          upsert: kept && !kept.missing ? [kept] : [],
+          remove: [shown?.songDir ?? songDir],
+        });
+      if (this.#indexLoaded && this.#directWriters === 0) {
+        if (removed > 0)
+          await Effect.runPromise(writeDownloadedCompact(this.#index.all()));
+        return;
+      }
+      // Same fallback as upsertDownloaded: read-modify-write. Matched by the
+      // folder the entry resolves to, as the index does.
+      const key = pathKey(songDir);
+      await Effect.runPromise(
+        updateDownloadedEntries((existing) => {
+          const resolved = resolveEntries(existing, this.roots, this.onlineRoots);
+          const matching = resolved.filter((e) => pathKey(e.songDir) === key);
+          const keep = entryToKeep(matching);
+          const drop = new Set(matching.filter((e) => e !== keep));
+          return existing.filter((_, i) => !drop.has(resolved[i] as ResolvedEntry));
+        }),
       );
     });
   }

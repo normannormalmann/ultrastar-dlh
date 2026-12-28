@@ -591,6 +591,8 @@ export const es: Katalog = {
     issue: {
       trackedMissing: () =>
         "Canción registrada: falta song.txt o la carpeta de la canción.",
+      duplicateEntry: (i) =>
+        `Entrada duplicada: ${i.entries ?? 2} entradas de la lista de la biblioteca apuntan a esta carpeta.`,
       endMarkerMissing: () => "Falta la marca final E.",
       artistTitleMissing: () => "Falta ARTIST o TITLE.",
       bpmInvalid: () => "Falta BPM o no es válido.",

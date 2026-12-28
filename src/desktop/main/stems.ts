@@ -22,8 +22,8 @@ import { Effect } from "effect";
 import type { EnvironmentState } from "../../core/create/environment.ts";
 import {
   estimateBytes,
-  isStemFailureReason,
   planStemRun,
+  readStemRunState,
   runStemGroups,
   type StemFailureReason,
   type StemPlanProgress,
@@ -47,7 +47,8 @@ const PLAN_PROGRESS_MS = 150;
 const CRASH_LIMIT = 3;
 
 export type StemsDeps = {
-  libraryRoot: () => string;
+  /** The reachable library roots; every scan runs over all of them. */
+  libraryRoots: () => string[];
   /** stemRun.json in app data. */
   stateFile: () => string;
   newWorker: () => WorkerLike;
@@ -89,24 +90,6 @@ const songPercent = (stage: string, percent: number): number => {
   return percent;
 };
 
-const isState = (value: unknown): value is StemRunState => {
-  if (typeof value !== "object" || value === null) return false;
-  const v = value as Record<string, unknown>;
-  return (
-    typeof v.root === "string" &&
-    Array.isArray(v.done) &&
-    v.done.every((d) => typeof d === "string") &&
-    Array.isArray(v.failed) &&
-    v.failed.every(
-      (f) =>
-        typeof f === "object" &&
-        f !== null &&
-        typeof (f as Record<string, unknown>).file === "string" &&
-        isStemFailureReason((f as Record<string, unknown>).reason),
-    )
-  );
-};
-
 export const createStems = (deps: StemsDeps) => {
   let active: {
     controller: AbortController;
@@ -141,7 +124,7 @@ export const createStems = (deps: StemsDeps) => {
       const parsed: unknown = JSON.parse(
         await readFile(deps.stateFile(), "utf8"),
       );
-      return isState(parsed) ? parsed : null;
+      return readStemRunState(parsed);
     } catch {
       return null;
     }
@@ -170,7 +153,7 @@ export const createStems = (deps: StemsDeps) => {
     };
     try {
       return await Effect.runPromise(
-        planStemRun(deps.libraryRoot(), state, report),
+        planStemRun(deps.libraryRoots(), state, report),
       );
     } finally {
       deps.broadcast("event:stemsPlanProgress", null);

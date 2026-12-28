@@ -105,6 +105,9 @@ export const validateIpcPayload = (
     case "create:queueRemove":
       valid = string(value);
       break;
+    case "library:forgetEntry":
+      valid = string(value) && value !== "";
+      break;
     case "library:usdbApply":
       valid =
         object(value) &&

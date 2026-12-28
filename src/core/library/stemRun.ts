@@ -52,7 +52,43 @@ export type StemFailure = { file: string; reason: StemFailureReason };
  * `failed` is not retried when the same run resumes; a fresh run (state
  * null) tries it again, so failures are not permanent.
  */
-export type StemRunState = { root: string; done: string[]; failed: StemFailure[] };
+export type StemRunState = {
+  /** The library roots the run scanned; it resumes only with the same list. */
+  roots: string[];
+  done: string[];
+  failed: StemFailure[];
+};
+
+const stringList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
+/**
+ * A stored run state, or null when it is not one. A state written before
+ * the multi-root library has `root: string`: it is read as `roots: [root]`.
+ */
+export const readStemRunState = (value: unknown): StemRunState | null => {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value as Record<string, unknown>;
+  const roots = stringList(v.roots)
+    ? v.roots
+    : typeof v.root === "string"
+      ? [v.root]
+      : null;
+  if (
+    roots === null ||
+    !stringList(v.done) ||
+    !Array.isArray(v.failed) ||
+    !v.failed.every(
+      (f) =>
+        typeof f === "object" &&
+        f !== null &&
+        typeof (f as Record<string, unknown>).file === "string" &&
+        isStemFailureReason((f as Record<string, unknown>).reason),
+    )
+  )
+    return null;
+  return { roots, done: v.done, failed: v.failed as StemFailure[] };
+};
 
 export type StemSeparator = (
   job: {
@@ -81,7 +117,7 @@ export type StemPlan = {
   groups: StemGroup[];
   /** Songs whose txt already references an existing stem file. */
   alreadyDone: number;
-  /** State to run with: the given one (if it belongs to root) plus scan skips. */
+  /** State to run with: the given one (if it has the same roots) plus scan skips. */
   state: StemRunState;
 };
 
@@ -112,6 +148,13 @@ const addDone = (state: StemRunState, file: string) => {
   if (!state.done.includes(file)) state.done.push(file);
 };
 
+/** The same roots, in any order (pathKey: case-insensitive on Windows). */
+const sameRoots = (a: readonly string[], b: readonly string[]): boolean => {
+  const keys = (list: readonly string[]) =>
+    list.map((root) => pathKey(resolve(root))).sort().join("\0");
+  return keys(a) === keys(b);
+};
+
 /**
  * Scans the library and groups every open song by (folder, audio file).
  * Songs whose txt already has a working stem header count as alreadyDone and
@@ -120,16 +163,16 @@ const addDone = (state: StemRunState, file: string) => {
  * the caller's report lists them.
  */
 export const planStemRun = (
-  root: string,
+  roots: readonly string[],
   state: StemRunState | null,
   onProgress?: (progress: StemPlanProgress) => void,
 ): Effect.Effect<StemPlan, never> =>
   Effect.gen(function* () {
-    const { songs, skipped } = yield* scanUltraStarSongs(root, onProgress);
+    const { songs, skipped } = yield* scanUltraStarSongs(roots, onProgress);
     const next: StemRunState =
-      state && state.root === root
-        ? { root, done: [...state.done], failed: [...state.failed] }
-        : { root, done: [], failed: [] };
+      state && sameRoots(state.roots, roots)
+        ? { roots: [...roots], done: [...state.done], failed: [...state.failed] }
+        : { roots: [...roots], done: [], failed: [] };
     for (const skip of skipped) addFailure(next, skip.file, skip.reason);
     const failed = new Set(next.failed.map((f) => f.file));
 
@@ -289,7 +332,7 @@ export const runStemGroups = async (opts: {
   onProgress?: (stage: string, percent: number) => void;
 }): Promise<StemRunState> => {
   const state: StemRunState = {
-    root: opts.state.root,
+    roots: [...opts.state.roots],
     done: [...opts.state.done],
     failed: [...opts.state.failed],
   };

@@ -298,19 +298,36 @@ const repairSingleSong = (
     return true;
   });
 
+/**
+ * Scans every given root, one after the other. Songs are named by their
+ * folder relative to its root (progress, failed list, error keys).
+ */
 export const scanAndRepairVideos = (
-  downloadDir: string,
+  roots: readonly string[],
   cookie: string,
   cookiesBrowser?: string,
   onProgress?: (p: RepairProgress) => void,
   videoQuality?: VideoQuality,
 ): Effect.Effect<RepairResult, Error> =>
   Effect.gen(function* () {
+    /**
+     * Absolute folder per name. When a later root holds the same relative
+     * folder, that one is named by its absolute path instead.
+     */
+    const dirOf = new Map<string, string>();
+    const dirFor = (name: string): string => dirOf.get(name) ?? name;
     const folders = yield* Effect.tryPromise({
       try: async () => {
-        return (await scanSongFiles(downloadDir)).map((file) =>
-          relative(downloadDir, dirname(file)),
-        );
+        const names: string[] = [];
+        for (const root of roots)
+          for (const file of await scanSongFiles(root)) {
+            const songDir = dirname(file);
+            let name = relative(root, songDir);
+            if (dirOf.has(name)) name = songDir;
+            dirOf.set(name, songDir);
+            names.push(name);
+          }
+        return names;
       },
       catch: (e) =>
         e instanceof Error ? e : new Error("Failed to read directory"),
@@ -326,11 +343,11 @@ export const scanAndRepairVideos = (
     const needsRepair: string[] = [];
     const hasVideo: string[] = [];
     for (const name of folders) {
-      const videoPath = join(downloadDir, name, "video.mp4");
+      const videoPath = join(dirFor(name), "video.mp4");
       const missing = yield* Effect.tryPromise({
         try: async () => {
           try {
-            const songDir = join(downloadDir, name);
+            const songDir = dirFor(name);
             const text = await readFile(join(songDir, "song.txt"), "utf8");
             const audio = /^#(?:AUDIO|MP3):(.+)$/im.exec(text)?.[1]?.trim();
             if (audio && (await safeSongFile(songDir, audio))) return false;
@@ -348,13 +365,13 @@ export const scanAndRepairVideos = (
 
     // ── Rebuild tracking for untracked songs that already have video.mp4 ──
     const untrackedWithVideo = hasVideo.filter(
-      (name) => !entryByDirName.has(pathKey(join(downloadDir, name))),
+      (name) => !entryByDirName.has(pathKey(dirFor(name))),
     );
     let rebuilt = 0;
     if (untrackedWithVideo.length > 0) {
       const newEntries: DownloadedEntry[] = [];
       for (const name of untrackedWithVideo) {
-        const songDir = join(downloadDir, name);
+        const songDir = dirFor(name);
         const txtContent = yield* Effect.catchAll(
           Effect.tryPromise({
             try: async () => readFile(join(songDir, "song.txt"), "utf8"),
@@ -405,12 +422,12 @@ export const scanAndRepairVideos = (
     // Helper function to categorize errors
     const repairEffects = needsRepair.map((name, idx) =>
       Effect.gen(function* () {
-        const songDir = join(downloadDir, name);
+        const songDir = dirFor(name);
         // Update progress when starting
         updateProgress(name);
 
         const apiId =
-          entryByDirName.get(pathKey(join(downloadDir, name)))?.apiId ?? null;
+          entryByDirName.get(pathKey(dirFor(name)))?.apiId ?? null;
 
         // Attempt repair with error categorization
         const result = yield* Effect.catchAll(
