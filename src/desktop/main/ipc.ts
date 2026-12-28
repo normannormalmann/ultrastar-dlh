@@ -306,7 +306,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       })[channel],
     "library:inspect": async () => {
       try {
-        return await Effect.runPromise(
+        const report = await Effect.runPromise(
           inspectLibrary(
             state.onlineRootPaths(),
             // Offline roots are not scanned: their folders are not "missing".
@@ -319,6 +319,17 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
             throttleProgress((p) => broadcast("event:inspectProgress", p)),
           ),
         );
+        const conflicts = await state.duplicateConflicts();
+        return {
+          ...report,
+          issues: report.issues.map((issue) => {
+            const ids =
+              issue.code === "duplicateEntry" && issue.songDir
+                ? conflicts.get(pathKey(issue.songDir))
+                : undefined;
+            return ids ? { ...issue, conflictIds: ids } : issue;
+          }),
+        };
       } finally {
         broadcast("event:inspectProgress", null);
       }

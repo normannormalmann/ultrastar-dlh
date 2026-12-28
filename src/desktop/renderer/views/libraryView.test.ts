@@ -8,6 +8,7 @@ import {
   type LibraryQuery,
   prepareEntries,
   type SortKey,
+  cleanableSurplus,
 } from "./libraryView.ts";
 
 const UNKNOWN = "Unbekannt";
@@ -384,4 +385,14 @@ describe("followDownloaded", () => {
     expect(view.list()).toEqual([a]);
     expect(view.listeners.size).toBe(0);
   });
+});
+
+test("cleanableSurplus counts only the folders the bulk cleanup takes", () => {
+  expect(
+    cleanableSurplus([
+      { entries: 2 },
+      { entries: 3 },
+      { entries: 2, conflictIds: [1, 7] },
+    ]),
+  ).toBe(3);
 });

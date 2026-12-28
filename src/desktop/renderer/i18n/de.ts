@@ -609,6 +609,8 @@ export const de = {
       n === 1 ? "1 Eintrag wirklich bereinigen?" : `${text} Einträge wirklich bereinigen?`,
     confirmYes: "Ja",
     confirmNo: "Abbrechen",
+    usdbConflict: (ids: string) =>
+      `Verschiedene USDB-Nummern (${ids}) – bitte einzeln entscheiden`,
     showEntries: "Einträge anzeigen",
     cleaned: (n: number, text: string) =>
       n === 1 ? "1 Eintrag bereinigt" : `${text} Einträge bereinigt`,

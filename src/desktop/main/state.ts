@@ -33,6 +33,7 @@ import {
 } from "../../core/library/migrateEntries.ts";
 import {
   collapseEntries,
+  conflictingIds,
   fillFromDropped,
   LibraryIndex,
 } from "./libraryIndex.ts";
@@ -42,6 +43,7 @@ import type { Song } from "../../core/api/usdb/search.ts";
 import type {
   ActiveDownload,
   AppStatus,
+  BulkForgetResult,
   EventChannel,
   EventPayloads,
   QueueAddResult,
@@ -373,8 +375,27 @@ class AppState {
     });
   }
 
-  /** forgetEntry for every folder duplicates() reports: one write, one list. */
-  forgetDuplicates(): Promise<{ folders: number; removed: number }> {
+  /**
+   * The doubled folders the bulk cleanup skips: pathKey to the USDB ids
+   * between which only the user can decide.
+   */
+  async duplicateConflicts(): Promise<Map<string, number[]>> {
+    const groups = this.#index.duplicates();
+    const recorded = await recordedUsdbIds(groups);
+    const conflicts = new Map<string, number[]>();
+    for (const group of groups) {
+      const key = pathKey((group[0] as ResolvedEntry).songDir);
+      const ids = conflictingIds(group, recorded.get(key));
+      if (ids) conflicts.set(key, ids);
+    }
+    return conflicts;
+  }
+
+  /**
+   * forgetEntry for every folder duplicates() reports and can be decided:
+   * one write, one list.
+   */
+  forgetDuplicates(): Promise<BulkForgetResult> {
     return this.withLibraryLock(async () => {
       const result = this.#index.forgetDuplicates(
         await recordedUsdbIds(this.#index.duplicates()),
@@ -396,10 +417,8 @@ class AppState {
    * the index does; without onlyKey every folder with two or more present
    * entries is collapsed.
    */
-  async #collapseOnDisk(
-    onlyKey?: string,
-  ): Promise<{ folders: number; removed: number }> {
-    let result = { folders: 0, removed: 0 };
+  async #collapseOnDisk(onlyKey?: string): Promise<BulkForgetResult> {
+    let result = { folders: 0, removed: 0, skippedConflicts: 0 };
     const foldersOf = (resolved: ResolvedEntry[]): ResolvedEntry[][] => {
       const folders = new Map<string, ResolvedEntry[]>();
       for (const entry of resolved) {
@@ -423,16 +442,20 @@ class AppState {
       const resolved = resolveEntries(existing, this.roots, this.onlineRoots);
       const drop = new Set<ResolvedEntry>();
       const donors = new Map<ResolvedEntry, ResolvedEntry[]>();
+      let skippedConflicts = 0;
       for (const list of foldersOf(resolved)) {
-        const plan = collapseEntries(
-          list,
-          recorded.get(pathKey((list[0] as ResolvedEntry).songDir)),
-        );
+        const id = recorded.get(pathKey((list[0] as ResolvedEntry).songDir));
+        // The single forget decides a conflict by the usual order.
+        if (onlyKey === undefined && conflictingIds(list, id)) {
+          skippedConflicts++;
+          continue;
+        }
+        const plan = collapseEntries(list, id);
         if (!plan) continue;
         for (const entry of plan.dropped) drop.add(entry);
         donors.set(plan.original, plan.dropped);
       }
-      result = { folders: donors.size, removed: drop.size };
+      result = { folders: donors.size, removed: drop.size, skippedConflicts };
       if (drop.size === 0) return existing;
       // The stored entry is filled, not the resolved one: paths stay as they are.
       return existing.flatMap((entry, i) => {

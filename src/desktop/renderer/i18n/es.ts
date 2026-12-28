@@ -601,6 +601,8 @@ export const es: Katalog = {
       n === 1 ? "¿Limpiar 1 entrada?" : `¿Limpiar ${text} entradas?`,
     confirmYes: "Sí",
     confirmNo: "Cancelar",
+    usdbConflict: (ids: string) =>
+      `Números de USDB distintos (${ids}): decide uno por uno`,
     showEntries: "Mostrar entradas",
     cleaned: (n: number, text: string) =>
       n === 1 ? "1 entrada limpiada" : `${text} entradas limpiadas`,

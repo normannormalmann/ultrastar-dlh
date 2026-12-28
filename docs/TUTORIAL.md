@@ -73,7 +73,7 @@ Unter **Einstellungen → Bibliothek** stehen alle deine Song-Ordner, jeweils mi
 
 **Einmalige Umstellung bei 1.9.0:** Beim ersten Start ordnet die App jeden bisherigen Eintrag seinem Ordner zu, auch wenn sich der Laufwerksbuchstabe inzwischen geändert hat. Das kann bei großen Sammlungen etwas dauern, ein Fortschrittsbalken zeigt den Stand. Vor der ersten Änderung sichert sie die alte Liste als `downloaded.json.before-1.9.0` neben `downloaded.json` (unter Windows in `%LOCALAPPDATA%\ultrastar-cli\Cache`). Einträge, zu denen kein Ordner gefunden wird, werden nicht gelöscht. Liegen sie auf einer Festplatte, die gerade fehlt, füge deren Ordner hinzu; die App ordnet sie dann zu.
 
-Zeigen mehrere Einträge auf denselben Ordner, meldet **„Gültigkeit & Duplikate prüfen"** einen „Doppelten Eintrag". **„Eintrag vergessen"** entfernt nur den überzähligen Listeneintrag, nie Dateien; **„Alle bereinigen"** tut das nach einer Rückfrage für alle betroffenen Ordner auf einmal.
+Zeigen mehrere Einträge auf denselben Ordner, meldet **„Gültigkeit & Duplikate prüfen"** einen „Doppelten Eintrag". **„Eintrag vergessen"** entfernt nur den überzähligen Listeneintrag, nie Dateien; **„Alle bereinigen"** tut das nach einer Rückfrage für alle betroffenen Ordner auf einmal; Ordner mit verschiedenen USDB-Nummern bleiben dabei stehen.
 
 ## 3. Bestehende Sammlung importieren
 

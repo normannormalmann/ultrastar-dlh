@@ -82,6 +82,22 @@ export const fillFromDropped = <E extends DownloadedEntry>(
 };
 
 /**
+ * The different USDB ids of a folder's present entries, when nothing says
+ * which one its files belong to; the bulk cleanup leaves such a folder alone.
+ */
+export const conflictingIds = (
+  list: readonly ResolvedEntry[],
+  recordedId?: number,
+): number[] | undefined => {
+  const ids = new Set(
+    list.filter((e) => !e.missing && e.apiId > 0).map((e) => e.apiId),
+  );
+  if (ids.size < 2 || (recordedId !== undefined && ids.has(recordedId)))
+    return undefined;
+  return [...ids].sort((a, b) => a - b);
+};
+
+/**
  * What "forget" does with the stored entries of one folder: `original` stays,
  * as `kept` (filled), and `dropped` goes. None for a single entry.
  * recordedId is the apiId from the folder's usdbSource.json, if readable.
@@ -169,18 +185,26 @@ export class LibraryIndex {
   }
 
   /**
-   * forget for every folder duplicates() reports, in one pass. recorded maps
-   * a folder's pathKey to the apiId in its usdbSource.json.
+   * forget for every folder duplicates() reports, in one pass, except those
+   * with conflictingIds. recorded maps a folder's pathKey to the apiId in its
+   * usdbSource.json.
    */
   forgetDuplicates(recorded: ReadonlyMap<string, number> = new Map()): {
     folders: number;
     removed: number;
+    skippedConflicts: number;
   } {
-    const keys = this.duplicates().map((group) =>
-      pathKey((group[0] as ResolvedEntry).songDir),
-    );
+    const groups = this.duplicates();
+    const keys = groups.flatMap((group) => {
+      const key = pathKey((group[0] as ResolvedEntry).songDir);
+      return conflictingIds(group, recorded.get(key)) ? [] : [key];
+    });
     const { kept, removed } = this.#collapse(keys, recorded);
-    return { folders: kept.length, removed };
+    return {
+      folders: kept.length,
+      removed,
+      skippedConflicts: groups.length - keys.length,
+    };
   }
 
   #collapse(

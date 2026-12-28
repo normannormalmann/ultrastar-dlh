@@ -417,6 +417,13 @@ export type EventPayloads = {
   "event:stemsFinished": StemFinished;
 };
 
+export type BulkForgetResult = {
+  folders: number;
+  removed: number;
+  /** Doubled folders left alone because their USDB ids disagree. */
+  skippedConflicts: number;
+};
+
 /** Exposed by preload in the renderer as window.ultrastar. */
 export type UltrastarApi = {
   editorAnalyze: (request: {
@@ -449,7 +456,7 @@ export type UltrastarApi = {
    * newest stays. Never touches files.
    */
   libraryForgetEntry: (songDir: string) => Promise<void>;
-  libraryForgetDuplicates: () => Promise<{ folders: number; removed: number }>;
+  libraryForgetDuplicates: () => Promise<BulkForgetResult>;
   libraryRoots: () => Promise<LibraryRootInfo[]>;
   /** Rejects with "nested" or "duplicate"; so does librarySetRootPath. */
   libraryAddRoot: (path: string) => Promise<void>;

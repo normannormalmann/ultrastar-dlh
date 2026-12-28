@@ -362,6 +362,7 @@ test("the forgetEntry handler and the inspection report doubled entries", async 
       code: "duplicateEntry",
       songDir: dir,
       entries: 2,
+      conflictIds: [1, 7],
     },
   ]);
   await handlers["library:forgetEntry"](dir);
@@ -390,7 +391,7 @@ const manyDoubled = async (): Promise<void> => {
       lost(),
       entry({ apiId: -7, genre: "Pop", downloadedAt: "2026-05-01T00:00:00.000Z" }),
       fresh(),
-      entry({ ...fresh(), apiId: 4, downloadedAt: "2026-07-01T00:00:00.000Z" }),
+      entry({ ...fresh(), downloadedAt: "2026-07-01T00:00:00.000Z" }),
     ]),
   );
   await reloadDownloadedEntries();
@@ -408,7 +409,7 @@ test("forgetDuplicatesWritesOnce", async () => {
   let changes: string[] = [];
   try {
     const result = await handlers["library:forgetDuplicates"]();
-    expect(result).toEqual({ folders: 2, removed: 2 });
+    expect(result).toEqual({ folders: 2, removed: 2, skippedConflicts: 0 });
     changes = sent.map((s) => s.channel);
     await new Promise((resolve) => setTimeout(resolve, 100));
   } finally {
@@ -423,10 +424,10 @@ test("forgetDuplicatesKeepsOneEntryPerFolder", async () => {
   await manyDoubled();
   await state.forgetDuplicates();
   const stored = await readEntries();
-  expect(stored.map((e) => e.apiId)).toEqual([1, 2, 4]);
+  expect(stored.map((e) => e.apiId)).toEqual([1, 2, 3]);
   expect(stored[0]?.genre).toBe("Pop");
   expect(state.libraryIndex.duplicates()).toEqual([]);
-  expect(state.downloaded.map((e) => e.apiId)).toEqual([1, 4]);
+  expect(state.downloaded.map((e) => e.apiId)).toEqual([1, 3]);
 });
 
 test("forgetDuplicatesInFallbackPath", async () => {
@@ -437,10 +438,10 @@ test("forgetDuplicatesInFallbackPath", async () => {
       await dataFile("downloaded.json"),
       JSON.stringify([...onDisk, entry({ apiId: 9, songDir: join(root, "Imported") })]),
     );
-    expect(await state.forgetDuplicates()).toEqual({ folders: 2, removed: 2 });
+    expect(await state.forgetDuplicates()).toEqual({ folders: 2, removed: 2, skippedConflicts: 0 });
   });
   const stored = await readEntries();
-  expect(stored.map((e) => e.apiId)).toEqual([1, 2, 4, 9]);
+  expect(stored.map((e) => e.apiId)).toEqual([1, 2, 3, 9]);
   expect(stored[0]?.genre).toBe("Pop");
   expect(stored[0]).not.toHaveProperty("missing");
 });
@@ -472,7 +473,7 @@ test("keepsTheIdRecordedInUsdbSource", async () => {
   expect(state.downloaded.map((e) => e.apiId)).toEqual([1]);
 
   await doubled();
-  expect(await state.forgetDuplicates()).toEqual({ folders: 1, removed: 1 });
+  expect(await state.forgetDuplicates()).toEqual({ folders: 1, removed: 1, skippedConflicts: 0 });
   expect((await readEntries()).map((e) => e.apiId)).toEqual([1, 2]);
 
   await doubled();
@@ -489,8 +490,33 @@ test("keepsTheIdRecordedInUsdbSource", async () => {
 test("an unreadable usdbSource.json leaves the usual order", async () => {
   await doubled();
   await recordSource("{ broken");
-  await state.forgetDuplicates();
+  await state.forgetEntry(join(root, "Abba_-_Tiger"));
   expect((await readEntries()).map((e) => e.apiId)).toEqual([2, 7]);
+});
+
+test("forgetDuplicatesSkipsConflictingUsdbIds", async () => {
+  await doubled();
+  const path = await dataFile("downloaded.json");
+  const before = await readFile(path, "utf8");
+  const skipped = { folders: 0, removed: 0, skippedConflicts: 1 };
+  expect(await handlers["library:forgetDuplicates"]()).toEqual(skipped);
+  expect(
+    await state.withDirectWriter(() => state.forgetDuplicates()),
+  ).toEqual(skipped);
+  expect(sent).toEqual([]);
+  expect(await readFile(path, "utf8")).toBe(before);
+});
+
+test("conflictRowsAreMarked", async () => {
+  type Issue = { code: string; conflictIds?: number[] };
+  const marks = async () =>
+    (await handlers["library:inspect"]()).issues
+      .filter((i: Issue) => i.code === "duplicateEntry")
+      .map((i: Issue) => i.conflictIds);
+  await doubled();
+  expect(await marks()).toEqual([[1, 7]]);
+  await recordSource(JSON.stringify({ apiId: 7 }));
+  expect(await marks()).toEqual([undefined]);
 });
 
 test("forgetDuplicatesSkipsAllMissingFolders", async () => {
@@ -501,10 +527,10 @@ test("forgetDuplicatesSkipsAllMissingFolders", async () => {
   );
   await reloadDownloadedEntries();
   sent.length = 0;
-  expect(await state.forgetDuplicates()).toEqual({ folders: 0, removed: 0 });
+  expect(await state.forgetDuplicates()).toEqual({ folders: 0, removed: 0, skippedConflicts: 0 });
   expect(
     await state.withDirectWriter(() => state.forgetDuplicates()),
-  ).toEqual({ folders: 0, removed: 0 });
+  ).toEqual({ folders: 0, removed: 0, skippedConflicts: 0 });
   expect(sent).toEqual([]);
   expect((await readEntries()).map((e) => e.apiId)).toEqual([1, 2, 8]);
 });

@@ -73,7 +73,7 @@ En **Ajustes → Biblioteca** están todas tus carpetas de canciones, cada una c
 
 **Migración única en la 1.9.0:** en el primer arranque la aplicación asigna cada entrada existente a su carpeta, aunque la letra de la unidad haya cambiado. Con colecciones grandes tarda un poco, una barra de progreso muestra el avance. Antes del primer cambio guarda la lista antigua como `downloaded.json.before-1.9.0` junto a `downloaded.json` (en Windows, en `%LOCALAPPDATA%\ultrastar-cli\Cache`). Las entradas sin carpeta encontrada no se borran. Si están en un disco que ahora falta, añade su carpeta y la aplicación las asignará.
 
-Si varias entradas apuntan a la misma carpeta, **«Comprobar validez y duplicados»** avisa de una entrada duplicada. **«Olvidar entrada»** elimina solo la entrada sobrante de la lista, nunca archivos; **«Limpiar todo»** hace lo mismo para todas las carpetas afectadas a la vez, tras preguntar.
+Si varias entradas apuntan a la misma carpeta, **«Comprobar validez y duplicados»** avisa de una entrada duplicada. **«Olvidar entrada»** elimina solo la entrada sobrante de la lista, nunca archivos; **«Limpiar todo»** hace lo mismo para todas las carpetas afectadas a la vez, tras preguntar; las carpetas con números de USDB distintos quedan para que decidas.
 
 ## 3. Importar una colección existente
 

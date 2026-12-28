@@ -8,6 +8,7 @@ import type { UsdbUpdate } from "../../../core/library/usdbUpdates.ts";
 import { thrownErrorText } from "../errorText.ts";
 import { type Katalog, useT } from "../i18n/index.tsx";
 import { useIpcEvent } from "../hooks.ts";
+import { cleanableSurplus } from "../views/libraryView.ts";
 import { StemTools } from "./StemTools.tsx";
 
 type Update = UsdbUpdate & { proposedText?: string };
@@ -64,10 +65,7 @@ const DuplicateEntries = ({
   const t = useT();
   const [confirming, setConfirming] = useState(false);
   const zahl = (n: number): string => n.toLocaleString(t.locale);
-  const surplus = issues.reduce(
-    (sum, issue) => sum + (issue.entries ?? 2) - 1,
-    0,
-  );
+  const surplus = cleanableSurplus(issues);
   return (
     <section className="library-duplicate-entries">
       <h3>{t.library.duplicateEntries(zahl(issues.length))}</h3>
@@ -99,7 +97,7 @@ const DuplicateEntries = ({
           <button
             type="button"
             className="btn small"
-            disabled={disabled}
+            disabled={disabled || surplus === 0}
             onClick={() => setConfirming(true)}
           >
             {t.library.forgetAll}
@@ -112,6 +110,14 @@ const DuplicateEntries = ({
           {issues.map((issue) => (
             <li key={issueKey(issue)}>
               {issueText(t, issue)}
+              {issue.conflictIds && (
+                <>
+                  <br />
+                  <strong>
+                    {t.library.usdbConflict(issue.conflictIds.join(", "))}
+                  </strong>
+                </>
+              )}
               <br />
               <small>{issue.file}</small>{" "}
               <button
@@ -234,7 +240,8 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
           previous && {
             ...previous,
             issues: previous.issues.filter(
-              (issue) => issue.code !== "duplicateEntry",
+              (issue) =>
+                issue.code !== "duplicateEntry" || issue.conflictIds,
             ),
           },
       );

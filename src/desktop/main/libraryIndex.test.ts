@@ -238,6 +238,22 @@ describe("forget rule", () => {
     expect(bulk.all()).toEqual([recorded]);
   });
 
+  test("forgetDuplicatesSkipsConflictingUsdbIds", () => {
+    const a = entry({ apiId: 12 });
+    const b = entry({ apiId: 13, downloadedAt: "2026-05-01T00:00:00.000Z" });
+    const local = entry({ apiId: -1 });
+    const index = new LibraryIndex([a, b, local]);
+    const skipped = { folders: 0, removed: 0, skippedConflicts: 1 };
+    expect(index.forgetDuplicates()).toEqual(skipped);
+    // A recorded id that names neither decides nothing.
+    expect(
+      index.forgetDuplicates(new Map([[pathKey(a.songDir), 99]])),
+    ).toEqual(skipped);
+    expect(index.all()).toEqual([a, b, local]);
+    // The single forget keeps the usual rule.
+    expect(index.forget(a.songDir).kept).toEqual(b);
+  });
+
   test("forgetDuplicates collapses every doubled folder, keeping file order", () => {
     const a1 = entry({ apiId: 1 });
     const single = entry({ apiId: 2, songDir: join(ROOT, "B") });
@@ -245,8 +261,8 @@ describe("forget rule", () => {
     const c1 = entry({ apiId: 3, songDir: join(ROOT, "C"), missing: true });
     const c2 = entry({ apiId: 4, songDir: join(ROOT, "C"), missing: true });
     const index = new LibraryIndex([a1, single, a2, c1, c2]);
-    expect(index.forgetDuplicates()).toEqual({ folders: 1, removed: 1 });
+    expect(index.forgetDuplicates()).toEqual({ folders: 1, removed: 1, skippedConflicts: 0 });
     expect(index.all()).toEqual([a1, single, c1, c2]);
-    expect(index.forgetDuplicates()).toEqual({ folders: 0, removed: 0 });
+    expect(index.forgetDuplicates()).toEqual({ folders: 0, removed: 0, skippedConflicts: 0 });
   });
 });

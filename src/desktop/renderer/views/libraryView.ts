@@ -171,3 +171,15 @@ export const followDownloaded = (
     offDelta();
   };
 };
+
+/**
+ * Entries "clean up all" will remove: one folder keeps one entry, and rows
+ * with conflicting USDB ids are skipped.
+ */
+export const cleanableSurplus = (
+  issues: readonly { entries?: number; conflictIds?: number[] }[],
+): number =>
+  issues.reduce(
+    (sum, issue) => sum + (issue.conflictIds ? 0 : (issue.entries ?? 2) - 1),
+    0,
+  );

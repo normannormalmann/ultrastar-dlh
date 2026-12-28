@@ -36,6 +36,8 @@ export type LibraryIssue = {
   /** duplicateEntry: the folder, and how many stored entries name it. */
   songDir?: string;
   entries?: number;
+  /** duplicateEntry: USDB ids only the user can decide between. */
+  conflictIds?: number[];
 };
 export type LibrarySong = {
   file: string;
