@@ -463,11 +463,14 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
           refreshed: 0,
         };
       }
+      // A running library load (first start: the migration) works on a
+      // snapshot of downloaded.json; these runs write the file themselves.
       if (
         state.queueRunning ||
         state.activeDownloads.length > 0 ||
         repairRunning ||
-        genreEnrichRunning
+        genreEnrichRunning ||
+        state.libraryLoading
       ) {
         throw new CodedError("archiveImportBusy");
       }
@@ -531,7 +534,8 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
         archiveImportRunning ||
         genreEnrichRunning ||
         state.queueRunning ||
-        state.activeDownloads.length > 0
+        state.activeDownloads.length > 0 ||
+        state.libraryLoading
       ) {
         broadcast("event:error", {
           context: "repair",
@@ -693,7 +697,8 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
         state.queueRunning ||
         state.activeDownloads.length > 0 ||
         repairRunning ||
-        archiveImportRunning
+        archiveImportRunning ||
+        state.libraryLoading
       ) {
         throw new CodedError("genreEnrichBusy");
       }

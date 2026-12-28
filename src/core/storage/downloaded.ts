@@ -150,10 +150,21 @@ export const updateDownloadedEntries = (
     });
   });
 
+/**
+ * Puts the entry first and drops the others of the same songDir. An entry
+ * without a root (repair, terminal version) takes over the root fields of
+ * the entry it replaces: same songDir, same place below the root.
+ */
 export const appendDownloadedEntry = (
   entry: DownloadedEntry,
 ): Effect.Effect<DownloadedEntry[], Error> =>
-  updateDownloadedEntries((existing) => [
-    entry,
-    ...existing.filter((e) => e.songDir !== entry.songDir),
-  ]);
+  updateDownloadedEntries((existing) => {
+    const replaced = existing.find(
+      (e) => e.songDir === entry.songDir && e.rootId !== undefined,
+    );
+    const stored =
+      entry.rootId === undefined && replaced
+        ? { ...entry, rootId: replaced.rootId, relDir: replaced.relDir }
+        : entry;
+    return [stored, ...existing.filter((e) => e.songDir !== entry.songDir)];
+  });

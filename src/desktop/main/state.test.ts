@@ -30,6 +30,37 @@ mock.module("electron", () => ({
 
 const { state, reloadDownloadedEntries } = await import("./state.ts");
 const { loadConfig } = await import("../../core/storage/config.ts");
+const { nodeMigrateFs } = await import("../../core/library/migrateEntries.ts");
+const { handlers } = await import("./ipc.ts");
+type MigrateFs = import("../../core/library/migrateEntries.ts").MigrateFs;
+type AppConfig = import("../../core/storage/config.ts").AppConfig;
+
+/** A MigrateFs that holds every call until open() is called. */
+const gatedFs = () => {
+  let open = () => {};
+  let reach = () => {};
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const reached = new Promise<void>((resolve) => {
+    reach = resolve;
+  });
+  const wait = async () => {
+    reach();
+    await gate;
+  };
+  const fs: MigrateFs = {
+    readText: async (path) => {
+      await wait();
+      return nodeMigrateFs.readText(path);
+    },
+    listTxt: async (dir) => {
+      await wait();
+      return nodeMigrateFs.listTxt(dir);
+    },
+  };
+  return { fs, reached, open };
+};
 
 const previous = {
   root: process.env.ULTRASTAR_DATA_ROOT,
@@ -154,4 +185,93 @@ test("after a failed load, upsert never writes the stale copy", async () => {
   expect(await readFile(await dataFile("downloaded.json"), "utf8")).toBe(
     "{ broken",
   );
+});
+
+/**
+ * First start of 1.9.0: config without roots, one entry on the old drive
+ * letter that the migration finds below the root by its suffix.
+ */
+const firstStart = async (): Promise<void> => {
+  await mkdir(join(root, "Abba_-_Tiger"), { recursive: true });
+  await writeFile(
+    join(root, "Abba_-_Tiger", "song.txt"),
+    "#ARTIST:Abba\n#TITLE:Tiger\nE\n",
+  );
+  await writeFile(
+    await dataFile("config.json"),
+    JSON.stringify({ downloadDir: root, browser: "edge" }),
+  );
+  await writeFile(
+    await dataFile("downloaded.json"),
+    JSON.stringify([entry({ songDir: "J:\\Old\\Abba_-_Tiger" })]),
+  );
+  state.config = await Effect.runPromise(loadConfig);
+};
+
+const savedConfig = async (): Promise<AppConfig> =>
+  JSON.parse(await readFile(await dataFile("config.json"), "utf8"));
+
+test("a Settings save during the first migration keeps the migrated root id", async () => {
+  await firstStart();
+  const gated = gatedFs();
+  const loading = reloadDownloadedEntries(undefined, { migrateFs: gated.fs });
+  await gated.reached;
+  // A language switch while the migration runs; the renderer sends no roots.
+  // Not awaited before open(): a save that reloads would wait for the lock.
+  const saving = state.saveConfigAndApply({
+    downloadDir: root,
+    browser: "edge",
+    uiLanguage: "en",
+  });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  gated.open();
+  await Promise.all([loading, saving]);
+
+  const config = await savedConfig();
+  const stored = await readEntries();
+  expect(config.libraryRoots).toHaveLength(1);
+  expect(config.uiLanguage).toBe("en");
+  expect(stored[0]?.rootId).toBe(config.libraryRoots?.[0]?.id);
+  expect(state.config?.libraryRoots).toEqual(config.libraryRoots);
+  expect(state.downloaded).toHaveLength(1);
+});
+
+test("a downloadDir saved during a reload is not reverted", async () => {
+  await firstStart();
+  const other = join(base, `other-${crypto.randomUUID().slice(0, 8)}`);
+  await mkdir(other, { recursive: true });
+  const gated = gatedFs();
+  const loading = reloadDownloadedEntries(undefined, { migrateFs: gated.fs });
+  await gated.reached;
+  // Not awaited: its own reload queues behind the held one.
+  const saving = state.saveConfigAndApply({ downloadDir: other, browser: "edge" });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  gated.open();
+  await Promise.all([loading, saving]);
+
+  const config = await savedConfig();
+  expect(config.downloadDir).toBe(other);
+  expect(state.config?.downloadDir).toBe(other);
+  expect(state.downloadRoot?.path).toBe(other);
+  expect(config.libraryRoots?.map((r) => r.path)).toEqual([root, other]);
+  // The migrated entry still points at the first root, which is kept.
+  expect((await readEntries())[0]?.rootId).toBe(config.libraryRoots?.[0]?.id);
+  expect(state.downloaded).toHaveLength(1);
+});
+
+test("archive import and genre runs are refused while a library load runs", async () => {
+  await firstStart();
+  const gated = gatedFs();
+  const loading = reloadDownloadedEntries(undefined, { migrateFs: gated.fs });
+  await gated.reached;
+  expect(state.libraryLoading).toBe(true);
+  await expect(handlers["archive:import"]()).rejects.toMatchObject({
+    code: "archiveImportBusy",
+  });
+  await expect(handlers["genres:enrich"]()).rejects.toMatchObject({
+    code: "genreEnrichBusy",
+  });
+  gated.open();
+  await loading;
+  expect(state.libraryLoading).toBe(false);
 });

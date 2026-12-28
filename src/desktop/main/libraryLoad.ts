@@ -16,8 +16,9 @@ import {
 import { type AppConfig, saveConfig } from "../../core/storage/config.ts";
 import {
   backupDownloadedOnce,
+  type DownloadedEntry,
   loadDownloadedEntries,
-  writeDownloadedCompact,
+  updateDownloadedEntries,
 } from "../../core/storage/downloaded.ts";
 
 export type LibraryLoadOptions = {
@@ -118,8 +119,31 @@ export const loadLibrary = async (
       backupCreated = await Effect.runPromise(
         backupDownloadedOnce("before-1.9.0"),
       );
-      await Effect.runPromise(writeDownloadedCompact(result.entries));
-      entries = result.entries;
+      // Merge the root fields onto the file as it is now, not the snapshot
+      // read before the (long) migration: a writer that changed the file
+      // meanwhile keeps its changes. Keyed by the songDir that was read.
+      const migrated = new Map<string, DownloadedEntry>();
+      entries.forEach((before, i) => {
+        const after = result.entries[i];
+        if (before.rootId === undefined && after?.rootId !== undefined)
+          migrated.set(before.songDir, after);
+      });
+      entries = await Effect.runPromise(
+        updateDownloadedEntries((live) =>
+          live.map((entry) => {
+            if (entry.rootId !== undefined) return entry;
+            const after = migrated.get(entry.songDir);
+            return after
+              ? {
+                  ...entry,
+                  songDir: after.songDir,
+                  rootId: after.rootId,
+                  relDir: after.relDir,
+                }
+              : entry;
+          }),
+        ),
+      );
     }
     migration = { report, wrote: changed };
     // A rerun over entries that stay notFound changes nothing: no log.

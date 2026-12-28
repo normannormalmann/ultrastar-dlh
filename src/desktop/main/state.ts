@@ -29,7 +29,7 @@ import {
   resolveEntries,
 } from "../../core/library/migrateEntries.ts";
 import { LibraryIndex } from "./libraryIndex.ts";
-import { loadLibrary } from "./libraryLoad.ts";
+import { type LibraryLoadOptions, loadLibrary } from "./libraryLoad.ts";
 import { loadQueue, saveQueue } from "../../core/storage/queue.ts";
 import type { Song } from "../../core/api/usdb/search.ts";
 import type {
@@ -76,6 +76,17 @@ class AppState {
   /** Runs that write downloaded.json themselves (import, repair, genres). */
   #directWriters = 0;
   #libraryLock: Promise<unknown> = Promise.resolve();
+  /** Serializes every normalize-and-save of the config. */
+  #configLock: Promise<unknown> = Promise.resolve();
+  #libraryLoading = false;
+
+  /** A library load (maybe the long first migration) is running. */
+  get libraryLoading(): boolean {
+    return this.#libraryLoading;
+  }
+  setLibraryLoading(loading: boolean): void {
+    this.#libraryLoading = loading;
+  }
 
   get roots(): LibraryRoot[] {
     return this.config?.libraryRoots ?? [];
@@ -133,6 +144,27 @@ class AppState {
     const run = this.#libraryLock.then(task, task);
     this.#libraryLock = run.catch(() => {});
     return run;
+  }
+
+  #withConfigLock<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.#configLock.then(task, task);
+    this.#configLock = run.catch(() => {});
+    return run;
+  }
+
+  /**
+   * Normalizes the library fields of the current config, saves and
+   * publishes it when that changed something. Runs before a load uses the
+   * roots, so a Settings save during the load builds on the same root ids.
+   */
+  normalizeConfig(): Promise<void> {
+    return this.#withConfigLock(async () => {
+      if (!this.config) return;
+      const { config, changed } = normalizeLibraryConfig(this.config);
+      if (!changed) return;
+      this.config = await Effect.runPromise(saveConfig(config));
+      broadcast("event:config", this.config);
+    });
   }
 
   /**
@@ -269,14 +301,17 @@ class AppState {
    * root list changed, the library is loaded again.
    */
   async saveConfigAndApply(config: AppConfig): Promise<void> {
-    const rootsBefore = JSON.stringify(this.roots);
-    const { config: normalized } = normalizeLibraryConfig({
-      ...this.config,
-      ...config,
+    const rootsChanged = await this.#withConfigLock(async () => {
+      const rootsBefore = JSON.stringify(this.roots);
+      const { config: normalized } = normalizeLibraryConfig({
+        ...this.config,
+        ...config,
+      });
+      this.config = await Effect.runPromise(saveConfig(normalized));
+      broadcast("event:config", this.config);
+      return JSON.stringify(this.roots) !== rootsBefore;
     });
-    this.config = await Effect.runPromise(saveConfig(normalized));
-    broadcast("event:config", this.config);
-    if (JSON.stringify(this.roots) !== rootsBefore)
+    if (rootsChanged)
       await reloadWithProgress().catch((error) =>
         broadcast("event:error", { context: "library", message: String(error) }),
       );
@@ -292,22 +327,29 @@ export const state = new AppState();
  */
 export const reloadDownloadedEntries = (
   onProgress?: (p: { current: number; total: number }) => void,
+  /** Tests only: e.g. a MigrateFs that holds the migration. */
+  testOptions: Partial<LibraryLoadOptions> = {},
 ): Promise<void> =>
   state.withLibraryLock(async () => {
-    const loaded = await loadLibrary(state.config, {
-      logDir: join(app.getPath("userData"), "logs"),
-      onProgress,
-    }).catch((error: unknown) => {
-      state.markLibraryStale();
-      throw error;
-    });
-    if (loaded.config !== state.config) {
-      state.config = loaded.config;
-      broadcast("event:config", state.config);
+    state.setLibraryLoading(true);
+    try {
+      // Published before the migration reads the roots. The load never
+      // writes state.config itself, so a Settings save during it stands.
+      await state.normalizeConfig();
+      const loaded = await loadLibrary(state.config, {
+        logDir: join(app.getPath("userData"), "logs"),
+        onProgress,
+        ...testOptions,
+      }).catch((error: unknown) => {
+        state.markLibraryStale();
+        throw error;
+      });
+      state.setLibrary(loaded.online, loaded.entries);
+      const total = loaded.entries.length;
+      onProgress?.({ current: total, total });
+    } finally {
+      state.setLibraryLoading(false);
     }
-    state.setLibrary(loaded.online, loaded.entries);
-    const total = loaded.entries.length;
-    onProgress?.({ current: total, total });
   });
 
 /** reloadDownloadedEntries with its progress sent to the window. */

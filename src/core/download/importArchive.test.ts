@@ -190,3 +190,63 @@ test("stores metadata and backfills tracked entries missing language", async () 
   expect(old?.language).toBe("English");
   expect(old?.artist).toBe("Old"); // existing fields are not overwritten
 });
+
+test("a refreshed tracked entry keeps its rootId and relDir", async () => {
+  const root = await makeArchive();
+  await makeSong(root, "Rooted Song", { video: true });
+  await Effect.runPromise(
+    saveDownloadedEntries([
+      {
+        apiId: -5,
+        artist: "x",
+        title: "y",
+        dirName: "Rooted Song",
+        songDir: join(root, "Rooted Song"),
+        downloadedAt: "2026-01-01T00:00:00.000Z",
+        rootId: "r1",
+        relDir: "Rooted Song",
+      },
+    ]),
+  );
+  const result = await Effect.runPromise(importArchive(root));
+  expect(result.refreshed).toBe(1);
+  const [entry] = await Effect.runPromise(loadDownloadedEntries);
+  expect(entry?.rootId).toBe("r1");
+  expect(entry?.relDir).toBe("Rooted Song");
+});
+
+test("repair re-tracking a folder keeps the replaced entry's root fields", async () => {
+  const { appendDownloadedEntry } = await import("../storage/downloaded.ts");
+  const root = await makeArchive();
+  const songDir = join(root, "Rooted Song");
+  await Effect.runPromise(
+    saveDownloadedEntries([
+      {
+        apiId: 3,
+        artist: "a",
+        title: "t",
+        dirName: "Rooted Song",
+        songDir,
+        downloadedAt: "2026-01-01T00:00:00.000Z",
+        rootId: "r1",
+        relDir: "Rooted Song",
+      },
+    ]),
+  );
+  // Same shape as the entry repairSongs.ts appends after a video repair.
+  await Effect.runPromise(
+    appendDownloadedEntry({
+      apiId: 3,
+      artist: "a",
+      title: "t",
+      dirName: "Rooted Song",
+      songDir,
+      downloadedAt: "2026-02-01T00:00:00.000Z",
+    }),
+  );
+  const entries = await Effect.runPromise(loadDownloadedEntries);
+  expect(entries).toHaveLength(1);
+  expect(entries[0]?.rootId).toBe("r1");
+  expect(entries[0]?.relDir).toBe("Rooted Song");
+  expect(entries[0]?.downloadedAt).toBe("2026-02-01T00:00:00.000Z");
+});

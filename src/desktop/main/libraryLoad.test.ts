@@ -13,7 +13,41 @@ import { Effect } from "effect";
 import type { AppConfig } from "../../core/storage/config.ts";
 import type { DownloadedEntry } from "../../core/storage/downloaded.ts";
 import { getCacheDir, resolveDataFilePath } from "../../core/storage/paths.ts";
+import {
+  type MigrateFs,
+  nodeMigrateFs,
+} from "../../core/library/migrateEntries.ts";
 import { loadLibrary } from "./libraryLoad.ts";
+
+/** A MigrateFs that holds every call until open() is called. */
+const gatedFs = (): { fs: MigrateFs; reached: Promise<void>; open: () => void } => {
+  let open = () => {};
+  let reach = () => {};
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const reached = new Promise<void>((resolve) => {
+    reach = resolve;
+  });
+  const wait = async () => {
+    reach();
+    await gate;
+  };
+  return {
+    fs: {
+      readText: async (path) => {
+        await wait();
+        return nodeMigrateFs.readText(path);
+      },
+      listTxt: async (dir) => {
+        await wait();
+        return nodeMigrateFs.listTxt(dir);
+      },
+    },
+    reached,
+    open,
+  };
+};
 
 const previous = {
   root: process.env.ULTRASTAR_DATA_ROOT,
@@ -177,7 +211,7 @@ test("nothing found: no write, no backup, file unchanged", async () => {
   expect(await readFile(await dataFile("downloaded.json"), "utf8")).toBe(
     original,
   );
-  expect(
+  await expect(
     readFile(`${await dataFile("downloaded.json")}.before-1.9.0`),
   ).rejects.toThrow();
 });
@@ -243,4 +277,33 @@ test("an unreadable downloaded.json fails the load and writes nothing", async ()
   expect(await readFile(await dataFile("downloaded.json"), "utf8")).toBe(
     "{ not json",
   );
+});
+
+test("a writer that changes the file during the migration keeps its changes", async () => {
+  const root = await libraryWithSong("lib-concurrent");
+  await writeEntries([entry({ songDir: "J:\\Old\\Abba - Tiger" })]);
+  const gated = gatedFs();
+  const loading = loadLibrary(config(root), {
+    logDir: join(base, "logs-concurrent"),
+    now: NOW,
+    migrateFs: gated.fs,
+  });
+  await gated.reached;
+  // Meanwhile an import adds an entry and a genre run tags the old one.
+  const onDisk = await readEntries();
+  await writeEntries([
+    { ...(onDisk[0] as DownloadedEntry), genre: "Pop" },
+    entry({ apiId: 7, songDir: join(root, "Imported"), dirName: "Imported" }),
+  ]);
+  gated.open();
+  const loaded = await loading;
+
+  const stored = await readEntries();
+  expect(stored.map((e) => e.apiId)).toEqual([1, 7]);
+  expect(stored[0]?.genre).toBe("Pop");
+  expect(stored[0]?.rootId).toBe(loaded.config?.libraryRoots?.[0]?.id);
+  expect(stored[0]?.relDir).toBe("Abba - Tiger");
+  // Not migrated by this run (it was not in the snapshot): next load does.
+  expect(stored[1]?.rootId).toBeUndefined();
+  expect(loaded.entries.map((e) => e.apiId)).toEqual([1, 7]);
 });
