@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import type { ResolvedEntry } from "../../core/library/migrateEntries.ts";
 import type { EventChannel, EventPayloads } from "../shared/ipcContract.ts";
+import { followDownloaded } from "./views/libraryView.ts";
 
 /** Subscribes to a main-process event channel; initialValue until the first event. */
 export const useIpcEvent = <C extends EventChannel>(
@@ -32,4 +34,13 @@ export const useIpcEvent = <C extends EventChannel>(
     };
   }, [channel]);
   return value;
+};
+
+/** The library list: full lists and deltas from main applied to the start value. */
+export const useDownloadedEntries = (
+  initial: ResolvedEntry[],
+): ResolvedEntry[] => {
+  const [entries, setEntries] = useState(initial);
+  useEffect(() => followDownloaded(window.ultrastar, setEntries), []);
+  return entries;
 };

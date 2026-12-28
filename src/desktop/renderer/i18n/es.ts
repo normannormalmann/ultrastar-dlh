@@ -153,6 +153,7 @@ export const es: Katalog = {
     },
   },
   downloaded: {
+    heading: (n: string) => `Descargadas (${n})`,
     unknown: "Desconocido",
     importing: "Importando…",
     importArchive: "Importar colección",
@@ -575,6 +576,7 @@ export const es: Katalog = {
     relativeHint: "El archivo está en formato RELATIVE y se guarda de nuevo así.",
   },
   library: {
+    offline: "Sin conexión",
     label: "Revisión de la biblioteca",
     inspect: "Comprobar validez y duplicados",
     inspecting: "Revisando la biblioteca …",

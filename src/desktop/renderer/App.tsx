@@ -9,7 +9,7 @@ import {
 } from "./components/editor/openEditor.ts";
 import Sidebar, { type ViewId } from "./components/Sidebar.tsx";
 import SupportCard from "./components/SupportCard.tsx";
-import { useIpcEvent } from "./hooks.ts";
+import { useDownloadedEntries, useIpcEvent } from "./hooks.ts";
 import {
   aufloesenSprache,
   type Sprache,
@@ -88,25 +88,7 @@ const Shell: FC<{
   const status = useIpcEvent("event:status", initial.status);
   const queue = useIpcEvent("event:queueChanged", initial.queue);
   const config = useIpcEvent("event:config", initial.config);
-  const downloads = useIpcEvent("event:activeDownloads", []);
-  const fullDownloaded = useIpcEvent(
-    "event:downloadedChanged",
-    initial.downloaded,
-  );
-  // Minimal delta merge until the library view applies deltas itself
-  // (main sends the full list only on start and reload).
-  const [downloaded, setDownloaded] = useState(fullDownloaded);
-  useEffect(() => setDownloaded(fullDownloaded), [fullDownloaded]);
-  useEffect(
-    () =>
-      window.ultrastar.on("event:downloadedDelta", ({ upsert, remove }) =>
-        setDownloaded((list) => {
-          const gone = new Set([...remove, ...upsert.map((e) => e.songDir)]);
-          return [...upsert, ...list.filter((e) => !gone.has(e.songDir))];
-        }),
-      ),
-    [],
-  );
+  const downloaded = useDownloadedEntries(initial.downloaded);
   // Startwert aus dem Initialzustand: eine wiederhergestellte Queue meldet
   // sich, bevor dieser Hook zuhoert.
   const creations = useIpcEvent("event:creations", initial.creations);
@@ -158,7 +140,7 @@ const Shell: FC<{
             />
           )}
         </main>
-        <DownloadBar downloads={downloads} />
+        <DownloadBar />
         {editorZiel && (
           <EditorView
             key={editorZiel.songDir}

@@ -162,6 +162,7 @@ export const de = {
     },
   },
   downloaded: {
+    heading: (n: string) => `Heruntergeladen (${n})`,
     unknown: "Unbekannt",
     importing: "Importiere…",
     importArchive: "Archiv importieren",
@@ -583,6 +584,7 @@ export const de = {
     relativeHint: "Die Datei ist im RELATIVE-Format und wird so auch wieder gespeichert.",
   },
   library: {
+    offline: "Offline",
     label: "Bibliotheksprüfung",
     inspect: "Gültigkeit & Duplikate prüfen",
     inspecting: "Bibliothek wird geprüft …",

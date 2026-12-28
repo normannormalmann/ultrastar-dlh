@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DownloadedEntry } from "../../shared/ipcContract.ts";
 import type {
   LibraryIssue,
@@ -46,6 +46,11 @@ export const LibraryTools = ({ entries }: { entries: DownloadedEntry[] }) => {
       cancel.current = true;
     },
     [],
+  );
+
+  const usdbCount = useMemo(
+    () => entries.filter((e) => e.apiId > 0).length,
+    [entries],
   );
 
   const inspect = async () => {
@@ -124,7 +129,7 @@ export const LibraryTools = ({ entries }: { entries: DownloadedEntry[] }) => {
           disabled={checking}
           onClick={() => void checkUpdates()}
         >
-          {t.library.checkUpdates(entries.filter((e) => e.apiId > 0).length)}
+          {t.library.checkUpdates(usdbCount)}
         </button>
         {checking && (
           <button
