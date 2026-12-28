@@ -39,7 +39,7 @@ networkx==3.7
 num2words==0.5.14
 numba==0.68.1
 numpy==2.5.4
-nvidia-cublas-cu12==12.9.2.10
+nvidia-cublas-cu12==12.9.3.13
 nvidia-cuda-nvrtc-cu12==12.9.86
 nvidia-cuda-runtime-cu12==12.9.79
 nvidia-cudnn-cu12==9.27.0.42

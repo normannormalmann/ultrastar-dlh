@@ -33,7 +33,7 @@ models = [
   # librosa/numba, ihre Versionssensitivitaet gehoert aber deklariert.
   "numpy",
 ]
-cuda = ["nvidia-cublas-cu12>=12.9.2.10,<13", "nvidia-cudnn-cu12>=9.27,<10", "nvidia-cuda-runtime-cu12>=12.9,<13"]
+cuda = ["nvidia-cublas-cu12>=12.9.3.13,<13", "nvidia-cudnn-cu12>=9.27,<10", "nvidia-cuda-runtime-cu12>=12.9,<13"]
 dev = ["pytest"]
 pitch-quality = ["torchcrepe==0.0.24", "resampy==0.4.3"]
 
