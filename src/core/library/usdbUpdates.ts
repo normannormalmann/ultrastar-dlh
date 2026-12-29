@@ -52,7 +52,8 @@ export const remoteTextOf = (remote: NonNullable<ParsedLyrics>): string =>
     .map(([key, value]) => `#${key.toUpperCase()}:${value}`)
     .join("\n")}\n${remote.lyrics.trim()}\n`;
 
-const LOCAL_HEADERS = new Set([
+/** Headers that describe the local copy (media, encoding, format), not the song. */
+export const LOCAL_HEADERS: ReadonlySet<string> = new Set([
   "AUDIO",
   "MP3",
   "VIDEO",

@@ -2,7 +2,7 @@ import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { Effect } from "effect";
 import { decodeSongBytes, mediaInside } from "../edit/songFile.ts";
-import { headerValue, parseSongTxt } from "../edit/songTxt.ts";
+import { headerValue, parseSongTxt, type SongTxt } from "../edit/songTxt.ts";
 
 /**
  * What is wrong, as a code: core does not know the UI language, the
@@ -120,6 +120,85 @@ const duplicateKey = (text: string): string =>
     .replace(/[\s\p{P}]+/gu, " ")
     .trim();
 
+/** An issue found in the text alone, before it is tied to a file. */
+type TextIssue = Omit<LibraryIssue, "file">;
+
+const endMarkerIssues = (text: string): TextIssue[] =>
+  /^E\s*$/m.test(text) ? [] : [{ severity: "error", code: "endMarkerMissing" }];
+
+const headerIssues = (song: SongTxt): TextIssue[] => {
+  const issues: TextIssue[] = [];
+  const error = (code: LibraryIssueCode) =>
+    issues.push({ severity: "error", code });
+  const artist = headerValue(song, "ARTIST")?.trim() ?? "";
+  const title = headerValue(song, "TITLE")?.trim() ?? "";
+  if (!artist || !title) error("artistTitleMissing");
+  const bpm = Number((headerValue(song, "BPM") ?? "").replace(",", "."));
+  if (!Number.isFinite(bpm) || bpm <= 0) error("bpmInvalid");
+  const gap = Number((headerValue(song, "GAP") ?? "0").replace(",", "."));
+  if (!Number.isFinite(gap)) error("gapInvalid");
+  if (!(headerValue(song, "AUDIO") ?? headerValue(song, "MP3")))
+    error("audioMissing");
+  return issues;
+};
+
+/**
+ * Each voice of a duet is its own track. A note is compared with the one
+ * before it only: a block pasted out of order is one finding, not one for
+ * every note up to where the order recovers.
+ */
+const noteIssues = (song: SongTxt): TextIssue[] => {
+  const issues: TextIssue[] = [];
+  for (const [trackIndex, track] of song.tracks.entries()) {
+    let start = Number.NEGATIVE_INFINITY;
+    let end = Number.NEGATIVE_INFINITY;
+    for (const [index, note] of track.notes.entries()) {
+      if (
+        !Number.isSafeInteger(note.beat) ||
+        !Number.isSafeInteger(note.length) ||
+        !Number.isSafeInteger(note.pitch) ||
+        note.length <= 0
+      )
+        issues.push({
+          severity: "error",
+          code: "noteInvalid",
+          track: trackIndex + 1,
+          note: index + 1,
+        });
+      if (note.beat < end)
+        issues.push({
+          severity: "error",
+          code: "noteOverlap",
+          track: trackIndex + 1,
+          note: index + 1,
+          ...(note.beat > start ? { fixable: true } : {}),
+        });
+      start = note.beat;
+      end = note.beat + note.length;
+    }
+  }
+  return issues;
+};
+
+/**
+ * The checks inspectLibrary runs on a song's text, without the media checks
+ * that need its folder. A text that does not parse yields "unreadable".
+ */
+export const inspectSongText = (text: string, file = ""): LibraryIssue[] => {
+  const issues = endMarkerIssues(text);
+  try {
+    const song = parseSongTxt(text);
+    issues.push(...headerIssues(song), ...noteIssues(song));
+  } catch (error) {
+    issues.push({
+      severity: "error",
+      code: "unreadable",
+      detail: error instanceof Error ? error.message : String(error),
+    });
+  }
+  return issues.map((issue) => ({ file, ...issue }));
+};
+
 /**
  * Checks every song below the given roots, one root after the other, and
  * groups duplicates across roots. trackedDirs are folders downloaded.json
@@ -188,22 +267,12 @@ export const inspectLibrary = (
         ) => issues.push({ file, severity: "error", code, ...extra });
         try {
           const text = decodeSongBytes(await readFile(file)).text;
-          if (!/^E\s*$/m.test(text)) issue("endMarkerMissing");
+          for (const found of endMarkerIssues(text)) issues.push({ file, ...found });
           const song = parseSongTxt(text);
           const artist = headerValue(song, "ARTIST")?.trim() ?? "";
           const title = headerValue(song, "TITLE")?.trim() ?? "";
-          if (!artist || !title) issue("artistTitleMissing");
-          const bpm = Number(
-            (headerValue(song, "BPM") ?? "").replace(",", "."),
-          );
-          if (!Number.isFinite(bpm) || bpm <= 0)
-            issue("bpmInvalid");
-          const gap = Number(
-            (headerValue(song, "GAP") ?? "0").replace(",", "."),
-          );
-          if (!Number.isFinite(gap)) issue("gapInvalid");
+          for (const found of headerIssues(song)) issues.push({ file, ...found });
           const audio = headerValue(song, "AUDIO") ?? headerValue(song, "MP3");
-          if (!audio) issue("audioMissing");
           const media: [LibraryMedia, string | undefined][] = [
             ["audio", audio],
             ["video", headerValue(song, "VIDEO")],
@@ -228,33 +297,7 @@ export const inspectLibrary = (
               severity: key === "audio" ? "error" : "warning",
             });
           }
-          // Each voice of a duet is its own track. A note is compared with the
-          // one before it only: a block pasted out of order is one finding,
-          // not one for every note up to where the order recovers.
-          for (const [trackIndex, track] of song.tracks.entries()) {
-            let start = Number.NEGATIVE_INFINITY;
-            let end = Number.NEGATIVE_INFINITY;
-            for (const [index, note] of track.notes.entries()) {
-              if (
-                !Number.isSafeInteger(note.beat) ||
-                !Number.isSafeInteger(note.length) ||
-                !Number.isSafeInteger(note.pitch) ||
-                note.length <= 0
-              )
-                issue("noteInvalid", {
-                  track: trackIndex + 1,
-                  note: index + 1,
-                });
-              if (note.beat < end)
-                issue("noteOverlap", {
-                  track: trackIndex + 1,
-                  note: index + 1,
-                  ...(note.beat > start ? { fixable: true } : {}),
-                });
-              start = note.beat;
-              end = note.beat + note.length;
-            }
-          }
+          for (const found of noteIssues(song)) issues.push({ file, ...found });
           if (artist && title) {
             const key = `${duplicateKey(artist)}\0${duplicateKey(title)}`;
             const group = groups.get(key) ?? [];

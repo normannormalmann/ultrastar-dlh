@@ -1,0 +1,406 @@
+// src/core/library/usdbClassify.ts
+// Decides what a USDB update would change in a local song.txt, and whether
+// the app may take it over without asking. Pure: texts in, verdict out.
+//
+// Notes are compared on a millisecond timeline per singer, so the same song
+// written on another grid (BPM x 1.5, RELATIVE vs absolute, P1/P2/P1 blocks)
+// still counts as the same song.
+
+import {
+  beatMs,
+  beatToMs,
+  type EditNote,
+  headerValue,
+  type NoteType,
+  parseSongTxt,
+  type SongTxt,
+  type Timing,
+  timingOf,
+} from "../edit/songTxt.ts";
+import { inspectSongText, type LibraryIssueCode } from "./inspect.ts";
+import { LOCAL_HEADERS } from "./usdbUpdates.ts";
+
+export type UsdbCategory =
+  | "identical"
+  | "localEdited"
+  | "gridOnly"
+  | "metadataOnly"
+  | "fixesErrors"
+  | "timing"
+  | "content";
+
+/** Countable differences, as codes: the renderer words them. */
+export type UsdbFact =
+  | {
+      code:
+        | "notesAdded"
+        | "notesRemoved"
+        | "pitchChanged"
+        | "syllableChanged"
+        | "breaksMoved";
+      count: number;
+    }
+  | { code: "typeChanged"; from: NoteType; to: NoteType; count: number }
+  | { code: "gapShift"; ms: number }
+  | { code: "onsetShift"; meanMs: number; maxMs: number }
+  | { code: "bpm"; from: number; to: number }
+  | { code: "metadata"; key: string; from?: string; to?: string }
+  | { code: "localHeaderRemoved"; key: string }
+  | { code: "errorFixed" | "errorAdded"; issue: LibraryIssueCode }
+  | { code: "localUnreadable" };
+
+export type UsdbClassification = {
+  category: UsdbCategory;
+  /** The app may take the update over by itself. */
+  unambiguous: boolean;
+  facts: UsdbFact[];
+};
+
+/** Headers that feed the note timeline or the song's sections (upper case). */
+export const MUSICAL_HEADERS: ReadonlySet<string> = new Set([
+  "BPM",
+  "GAP",
+  "START",
+  "END",
+  "VIDEOGAP",
+  "PREVIEWSTART",
+  "MEDLEYSTARTBEAT",
+  "MEDLEYENDBEAT",
+  "CALCMEDLEY",
+  "RESOLUTION",
+  "NOTESGAP",
+  "RELATIVE",
+]);
+
+/** Errors in text and format: the only ones a USDB version can fix. */
+export const TEXT_ERROR_CODES: ReadonlySet<LibraryIssueCode> = new Set<
+  LibraryIssueCode
+>([
+  "endMarkerMissing",
+  "artistTitleMissing",
+  "bpmInvalid",
+  "gapInvalid",
+  "noteInvalid",
+  "noteOverlap",
+]);
+
+/**
+ * Fixes that change nothing else. Any other fixed error comes with changed
+ * notes or timing headers anyway.
+ */
+const CLEAN_FIXES: ReadonlySet<LibraryIssueCode> = new Set<LibraryIssueCode>([
+  "endMarkerMissing",
+  "artistTitleMissing",
+]);
+
+/** Folder name and library entry hang on these; the user decides. */
+const NAME_HEADERS: ReadonlySet<string> = new Set(["ARTIST", "TITLE"]);
+/** Musical headers counted in beats, compared on the timeline. */
+const BEAT_HEADERS: ReadonlySet<string> = new Set([
+  "MEDLEYSTARTBEAT",
+  "MEDLEYENDBEAT",
+]);
+/** BPM and GAP go into the timeline itself; RELATIVE is resolved by the parser. */
+const TIMELINE_HEADERS: ReadonlySet<string> = new Set(["BPM", "GAP"]);
+
+const MAX_TOLERANCE_MS = 25;
+/** Above this the notes moved as a whole: a GAP shift hiding in the tolerance. */
+const MAX_MEAN_SHIFT_MS = 5;
+/** Float noise from beat conversions, not a shift. */
+const EPSILON_MS = 1e-6;
+
+/** One singer's notes in order, and after which of them a line ends. */
+type Voice = { notes: EditNote[]; breaks: Set<number> };
+
+/**
+ * Groups tracks by singer: a duet written P1, P2, P1 has three tracks but
+ * two voices. A solo track counts as P1.
+ */
+const voicesOf = (song: SongTxt): Map<string, Voice> => {
+  const voices = new Map<string, Voice>();
+  for (const track of song.tracks) {
+    if (track.notes.length === 0) continue;
+    const key = (track.marker ?? "P1").replace(/\s/g, "");
+    const voice = voices.get(key) ?? { notes: [], breaks: new Set<number>() };
+    // A later block of the same singer starts on a new line.
+    if (voice.notes.length > 0) voice.breaks.add(voice.notes.length - 1);
+    for (const [i, note] of track.notes.entries())
+      if (note.breakAfter) voice.breaks.add(voice.notes.length + i);
+    voice.notes.push(...track.notes);
+    voices.set(key, voice);
+  }
+  // A break after a singer's last note shows nothing in any game.
+  for (const voice of voices.values())
+    voice.breaks.delete(voice.notes.length - 1);
+  return voices;
+};
+
+/** Upper-case keys, trimmed values; an empty value counts as absent, as on USDB. */
+const headerMap = (song: SongTxt): Map<string, string> => {
+  const map = new Map<string, string>();
+  for (const { key } of song.headers) {
+    const upper = key.trim().toUpperCase();
+    if (map.has(upper)) continue;
+    const value = headerValue(song, key)?.trim() ?? "";
+    if (value !== "") map.set(upper, value);
+  }
+  return map;
+};
+
+const numberOf = (value: string): number => Number(value.replace(",", "."));
+
+const textErrors = (text: string): Set<LibraryIssueCode> =>
+  new Set(
+    inspectSongText(text)
+      .map((issue) => issue.code)
+      .filter((code) => TEXT_ERROR_CODES.has(code)),
+  );
+
+type Comparison = {
+  facts: UsdbFact[];
+  /** Notes, syllables, pitches, types or line breaks differ. */
+  content: boolean;
+  /** The timeline or a musical header differs beyond the tolerance. */
+  timing: boolean;
+  /** BPM differs, the timeline does not. */
+  grid: boolean;
+  metadata: boolean;
+  fixed: LibraryIssueCode[];
+  /** Something that keeps the update from being taken over by itself. */
+  blocked: boolean;
+};
+
+/** What changes when `before` is replaced by `after`. */
+const compare = (
+  beforeText: string,
+  before: SongTxt,
+  afterText: string,
+  after: SongTxt,
+): Comparison => {
+  const facts: UsdbFact[] = [];
+  let content = false;
+  let timing = false;
+  let grid = false;
+  let metadata = false;
+  let blocked = false;
+
+  // Notes, paired in order per singer.
+  const beforeVoices = voicesOf(before);
+  const afterVoices = voicesOf(after);
+  let added = 0;
+  let removed = 0;
+  let pitch = 0;
+  let syllable = 0;
+  let breaks = 0;
+  let allPaired = true;
+  const types = new Map<string, { from: NoteType; to: NoteType; count: number }>();
+  const pairs: [EditNote, EditNote][] = [];
+  for (const key of new Set([...beforeVoices.keys(), ...afterVoices.keys()])) {
+    const a = beforeVoices.get(key) ?? { notes: [], breaks: new Set<number>() };
+    const b = afterVoices.get(key) ?? { notes: [], breaks: new Set<number>() };
+    if (a.notes.length !== b.notes.length) {
+      allPaired = false;
+      if (b.notes.length > a.notes.length) added += b.notes.length - a.notes.length;
+      else removed += a.notes.length - b.notes.length;
+      continue;
+    }
+    for (const [i, x] of a.notes.entries()) {
+      const y = b.notes[i] as EditNote;
+      pairs.push([x, y]);
+      if (x.pitch !== y.pitch) pitch += 1;
+      // Verbatim: a leading space separates words.
+      if (x.syllable !== y.syllable) syllable += 1;
+      if (x.type !== y.type) {
+        const typeKey = `${x.type}>${y.type}`;
+        const entry = types.get(typeKey) ?? { from: x.type, to: y.type, count: 0 };
+        entry.count += 1;
+        types.set(typeKey, entry);
+      }
+    }
+    const onlyA = [...a.breaks].filter((i) => !b.breaks.has(i)).length;
+    const onlyB = [...b.breaks].filter((i) => !a.breaks.has(i)).length;
+    breaks += Math.max(onlyA, onlyB);
+  }
+  if (added > 0) facts.push({ code: "notesAdded", count: added });
+  if (removed > 0) facts.push({ code: "notesRemoved", count: removed });
+  if (pitch > 0) facts.push({ code: "pitchChanged", count: pitch });
+  if (syllable > 0) facts.push({ code: "syllableChanged", count: syllable });
+  for (const entry of types.values()) facts.push({ code: "typeChanged", ...entry });
+  if (breaks > 0) facts.push({ code: "breaksMoved", count: breaks });
+  content =
+    !allPaired || pitch > 0 || syllable > 0 || types.size > 0 || breaks > 0;
+
+  // The timeline.
+  const beforeHeaders = headerMap(before);
+  const afterHeaders = headerMap(after);
+  const t1 = timingOf(before);
+  const t2 = timingOf(after);
+  let tolerance = 0;
+  if (t1 && t2) {
+    tolerance = Math.min(
+      MAX_TOLERANCE_MS,
+      Math.max(beatMs(t1.bpm), beatMs(t2.bpm)) / 2,
+    );
+    if (t1.bpm !== t2.bpm) facts.push({ code: "bpm", from: t1.bpm, to: t2.bpm });
+    if (t1.gap !== t2.gap)
+      facts.push({ code: "gapShift", ms: Math.round(t2.gap - t1.gap) });
+    let outside = false;
+    let sum = 0;
+    let max = 0;
+    const at = (t: Timing, beat: number) => beatToMs(t, beat);
+    for (const [x, y] of pairs) {
+      const start = at(t2, y.beat) - at(t1, x.beat);
+      const end = at(t2, y.beat + y.length) - at(t1, x.beat + x.length);
+      sum += start;
+      max = Math.max(max, Math.abs(start));
+      if (Math.max(Math.abs(start), Math.abs(end)) > tolerance + EPSILON_MS)
+        outside = true;
+    }
+    const mean = pairs.length > 0 ? sum / pairs.length : 0;
+    if (allPaired && Math.round(max) > 0)
+      facts.push({ code: "onsetShift", meanMs: Math.round(mean), maxMs: Math.round(max) });
+    // Same BPM: the same notes land exactly, so any GAP change is a shift.
+    const same =
+      !outside &&
+      (t1.bpm === t2.bpm
+        ? t1.gap === t2.gap
+        : Math.abs(mean) < MAX_MEAN_SHIFT_MS);
+    if (!same) timing = true;
+    else if (t1.bpm !== t2.bpm) grid = true;
+  } else {
+    // No usable BPM on one side: only a literal match counts as unchanged.
+    const literal =
+      beforeHeaders.get("BPM") === afterHeaders.get("BPM") &&
+      beforeHeaders.get("GAP") === afterHeaders.get("GAP") &&
+      pairs.every(([x, y]) => x.beat === y.beat && x.length === y.length);
+    if (!literal) timing = true;
+  }
+
+  // Headers.
+  const keys = new Set([...beforeHeaders.keys(), ...afterHeaders.keys()]);
+  for (const key of keys) {
+    if (LOCAL_HEADERS.has(key) || TIMELINE_HEADERS.has(key)) continue;
+    const from = beforeHeaders.get(key);
+    const to = afterHeaders.get(key);
+    const musical = MUSICAL_HEADERS.has(key);
+    if (from === to) continue;
+    if (
+      musical &&
+      from !== undefined &&
+      to !== undefined &&
+      Number.isFinite(numberOf(from)) &&
+      Number.isFinite(numberOf(to))
+    ) {
+      const equal =
+        BEAT_HEADERS.has(key) && t1 && t2
+          ? Math.abs(beatToMs(t2, numberOf(to)) - beatToMs(t1, numberOf(from))) <=
+            tolerance + EPSILON_MS
+          : numberOf(from) === numberOf(to);
+      if (equal) continue;
+    }
+    if (musical) timing = true;
+    else metadata = true;
+    if (to === undefined) {
+      facts.push({ code: "localHeaderRemoved", key });
+      blocked = true;
+      continue;
+    }
+    facts.push({
+      code: "metadata",
+      key,
+      ...(from === undefined ? {} : { from }),
+      to,
+    });
+    // Filling in a missing artist or title is a fix; changing one is not.
+    if (NAME_HEADERS.has(key) && from !== undefined) blocked = true;
+  }
+
+  // Errors in text and format.
+  const beforeErrors = textErrors(beforeText);
+  const afterErrors = textErrors(afterText);
+  const fixed = [...beforeErrors].filter((code) => !afterErrors.has(code));
+  for (const issue of fixed) facts.push({ code: "errorFixed", issue });
+  for (const issue of afterErrors)
+    if (!beforeErrors.has(issue)) {
+      facts.push({ code: "errorAdded", issue });
+      blocked = true;
+    }
+  if (fixed.some((code) => !CLEAN_FIXES.has(code))) blocked = true;
+
+  return { facts, content, timing, grid, metadata, fixed, blocked };
+};
+
+/**
+ * The user changed the file since the last USDB version was stored. Headers
+ * the user added count as no change: the update keeps them anyway.
+ */
+const editedSinceBase = (
+  baseText: string,
+  localText: string,
+  local: SongTxt,
+): boolean => {
+  let base: SongTxt;
+  try {
+    base = parseSongTxt(baseText);
+  } catch {
+    // A base that cannot be read proves nothing; assume the worst.
+    return true;
+  }
+  return compare(baseText, base, localText, local).facts.some(
+    (fact) =>
+      !(fact.code === "metadata" && fact.from === undefined) &&
+      fact.code !== "errorFixed" &&
+      fact.code !== "errorAdded",
+  );
+};
+
+/**
+ * Sorts a USDB update into the first category that applies, from identical
+ * down to content. remoteText is what remoteTextOf produces; baseText is the
+ * USDB version stored at the last download or update, if any.
+ * Throws SongTxtError if remoteText does not parse.
+ */
+export const classifyUsdbUpdate = (input: {
+  localText: string;
+  remoteText: string;
+  baseText?: string;
+}): UsdbClassification => {
+  let local: SongTxt;
+  try {
+    local = parseSongTxt(input.localText);
+  } catch {
+    return {
+      category: "content",
+      unambiguous: false,
+      facts: [{ code: "localUnreadable" }],
+    };
+  }
+  const remote = parseSongTxt(input.remoteText);
+  const c = compare(input.localText, local, input.remoteText, remote);
+  if (c.facts.length === 0)
+    return { category: "identical", unambiguous: false, facts: [] };
+  if (
+    input.baseText !== undefined &&
+    editedSinceBase(input.baseText, input.localText, local)
+  )
+    return { category: "localEdited", unambiguous: false, facts: c.facts };
+
+  const category: UsdbCategory = c.content
+    ? "content"
+    : c.timing
+      ? "timing"
+      : c.grid
+        ? "gridOnly"
+        : c.metadata
+          ? "metadataOnly"
+          : c.fixed.length > 0
+            ? "fixesErrors"
+            : // Only errors the update would add: worse, never automatic.
+              "content";
+  const unambiguous =
+    (category === "gridOnly" ||
+      category === "metadataOnly" ||
+      category === "fixesErrors") &&
+    !c.blocked;
+  return { category, unambiguous, facts: c.facts };
+};

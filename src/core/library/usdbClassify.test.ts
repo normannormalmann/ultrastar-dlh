@@ -1,0 +1,301 @@
+import { describe, expect, test } from "bun:test";
+import { classifyUsdbUpdate, type UsdbFact } from "./usdbClassify.ts";
+
+type Note = [type: string, beat: number, length: number, pitch: number, syllable: string];
+
+const HEADERS = ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Pop", "#MP3:song.mp3"];
+
+/** The local fixture: eight notes in three lines, four of them rap. */
+const NOTES: Note[] = [
+  [":", 0, 4, 5, "Oh"],
+  [":", 4, 4, 7, " ba"],
+  [":", 12, 2, 5, "by"],
+  ["*", 16, 4, 9, " one"],
+  ["R", 24, 2, 0, "more"],
+  ["R", 26, 2, 0, " time"],
+  ["R", 28, 2, 0, " yeah"],
+  ["R", 30, 2, 0, " yeah"],
+];
+/** Index of the note each line break follows, and its beat. */
+const BREAKS = new Map([
+  [1, 10],
+  [3, 22],
+]);
+
+const song = (
+  opts: {
+    bpm?: number;
+    gap?: number;
+    headers?: string[];
+    notes?: Note[];
+    breaks?: Map<number, number>;
+    factor?: number;
+    end?: boolean;
+  } = {},
+): string => {
+  const factor = opts.factor ?? 1;
+  const lines = [
+    ...(opts.headers ?? HEADERS),
+    `#BPM:${opts.bpm ?? 328}`,
+    `#GAP:${opts.gap ?? 1000}`,
+  ];
+  const breaks = opts.breaks ?? BREAKS;
+  (opts.notes ?? NOTES).forEach(([type, beat, length, pitch, syllable], i) => {
+    lines.push(`${type} ${beat * factor} ${length * factor} ${pitch} ${syllable}`);
+    const breakBeat = breaks.get(i);
+    if (breakBeat !== undefined) lines.push(`- ${breakBeat * factor}`);
+  });
+  if (opts.end !== false) lines.push("E");
+  return `${lines.join("\n")}\n`;
+};
+
+const codes = (facts: UsdbFact[]) => facts.map((f) => f.code);
+
+describe("classifyUsdbUpdate", () => {
+  test("the same file is identical", () => {
+    const r = classifyUsdbUpdate({ localText: song(), remoteText: song() });
+    expect(r.category).toBe("identical");
+    expect(r.unambiguous).toBe(false);
+    expect(r.facts).toEqual([]);
+  });
+
+  test("a local file that differs musically from the base is localEdited", () => {
+    const edited = NOTES.map((n, i): Note => (i === 2 ? [n[0], n[1], n[2], 11, n[4]] : n));
+    const r = classifyUsdbUpdate({
+      baseText: song(),
+      localText: song({ notes: edited }),
+      remoteText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Rock"] }),
+    });
+    expect(r.category).toBe("localEdited");
+    expect(r.unambiguous).toBe(false);
+  });
+
+  test("an unchanged base does not make a file localEdited", () => {
+    const r = classifyUsdbUpdate({
+      baseText: song(),
+      localText: song(),
+      remoteText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Rock", "#MP3:song.mp3"] }),
+    });
+    expect(r.category).toBe("metadataOnly");
+  });
+
+  test("the same notes on a finer grid are gridOnly", () => {
+    const r = classifyUsdbUpdate({
+      localText: song({ bpm: 328 }),
+      remoteText: song({ bpm: 492, factor: 1.5 }),
+    });
+    expect(r.category).toBe("gridOnly");
+    expect(r.unambiguous).toBe(true);
+    expect(r.facts).toContainEqual({ code: "bpm", from: 328, to: 492 });
+  });
+
+  test("two extra notes on the finer grid are content", () => {
+    const more: Note[] = [...NOTES, [":", 34, 2, 4, " la"], [":", 36, 2, 4, " la"]];
+    const r = classifyUsdbUpdate({
+      localText: song({ bpm: 328 }),
+      remoteText: song({ bpm: 492, factor: 1.5, notes: more }),
+    });
+    expect(r.category).toBe("content");
+    expect(r.unambiguous).toBe(false);
+    expect(r.facts).toContainEqual({ code: "notesAdded", count: 2 });
+  });
+
+  test("only a different GENRE is metadataOnly and unambiguous", () => {
+    const r = classifyUsdbUpdate({
+      localText: song(),
+      remoteText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Rock", "#MP3:song.mp3"] }),
+    });
+    expect(r.category).toBe("metadataOnly");
+    expect(r.unambiguous).toBe(true);
+    expect(r.facts).toEqual([{ code: "metadata", key: "GENRE", from: "Pop", to: "Rock" }]);
+  });
+
+  test("a different TITLE is metadataOnly but never unambiguous", () => {
+    const r = classifyUsdbUpdate({
+      localText: song(),
+      remoteText: song({ headers: ["#ARTIST:Artist", "#TITLE:Other", "#GENRE:Pop", "#MP3:song.mp3"] }),
+    });
+    expect(r.category).toBe("metadataOnly");
+    expect(r.unambiguous).toBe(false);
+  });
+
+  test("a local header USDB does not have is never unambiguous", () => {
+    const r = classifyUsdbUpdate({
+      localText: song(),
+      remoteText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#MP3:song.mp3"] }),
+    });
+    expect(r.category).toBe("metadataOnly");
+    expect(r.unambiguous).toBe(false);
+    expect(r.facts).toContainEqual({ code: "localHeaderRemoved", key: "GENRE" });
+  });
+
+  test("local headers like #MP3 and #VIDEO are not compared", () => {
+    const r = classifyUsdbUpdate({
+      localText: song({ headers: [...HEADERS, "#VIDEO:video.mp4", "#VIDEOGAP:1.5"] }),
+      remoteText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Pop"] }),
+    });
+    expect(r.category).toBe("identical");
+  });
+
+  test("GAP +65 ms is timing", () => {
+    const r = classifyUsdbUpdate({ localText: song(), remoteText: song({ gap: 1065 }) });
+    expect(r.category).toBe("timing");
+    expect(r.unambiguous).toBe(false);
+    expect(r.facts).toContainEqual({ code: "gapShift", ms: 65 });
+  });
+
+  test("GAP +4 ms with the same BPM is timing, not gridOnly", () => {
+    const r = classifyUsdbUpdate({ localText: song(), remoteText: song({ gap: 1004 }) });
+    expect(r.category).toBe("timing");
+    expect(r.facts).toContainEqual({ code: "gapShift", ms: 4 });
+  });
+
+  describe("tolerance on a coarse grid", () => {
+    // Local BPM 250: one beat is 60 ms, so the tolerance is capped at 25 ms.
+    // Remote BPM 7500: one beat is 2 ms, beats are local beats x 30.
+    const shifted = (beats: number): Note[] =>
+      NOTES.map((n, i): Note => (i === 3 ? [n[0], n[1] * 30 + beats, n[2] * 30, n[3], n[4]] : [n[0], n[1] * 30, n[2] * 30, n[3], n[4]]));
+    const breaks = new Map([...BREAKS].map(([i, b]) => [i, b * 30]));
+
+    test("a note 24 ms off counts as the same note", () => {
+      const r = classifyUsdbUpdate({
+        localText: song({ bpm: 250 }),
+        remoteText: song({ bpm: 7500, notes: shifted(12), breaks }),
+      });
+      expect(r.category).toBe("gridOnly");
+      expect(r.facts).toContainEqual({ code: "onsetShift", meanMs: 3, maxMs: 24 });
+    });
+
+    test("a note 26 ms off is timing", () => {
+      const r = classifyUsdbUpdate({
+        localText: song({ bpm: 250 }),
+        remoteText: song({ bpm: 7500, notes: shifted(13), breaks }),
+      });
+      expect(r.category).toBe("timing");
+      expect(r.unambiguous).toBe(false);
+    });
+  });
+
+  test("a missing leading space is a syllable change", () => {
+    const changed = NOTES.map((n, i): Note => (i === 1 ? [n[0], n[1], n[2], n[3], "ba"] : n));
+    const r = classifyUsdbUpdate({ localText: song(), remoteText: song({ notes: changed }) });
+    expect(r.category).toBe("content");
+    expect(r.facts).toContainEqual({ code: "syllableChanged", count: 1 });
+  });
+
+  test("a line break after another note is content and not unambiguous", () => {
+    const r = classifyUsdbUpdate({
+      localText: song(),
+      remoteText: song({ breaks: new Map([[0, 4], [3, 22]]) }),
+    });
+    expect(r.category).toBe("content");
+    expect(r.unambiguous).toBe(false);
+    expect(codes(r.facts)).toContain("breaksMoved");
+  });
+
+  describe("RELATIVE files", () => {
+    const relative = [
+      ...HEADERS,
+      "#BPM:328",
+      "#GAP:1000",
+      "#RELATIVE:YES",
+      ": 0 4 5 Oh",
+      ": 4 4 7  ba",
+      "- 10 12",
+      ": 0 2 5 by",
+      "* 4 4 9  one",
+      "- 10 12",
+      "R 0 2 0 more",
+      "R 2 2 0  time",
+      "R 4 2 0  yeah",
+      "R 6 2 0  yeah",
+      "E",
+      "",
+    ].join("\n");
+
+    test("against an absolute file with the same BPM: identical", () => {
+      const r = classifyUsdbUpdate({ localText: relative, remoteText: song() });
+      expect(r.category).toBe("identical");
+    });
+
+    test("against an absolute file on a finer grid: gridOnly", () => {
+      const r = classifyUsdbUpdate({
+        localText: relative,
+        remoteText: song({ bpm: 492, factor: 1.5 }),
+      });
+      expect(r.category).toBe("gridOnly");
+      expect(r.unambiguous).toBe(true);
+    });
+  });
+
+  test("a duet written P1, P2, P1 is compared per voice", () => {
+    const head = ["#ARTIST:A", "#TITLE:T", "#BPM:300", "#GAP:0"];
+    const local = [
+      ...head,
+      "P1",
+      ": 0 2 5 one",
+      ": 2 2 5  two",
+      "P2",
+      ": 4 2 7 three",
+      ": 6 2 7  four",
+      "P1",
+      ": 10 2 5 five",
+      "E",
+    ].join("\n");
+    const remote = [
+      ...head,
+      "P1",
+      ": 0 2 5 one",
+      ": 2 2 5  two",
+      "- 8",
+      ": 10 2 5 five",
+      "P2",
+      ": 4 2 7 three",
+      ": 6 2 7  four",
+      "E",
+    ].join("\n");
+    const r = classifyUsdbUpdate({ localText: local, remoteText: remote });
+    expect(r.category).not.toBe("content");
+    expect(r.category).toBe("identical");
+  });
+
+  test("an added end marker fixes an error and is unambiguous", () => {
+    const r = classifyUsdbUpdate({ localText: song({ end: false }), remoteText: song() });
+    expect(r.category).toBe("fixesErrors");
+    expect(r.unambiguous).toBe(true);
+    expect(r.facts).toContainEqual({ code: "errorFixed", issue: "endMarkerMissing" });
+  });
+
+  test("a missing local TITLE filled in by USDB is a clean fix", () => {
+    const r = classifyUsdbUpdate({
+      localText: song({ headers: ["#ARTIST:Artist", "#GENRE:Pop"] }),
+      remoteText: song(),
+    });
+    expect(r.unambiguous).toBe(true);
+    expect(r.facts).toContainEqual({ code: "errorFixed", issue: "artistTitleMissing" });
+  });
+
+  test("an unreadable local file is content and never unambiguous", () => {
+    const local = song().replace("#ARTIST:Artist", "ARTIST:x");
+    const r = classifyUsdbUpdate({ localText: local, remoteText: song() });
+    expect(r.category).toBe("content");
+    expect(r.unambiguous).toBe(false);
+    expect(r.facts).toEqual([{ code: "localUnreadable" }]);
+  });
+
+  test("four raps turned freestyle are content with one typeChanged fact", () => {
+    const changed = NOTES.map((n): Note => (n[0] === "R" ? ["F", n[1], n[2], n[3], n[4]] : n));
+    const r = classifyUsdbUpdate({ localText: song(), remoteText: song({ notes: changed }) });
+    expect(r.category).toBe("content");
+    expect(r.facts).toContainEqual({ code: "typeChanged", from: "R", to: "F", count: 4 });
+  });
+
+  test("a changed #START is timing", () => {
+    const r = classifyUsdbUpdate({
+      localText: song(),
+      remoteText: song({ headers: [...HEADERS, "#START:12.5"] }),
+    });
+    expect(r.category).toBe("timing");
+    expect(r.unambiguous).toBe(false);
+  });
+});
