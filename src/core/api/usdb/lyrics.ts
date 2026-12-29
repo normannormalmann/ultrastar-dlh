@@ -1,6 +1,7 @@
 import { decodeHtmlEntities } from "./search.ts";
 import { Effect } from "effect";
 import { API_URL } from "./config.ts";
+import { httpErrorOf } from "./httpError.ts";
 
 export type SongHeaderType =
   | "artist"
@@ -89,9 +90,7 @@ export const fetchLyricsPage = (id: number, cookie?: string) =>
         },
       });
       if (!response.ok) {
-        throw new Error(
-          `Lyrics request failed: ${response.status} ${response.statusText}`,
-        );
+        throw httpErrorOf(response, "Lyrics request failed");
       }
       return await response.text();
     },

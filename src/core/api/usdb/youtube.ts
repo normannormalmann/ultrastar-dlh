@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { API_URL } from "./config.ts";
+import { httpErrorOf } from "./httpError.ts";
 
 export type YoutubeLink = {
   createdAt: Date;
@@ -69,9 +70,7 @@ export const fetchDetailPage = (id: number, cookie?: string) =>
         },
       });
       if (!response.ok) {
-        throw new Error(
-          `Detail request failed: ${response.status} ${response.statusText}`,
-        );
+        throw httpErrorOf(response, "Detail request failed");
       }
       return await response.text();
     },

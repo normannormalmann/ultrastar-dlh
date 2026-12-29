@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { UsdbHttpError } from "../../core/api/usdb/httpError.ts";
 import type { ParsedLyrics } from "../../core/api/usdb/lyrics.ts";
 import type { YoutubeLink } from "../../core/api/usdb/youtube.ts";
 import type { ResolvedEntry } from "../../core/library/migrateEntries.ts";
@@ -200,7 +201,7 @@ describe("usdbUpdates run", () => {
         fetches.push({ apiId, at: clock });
         if (apiId === 1 && !failed) {
           failed = true;
-          throw new Error("Lyrics request failed: 429 Too Many Requests");
+          throw new UsdbHttpError("Lyrics request failed: 429 Too Many Requests", 429, null);
         }
         return remoteOf();
       },
@@ -229,6 +230,38 @@ describe("usdbUpdates run", () => {
     await u.start({ scope: "all", autoApply: true });
     expect(fetches.length).toBe(2);
     expect(sleeps).toContain(60_000);
+  });
+
+  test("Retry-After sets the pause instead of the default minute", async () => {
+    const a = await addSong(1);
+    let failed = false;
+    const u = make([a], new Map(), {
+      fetchLyrics: async (apiId) => {
+        fetches.push({ apiId, at: clock });
+        if (!failed) {
+          failed = true;
+          throw new UsdbHttpError("Lyrics request failed: 429 Too Many Requests", 429, 120_000);
+        }
+        return remoteOf();
+      },
+    });
+    await u.start({ scope: "all", autoApply: true });
+    expect(fetches.length).toBe(2);
+    expect(fetches[1]!.at - fetches[0]!.at).toBeGreaterThanOrEqual(120_000);
+    expect(sleeps).not.toContain(60_000);
+  });
+
+  test("a message that merely mentions 429 is no rate limit", async () => {
+    const a = await addSong(1);
+    const u = make([a], new Map(), {
+      fetchLyrics: async (apiId) => {
+        fetches.push({ apiId, at: clock });
+        throw new Error("Lyrics request failed: 429 Too Many Requests");
+      },
+    });
+    await u.start({ scope: "all", autoApply: true });
+    expect(fetches.length).toBe(1);
+    expect(sleeps).not.toContain(60_000);
   });
 
   test("cancel keeps the position and a new start continues there", async () => {
@@ -505,7 +538,7 @@ describe("usdbUpdates run", () => {
         fetches.push({ apiId, at: clock });
         if (!failed) {
           failed = true;
-          throw new Error("Lyrics request failed: 429 Too Many Requests");
+          throw new UsdbHttpError("Lyrics request failed: 429 Too Many Requests", 429, null);
         }
         return remoteOf();
       },

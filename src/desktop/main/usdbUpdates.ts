@@ -14,11 +14,13 @@
 //
 // Throttle: one clock for every USDB request of this module - lyrics and
 // video links, run and manual actions alike - at least REQUEST_INTERVAL_MS
-// between two request starts. HTTP 429/503 pauses all of them for a minute
-// and doubles the interval.
+// between two request starts. HTTP 429/503 (by status, rateLimitOf) pauses
+// all of them for a minute, or as long as Retry-After asks, and doubles the
+// interval.
 
 import { randomUUID } from "node:crypto";
 import { readFile, realpath, rm } from "node:fs/promises";
+import { rateLimitOf } from "../../core/api/usdb/httpError.ts";
 import type { ParsedLyrics } from "../../core/api/usdb/lyrics.ts";
 import type { YoutubeLink } from "../../core/api/usdb/youtube.ts";
 import { decodeSongBytes, openSongFile } from "../../core/edit/songFile.ts";
@@ -81,6 +83,8 @@ const UNDONE_AT = new Date(0).toISOString();
 const REQUEST_INTERVAL_MS = 1000;
 /** Wait after HTTP 429/503 before the same request goes out again. */
 const RATE_LIMIT_PAUSE_MS = 60_000;
+/** A Retry-After longer than this is capped (a broken header must not stall the app). */
+const MAX_RETRY_AFTER_MS = 15 * 60_000;
 /** The interval doubles after every 429/503, up to this. */
 const MAX_INTERVAL_MS = 64_000;
 /** This many "song not found" in a row look like an expired login. */
@@ -192,16 +196,6 @@ const isRunFile = (v: unknown): v is RunFile => {
 const sameScope = (a: RunState["scope"], b: RunState["scope"]): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
-/** HTTP 429/503, as a status field or inside the message. */
-const isRateLimited = (error: unknown): boolean => {
-  if (typeof error === "object" && error !== null && "status" in error) {
-    const status = (error as { status: unknown }).status;
-    if (status === 429 || status === 503) return true;
-  }
-  const message = error instanceof Error ? error.message : String(error);
-  return /\b(429|503)\b/.test(message);
-};
-
 const codeOf = (error: unknown): string =>
   errorCodeOf(error) ?? "usdbSongFailed";
 
@@ -305,8 +299,14 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       try {
         return await request();
       } catch (error) {
-        if (!isRateLimited(error)) throw error;
-        holdUntil = nowMs() + RATE_LIMIT_PAUSE_MS;
+        // By HTTP status only (rateLimitOf); Retry-After, if sent, sets the pause.
+        const limited = rateLimitOf(error);
+        if (!limited) throw error;
+        const pauseMs = Math.min(
+          Math.max(limited.retryAfterMs ?? RATE_LIMIT_PAUSE_MS, REQUEST_INTERVAL_MS),
+          MAX_RETRY_AFTER_MS,
+        );
+        holdUntil = nowMs() + pauseMs;
         interval = Math.min(interval * 2, MAX_INTERVAL_MS);
       }
     }
