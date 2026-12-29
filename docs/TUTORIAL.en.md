@@ -40,7 +40,7 @@ Open **Settings** (the cog in the sidebar):
 
 ![Settings](screenshots/en/settings.png)
 
-- **Download folder:** the folder your songs live in (or should live in) — e.g. `D:\UltraStar\Songs`. Pick it with "Browse…". *This is the same folder you add as a song folder in Melody Mania, or enter as SongDir in UltraStar Deluxe.*
+- **Library:** the folders your songs live in (or should live in) — e.g. `D:\UltraStar\Songs`. New downloads go to the **download target**, see [Library across several drives](#library-across-several-drives). *These are the same folders you add as song folders in Melody Mania, or enter as SongDir in UltraStar Deluxe.*
 - **Browser for YouTube cookies:** pick the browser you are **signed in** to YouTube with (e.g. Edge, Chrome or Firefox). YouTube often blocks anonymous downloads; with your browser cookies the app gets past that. Important while downloading: close the browser, otherwise its cookie database is locked.
 - **Downloads:**
   - *Folder layout for new downloads* — how new songs are filed:
@@ -61,11 +61,25 @@ Further down are these sections:
 - **App:** the installed version and **"Check for updates"**.
 - **Language:** German, English or Spanish. The interface switches right away; the choice is stored for good with "Save" further up. With no choice of your own the app follows your system language.
 
+### Library across several drives
+
+**Settings → Library** lists all your song folders, each with its path, status ("reachable" or "offline") and number of songs. Changes here apply immediately, without "Save".
+
+- **Adding a folder:** choose **"Add folder…"**. The folders may be on different drives, but not inside one another, or songs would be counted twice. If a folder already holds songs the app does not know yet, bring them into the list with the [archive import](#3-importing-an-existing-collection).
+- **Download target:** new and self-created songs go into exactly one folder. Change it with **"Set as download target"**.
+- **Drive letter changed?** Choose **"Change path…"** on that folder and pick its new location. The entries stay with the folder, nothing is downloaded again. Do not remove and re-add the folder for this: under a new path the entries would not be recognised.
+- **Drive not connected:** its songs stay in the library, greyed out as "Offline". They still count as present and are not downloaded again. After connecting it, click **"Refresh"** under **Downloaded**. While the download target is offline, the queue does not start.
+- **"Remove":** only takes the folder off the list, your files stay untouched. Add the same folder again later and its songs reappear. The last folder cannot be removed.
+
+**One-time migration in 1.9.0:** on the first start the app assigns every existing entry to its folder, even if the drive letter has changed since. With large collections this takes a moment, a progress bar shows where it is. Before its first change it saves the old list as `downloaded.json.before-1.9.0` next to `downloaded.json` (on Windows in `%LOCALAPPDATA%\ultrastar-cli\Cache`). Entries for which no folder is found are not deleted. If they live on a drive that is missing right now, add its folder and the app will assign them.
+
+If several entries point at the same folder, **"Check validity & duplicates"** reports a duplicate entry. **"Forget entry"** removes only the surplus list entry, never files; **"Clean up all"** does the same for every affected folder at once, after asking; folders with different USDB numbers are left for you to decide.
+
 ## 3. Importing an existing collection
 
 Already have songs on disk? Import them first — otherwise the app does not know what you own and would download songs twice.
 
-1. Make sure the **download folder** (chapter 2) points at your collection.
+1. Make sure your collection is listed under **Settings → Library** (chapter 2).
 2. Open **Downloaded** in the sidebar → click **"Import archive"**.
 3. The app scans every song folder (nested one level too, e.g. `ABBA\ABBA - Waterloo\`) and takes in every folder holding a `song.txt` — **without downloading anything**. On large collections (10,000+) this takes a few minutes; a progress bar shows where it is.
 4. Read the result message: "N songs imported (N of them without a video — run the repair) · M already present". Songs **without a video** only appear in the list after a [repair](#8-repairing-videos), but they are already protected against double downloads.
@@ -147,7 +161,7 @@ Many USDB songs arrive with no genre — which leaves your filters just as empty
 When videos are missing or broken (aborted downloads, deleted files, imported collections without video):
 
 1. **Repair** in the sidebar → **"Start scan"**.
-2. The app searches the download folder for songs with a missing or suspiciously small `video.mp4` and re-downloads **the videos only** — lyrics and covers are left alone. Songs without a tracking entry are reconstructed along the way.
+2. The app searches all reachable library folders for songs with a missing or suspiciously small `video.mp4` and re-downloads **the videos only** — lyrics and covers are left alone. Songs without a tracking entry are reconstructed along the way.
 3. The closing report shows repaired / reconstructed / beyond repair. Songs beyond repair are grouped by cause, each with a hint on what helps. Freshly repaired songs then appear in the library.
 
 ![Repair report](screenshots/en/repair.png)
@@ -256,11 +270,13 @@ After the app update, **update the AI environment in Settings**. This also repla
 
 In search, **Listen** opens an audio preview of the matched YouTube video. The preview is streamed and does not create a song folder. It needs a working yt-dlp and a reachable video; YouTube may block individual previews.
 
-Under **Downloaded → Check validity & duplicates**, the app also searches nested artist and letter folders. It checks `song.txt`, required fields, note values, overlaps per voice, the closing `E` and referenced media. Audio-only songs show up in the library too. The check catches common import errors; it does not replace a full test in UltraStar Deluxe.
+The library check has its own tab in the sidebar. Under **Library check → Check validity & duplicates**, the app also searches nested artist and letter folders. It checks `song.txt`, required fields, note values, overlaps per voice, the closing `E` and referenced media. Audio-only songs show up in the library too. The check catches common import errors; it does not replace a full test in UltraStar Deluxe.
+
+The findings are grouped by kind, errors first; each group starts folded and shows its count in the header. A missing background image is only reported when the song has no video, since the games show the video instead. Under **Overlapping notes**, **Fix simple overlaps** asks once and then shortens every note that runs into a later-starting next note. The song is written again like an editor save; the previous version is kept as `song.txt.bak`. **Check for USDB updates** then sees the song as changed locally. Notes that start at the same time or earlier stay: open them, invalid notes and unreadable files with **Open in editor**. When the audio file is missing, **Download again** puts the songs back in the queue; the download goes into a new folder and the old one stays unchanged. Folders that are not in the library list have no known USDB id; download those songs again from Search. For missing media, **Open folder** helps too.
 
 Possible duplicates are grouped by artist and title. Different versions or duets can share the same name. The check opens the folders when you need them and never deletes anything automatically.
 
-**Check for USDB updates** compares the currently filtered songs that have a known USDB ID with USDB. New downloads store their original version. For older downloads, an identical first comparison sets up the baseline automatically; media names and pure formatting differences don't count. Deviations are shown as differences from the current USDB version, without claiming who caused them. **Keep the local version and watch USDB from now on** stores the current USDB version as the reference and does not change your lyrics. When it changes later, the stored original, your local version and the new proposal are ready to compare. Simultaneous local and remote changes are marked as a conflict. The check can be stopped between songs.
+**Check for USDB updates** compares the songs that have a known USDB ID with USDB; the search field next to it narrows the check to matching artists or titles, and left empty it checks all. New downloads store their original version. For older downloads, an identical first comparison sets up the baseline automatically; media names and pure formatting differences don't count. Deviations are shown as differences from the current USDB version, without claiming who caused them. **Keep the local version and watch USDB from now on** stores the current USDB version as the reference and does not change your lyrics. When it changes later, the stored original, your local version and the new proposal are ready to compare. Simultaneous local and remote changes are marked as a conflict. The check can be stopped between songs.
 
 When a version is offered, you can view the new text before applying it. Applying replaces notes and timing, keeps the local media links and backs up the previous file as `song.txt.<timestamp>.bak`. Your own note corrections are replaced in the process. If the file was edited since the check, it has to be checked again. Videos and covers are not downloaded again.
 

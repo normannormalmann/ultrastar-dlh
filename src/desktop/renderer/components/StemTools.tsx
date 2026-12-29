@@ -2,7 +2,7 @@ import { Loader2, Scissors, Square } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type {
   StemFinished,
-  StemPlanSummary,
+  StemLastPlan,
 } from "../../shared/ipcContract.ts";
 import { thrownErrorText } from "../errorText.ts";
 import { useIpcEvent } from "../hooks.ts";
@@ -16,7 +16,8 @@ export const StemTools = () => {
   const s = t.library.stems;
   const progress = useIpcEvent("event:stemsProgress", null);
   const scan = useIpcEvent("event:stemsPlanProgress", null);
-  const [plan, setPlan] = useState<StemPlanSummary | null>(null);
+  const [last, setLast] = useState<StemLastPlan | null>(null);
+  const plan = last?.plan ?? null;
   const [planning, setPlanning] = useState(false);
   const [starting, setStarting] = useState(false);
   const [result, setResult] = useState<StemFinished | null>(null);
@@ -26,7 +27,8 @@ export const StemTools = () => {
   const loadPlan = useCallback(async () => {
     setPlanning(true);
     try {
-      setPlan(await window.ultrastar.stemsPlan());
+      const summary = await window.ultrastar.stemsPlan();
+      setLast({ plan: summary, at: new Date().toISOString() });
       setError("");
     } catch (e) {
       setError(thrownErrorText(t, e));
@@ -35,18 +37,30 @@ export const StemTools = () => {
     }
   }, [t]);
 
+  // Planning scans the whole library: opening the view only asks for the
+  // summary main remembers. A plan made meanwhile is newer and stays.
   useEffect(() => {
-    void loadPlan();
-  }, [loadPlan]);
+    void window.ultrastar
+      .stemsLastPlan()
+      .then((remembered) => setLast((current) => current ?? remembered))
+      .catch((e) => setError(thrownErrorText(t, e)));
+  }, [t]);
 
   useEffect(
     () =>
       window.ultrastar.on("event:stemsFinished", (finished) => {
         setStarting(false);
         setResult(finished);
-        void loadPlan();
+        // The run changed the disk; scanning again is up to the button.
+        setLast(null);
       }),
-    [loadPlan],
+    [],
+  );
+
+  // A reloaded library (main sends the full list) outdates the summary too.
+  useEffect(
+    () => window.ultrastar.on("event:downloadedChanged", () => setLast(null)),
+    [],
   );
 
   const start = async () => {
@@ -139,6 +153,16 @@ export const StemTools = () => {
       )}
       {plan && !running && (
         <p>{plan.open > 0 ? s.plan(plan.open, plan.alreadyDone, gb) : s.nothingToDo}</p>
+      )}
+      {last && !running && (
+        <p className="muted">
+          {s.planAt(
+            new Date(last.at).toLocaleString(t.locale, {
+              dateStyle: "short",
+              timeStyle: "short",
+            }),
+          )}
+        </p>
       )}
       {plan && !running && plan.open > 0 && (
         <p className="muted">{s.scratchHint}</p>

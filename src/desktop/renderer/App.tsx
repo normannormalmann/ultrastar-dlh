@@ -9,7 +9,7 @@ import {
 } from "./components/editor/openEditor.ts";
 import Sidebar, { type ViewId } from "./components/Sidebar.tsx";
 import SupportCard from "./components/SupportCard.tsx";
-import { useIpcEvent } from "./hooks.ts";
+import { useDownloadedEntries, useIpcEvent } from "./hooks.ts";
 import {
   aufloesenSprache,
   type Sprache,
@@ -20,6 +20,7 @@ import CreateView from "./views/CreateView.tsx";
 import { type Entwurf, leererEntwurf } from "./views/createDraft.ts";
 import DownloadedView from "./views/DownloadedView.tsx";
 import EditorView from "./views/EditorView.tsx";
+import LibraryCheckView from "./views/LibraryCheckView.tsx";
 import QueueView from "./views/QueueView.tsx";
 import RepairView from "./views/RepairView.tsx";
 import SearchView from "./views/SearchView.tsx";
@@ -88,8 +89,7 @@ const Shell: FC<{
   const status = useIpcEvent("event:status", initial.status);
   const queue = useIpcEvent("event:queueChanged", initial.queue);
   const config = useIpcEvent("event:config", initial.config);
-  const downloads = useIpcEvent("event:activeDownloads", []);
-  const downloaded = useIpcEvent("event:downloadedChanged", initial.downloaded);
+  const downloaded = useDownloadedEntries(initial.downloaded);
   // Startwert aus dem Initialzustand: eine wiederhergestellte Queue meldet
   // sich, bevor dieser Hook zuhoert.
   const creations = useIpcEvent("event:creations", initial.creations);
@@ -131,6 +131,11 @@ const Shell: FC<{
             <QueueView queue={queue} creations={creations} />
           )}
           {view === "downloaded" && <DownloadedView entries={downloaded} />}
+          {/* Stays mounted: the report and a running USDB check survive a
+              trip to another view. */}
+          <div hidden={view !== "library"}>
+            <LibraryCheckView entries={downloaded} />
+          </div>
           {view === "repair" && <RepairView status={status} />}
           {view === "settings" && (
             <SettingsView
@@ -141,7 +146,7 @@ const Shell: FC<{
             />
           )}
         </main>
-        <DownloadBar downloads={downloads} />
+        <DownloadBar />
         {editorZiel && (
           <EditorView
             key={editorZiel.songDir}

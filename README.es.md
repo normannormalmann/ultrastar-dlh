@@ -74,6 +74,22 @@ Instalación detallada, incluida la importación de colecciones: **[Tutorial](do
 
 ---
 
+## 💽 Biblioteca en varios discos
+
+Tus canciones pueden estar en varios discos. Todo está en **Ajustes → Biblioteca**:
+
+- **Añadir una carpeta:** «Añadir carpeta…». Las carpetas no pueden estar una dentro de otra.
+- **Destino de descarga:** «Usar como destino de descarga» decide adónde van las canciones nuevas.
+- **Cambio de letra de unidad:** «Cambiar ruta…», las entradas siguen con la carpeta.
+- **Sin conexión:** las canciones de un disco desconectado siguen visibles y no se vuelven a descargar. Al conectarlo, pulsa «Actualizar» en «Descargadas».
+- **Paso a la 1.9.0:** en el primer arranque la aplicación asigna una sola vez tu lista a las carpetas y antes la guarda como `downloaded.json.before-1.9.0` (Windows: `%LOCALAPPDATA%\ultrastar-cli\Cache`).
+
+La versión de terminal sigue usando una sola carpeta, el destino de descarga.
+
+Más en **[Tutorial → Biblioteca en varios discos](docs/TUTORIAL.es.md#biblioteca-en-varios-discos)**.
+
+---
+
 ## 🖥️ Versión de terminal (CLI/TUI)
 
 Para servidores, usuarios avanzados y macOS/Linux sigue existiendo una interfaz de terminal construida sobre el mismo núcleo (búsqueda, cola, reparación):

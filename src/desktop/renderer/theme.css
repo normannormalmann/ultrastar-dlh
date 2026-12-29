@@ -104,6 +104,15 @@ body,
   flex: 1;
 }
 
+.library-load-status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  color: var(--yellow);
+  font-size: 12px;
+}
+
 /* ── Status dots ── */
 .status-dots {
   display: flex;
@@ -311,6 +320,14 @@ a.btn {
 }
 .song-table tr:hover td {
   background: var(--surface0);
+}
+.song-table tr.is-offline td {
+  opacity: 0.55;
+}
+.offline-tag {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--subtext);
 }
 .cover-thumb {
   width: 28px;
@@ -548,6 +565,21 @@ a.btn {
 .editor-analysis { padding: 6px 12px; flex-wrap: wrap; font-size: 12px; }
 .library-tools { margin-bottom: 16px; padding: 12px; border: 1px solid var(--overlay); border-radius: 8px; }
 .library-tools details { margin: 8px 0; }
+.library-duplicate-entries { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--yellow); border-radius: 8px; }
+.library-duplicate-entries h3 { margin: 0 0 4px; font-size: 14px; }
+.library-issue-group { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--yellow); border-radius: 8px; }
+.library-issue-group.is-error { border-color: var(--red); }
+.library-issue-group-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.library-issue-group-header h3 { margin: 0 auto 0 0; font-size: 14px; }
+.library-issue-group-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.library-issue-group-toggle:focus-visible { outline: 2px solid var(--mauve); outline-offset: 2px; border-radius: 4px; }
+.library-issue-group-body { margin-top: 8px; }
+.library-issue-rows { list-style: none; margin: 0 0 8px; padding: 0; }
+.library-issue-rows li { padding: 8px 0; border-top: 1px solid var(--surface0); }
+.library-issue-rows li .row { margin-top: 6px; }
+.library-song-duplicate { padding: 8px 0; border-top: 1px solid var(--surface0); }
+.library-duplicate-folders { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-top: 6px; }
+.library-duplicate-folders > div { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px; background: var(--mantle); border-radius: 6px; overflow-wrap: anywhere; }
 .library-tools li { margin-bottom: 8px; overflow-wrap: anywhere; }
 .library-update-preview { max-height: 240px; overflow: auto; background: var(--mantle); padding: 12px; }
 .search-preview { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px; margin-bottom: 12px; background: var(--mantle); border-radius: 8px; }

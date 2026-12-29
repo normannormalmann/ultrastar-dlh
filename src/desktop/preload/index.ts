@@ -38,6 +38,21 @@ const api: UltrastarApi = {
   failedList: () => ipcRenderer.invoke("downloads:failedList"),
   archiveImport: () => ipcRenderer.invoke("archive:import"),
   libraryRefresh: () => ipcRenderer.invoke("library:refresh"),
+  libraryForgetEntry: (songDir) =>
+    ipcRenderer.invoke("library:forgetEntry", songDir),
+  libraryForgetDuplicates: () =>
+    ipcRenderer.invoke("library:forgetDuplicates"),
+  libraryFixOverlaps: (songDirs) =>
+    ipcRenderer.invoke("library:fixOverlaps", songDirs),
+  libraryRedownload: (songDirs) =>
+    ipcRenderer.invoke("library:redownload", songDirs),
+  libraryRoots: () => ipcRenderer.invoke("library:roots"),
+  libraryAddRoot: (path) => ipcRenderer.invoke("library:addRoot", path),
+  librarySetRootPath: (id, path) =>
+    ipcRenderer.invoke("library:setRootPath", { id, path }),
+  librarySetDownloadRoot: (id) =>
+    ipcRenderer.invoke("library:setDownloadRoot", id),
+  libraryRemoveRoot: (id) => ipcRenderer.invoke("library:removeRoot", id),
   queueAdd: (songs) => ipcRenderer.invoke("queue:add", songs),
   queueRemove: (apiId) => ipcRenderer.invoke("queue:remove", apiId),
   queueClear: () => ipcRenderer.invoke("queue:clear"),
@@ -66,7 +81,8 @@ const api: UltrastarApi = {
   createLyricsSearch: (a) => ipcRenderer.invoke("create:lyricsSearch", a),
   createCoverCandidates: (a) => ipcRenderer.invoke("create:coverCandidates", a),
   createChooseFile: (art) => ipcRenderer.invoke("create:chooseFile", art),
-  coverGet: (apiId) => ipcRenderer.invoke("covers:get", apiId),
+  coverGet: (apiId, songDir) =>
+    ipcRenderer.invoke("covers:get", { apiId, songDir }),
   coverGetLocal: (songDir) => ipcRenderer.invoke("covers:getLocal", songDir),
   coversClearCache: () => ipcRenderer.invoke("covers:clearCache"),
   openFolder: (path) => ipcRenderer.invoke("shell:openFolder", path),
@@ -78,6 +94,7 @@ const api: UltrastarApi = {
   editorLoad: (songDir) => ipcRenderer.invoke("editor:load", songDir),
   editorSave: (req) => ipcRenderer.invoke("editor:save", req),
   stemsPlan: () => ipcRenderer.invoke("stems:plan"),
+  stemsLastPlan: () => ipcRenderer.invoke("stems:lastPlan"),
   melodyManiaStatus: () => ipcRenderer.invoke("melodymania:status"),
   melodyManiaInstallMod: () => ipcRenderer.invoke("melodymania:installMod"),
   stemsStart: () => ipcRenderer.invoke("stems:start"),

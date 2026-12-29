@@ -40,7 +40,7 @@ Links siehst du die Seitenleiste mit allen Bereichen, unten die **Status-Punkte*
 
 ![Einstellungen](screenshots/de/settings.png)
 
-- **Download-Ordner:** Der Ordner, in dem deine Songs liegen (sollen) — z.B. `D:\UltraStar\Songs`. Über „Durchsuchen…" wählbar. *Das ist derselbe Ordner, den du in Melody Mania als Song-Ordner bzw. in UltraStar Deluxe als SongDir einträgst.*
+- **Bibliothek:** Die Ordner, in denen deine Songs liegen (sollen) — z.B. `D:\UltraStar\Songs`. Neue Downloads gehen in das **Download-Ziel**, siehe [Bibliothek über mehrere Festplatten](#bibliothek-über-mehrere-festplatten). *Das sind dieselben Ordner, die du in Melody Mania als Song-Ordner bzw. in UltraStar Deluxe als SongDir einträgst.*
 - **Browser für YouTube-Cookies:** Wähle den Browser, in dem du bei YouTube **angemeldet** bist (z.B. Edge, Chrome oder Firefox). YouTube blockiert anonyme Downloads häufig; mit deinen Browser-Cookies umgeht die App das. Wichtig beim Herunterladen: Browser schließen, sonst ist seine Cookie-Datenbank gesperrt.
 - **Downloads:**
   - *Ordnerstruktur neuer Downloads* — wie neue Songs abgelegt werden:
@@ -61,11 +61,25 @@ Weiter unten stehen diese Bereiche:
 - **App:** installierte Version und **„Auf Updates prüfen"**.
 - **Sprache:** Deutsch, Englisch oder Spanisch. Die Oberfläche wechselt sofort; dauerhaft gespeichert wird die Wahl mit „Speichern" weiter oben. Ohne eigene Wahl folgt die App der Sprache deines Systems.
 
+### Bibliothek über mehrere Festplatten
+
+Unter **Einstellungen → Bibliothek** stehen alle deine Song-Ordner, jeweils mit Pfad, Status („erreichbar" oder „offline") und Anzahl Songs. Änderungen hier gelten sofort, ohne „Speichern".
+
+- **Ordner hinzufügen:** **„Ordner hinzufügen…"** wählen. Die Ordner dürfen auf verschiedenen Festplatten liegen, aber nicht ineinander, sonst würden Songs doppelt gezählt. Liegen dort schon Songs, die die App noch nicht kennt, hol sie mit dem [Archiv-Import](#3-bestehende-sammlung-importieren) in die Liste.
+- **Download-Ziel:** Neue und selbst erstellte Songs landen in genau einem Ordner. Mit **„Als Download-Ziel festlegen"** wechselst du ihn.
+- **Laufwerksbuchstabe geändert?** Beim betroffenen Ordner **„Pfad ändern…"** wählen und den neuen Ort angeben. Die Einträge bleiben am Ordner, nichts wird neu geladen. Den Ordner dafür nicht entfernen und neu hinzufügen: Unter neuem Pfad würden die Einträge nicht wiedererkannt.
+- **Festplatte nicht angeschlossen:** Ihre Songs bleiben in der Bibliothek, ausgegraut mit „Offline". Sie zählen weiter als vorhanden und werden nicht erneut heruntergeladen. Nach dem Anschließen unter **Heruntergeladen** auf **„Aktualisieren"** klicken. Ist das Download-Ziel offline, startet die Queue nicht.
+- **„Entfernen":** nimmt den Ordner nur aus der Liste, deine Dateien bleiben unberührt. Fügst du denselben Ordner später wieder hinzu, erscheinen seine Songs wieder. Der letzte Ordner lässt sich nicht entfernen.
+
+**Einmalige Umstellung bei 1.9.0:** Beim ersten Start ordnet die App jeden bisherigen Eintrag seinem Ordner zu, auch wenn sich der Laufwerksbuchstabe inzwischen geändert hat. Das kann bei großen Sammlungen etwas dauern, ein Fortschrittsbalken zeigt den Stand. Vor der ersten Änderung sichert sie die alte Liste als `downloaded.json.before-1.9.0` neben `downloaded.json` (unter Windows in `%LOCALAPPDATA%\ultrastar-cli\Cache`). Einträge, zu denen kein Ordner gefunden wird, werden nicht gelöscht. Liegen sie auf einer Festplatte, die gerade fehlt, füge deren Ordner hinzu; die App ordnet sie dann zu.
+
+Zeigen mehrere Einträge auf denselben Ordner, meldet **„Gültigkeit & Duplikate prüfen"** einen „Doppelten Eintrag". **„Eintrag vergessen"** entfernt nur den überzähligen Listeneintrag, nie Dateien; **„Alle bereinigen"** tut das nach einer Rückfrage für alle betroffenen Ordner auf einmal; Ordner mit verschiedenen USDB-Nummern bleiben dabei stehen.
+
 ## 3. Bestehende Sammlung importieren
 
 Du hast schon Songs auf der Platte? Dann zuerst importieren — sonst kennt die App deinen Bestand nicht und würde Songs doppelt herunterladen.
 
-1. Stelle sicher, dass der **Download-Ordner** (Kapitel 2) auf deine Sammlung zeigt.
+1. Stelle sicher, dass deine Sammlung unter **Einstellungen → Bibliothek** eingetragen ist (Kapitel 2).
 2. Öffne **Heruntergeladen** in der Seitenleiste → klicke **„Archiv importieren"**.
 3. Die App scannt alle Song-Ordner (auch eine Ebene verschachtelt, z.B. `ABBA\ABBA - Waterloo\`) und übernimmt jeden Ordner mit einer `song.txt` — **ohne irgendetwas herunterzuladen**. Bei großen Sammlungen (10.000+) dauert das einige Minuten; ein Fortschrittsbalken zeigt den Stand.
 4. Ergebnis-Meldung lesen: „N Songs importiert (davon X ohne Video — Reparatur ausführen) · M bereits vorhanden". Songs **ohne Video** erscheinen erst nach einer [Reparatur](#8-videos-reparieren) in der Liste, sind aber bereits gegen Doppel-Downloads geschützt.
@@ -147,7 +161,7 @@ Viele USDB-Songs kommen ohne Genre — entsprechend leer bleiben deine Filter. D
 Wenn Videos fehlen oder defekt sind (abgebrochene Downloads, gelöschte Dateien, importierte Bestände ohne Video):
 
 1. **Reparatur** in der Seitenleiste → **„Scan starten"**.
-2. Die App durchsucht den Download-Ordner nach Songs mit fehlendem oder verdächtig kleinem `video.mp4` und lädt **nur die Videos** neu — Texte und Cover bleiben unberührt. Songs ohne Tracking-Eintrag werden dabei rekonstruiert.
+2. Die App durchsucht alle erreichbaren Bibliotheksordner nach Songs mit fehlendem oder verdächtig kleinem `video.mp4` und lädt **nur die Videos** neu — Texte und Cover bleiben unberührt. Songs ohne Tracking-Eintrag werden dabei rekonstruiert.
 3. Der Abschlussbericht zeigt repariert / rekonstruiert / nicht reparierbar. Nicht reparierbare Songs sind nach Ursache gruppiert, jeweils mit einem Hinweis, was hilft. Frisch reparierte Songs erscheinen danach in der Bibliothek.
 
 ![Reparatur-Bericht](screenshots/de/repair.png)
@@ -256,11 +270,13 @@ Nach dem App-Update die **KI-Umgebung in den Einstellungen aktualisieren**. Das 
 
 In der Suche öffnet **Anhören** eine Audio-Vorschau des zugeordneten YouTube-Videos. Die Vorschau wird gestreamt und legt keinen Songordner an. Sie benötigt ein funktionierendes yt-dlp und ein erreichbares Video; YouTube kann einzelne Vorschauen blockieren.
 
-Unter **Heruntergeladen → Gültigkeit & Duplikate prüfen** durchsucht die App auch verschachtelte Künstler- und Buchstabenordner. Geprüft werden `song.txt`, Pflichtangaben, Notenwerte, Überlappungen je Stimme, das abschließende `E` und referenzierte Medien. Auch reine Audio-Songs erscheinen in der Bibliothek. Die Prüfung findet häufige Importfehler; sie ersetzt keinen vollständigen Test in UltraStar Deluxe.
+Die Bibliotheksprüfung hat einen eigenen Reiter in der Seitenleiste. Unter **Bibliothek prüfen → Gültigkeit & Duplikate prüfen** durchsucht die App auch verschachtelte Künstler- und Buchstabenordner. Geprüft werden `song.txt`, Pflichtangaben, Notenwerte, Überlappungen je Stimme, das abschließende `E` und referenzierte Medien. Auch reine Audio-Songs erscheinen in der Bibliothek. Die Prüfung findet häufige Importfehler; sie ersetzt keinen vollständigen Test in UltraStar Deluxe.
+
+Die Hinweise erscheinen nach Art gruppiert, Fehler zuerst; jede Gruppe ist zunächst zugeklappt und zeigt im Kopf ihre Anzahl. Ein fehlendes Hintergrundbild wird nur gemeldet, wenn der Song kein Video hat – die Spiele zeigen sonst das Video. Bei **Überlappenden Noten** kürzt **Einfache Überlappungen korrigieren** nach einer Rückfrage jede Note, die in eine später beginnende nächste Note hineinragt. Der Song wird dabei wie beim Speichern im Editor neu geschrieben; die bisherige Fassung bleibt als `song.txt.bak` erhalten. **USDB-Updates prüfen** sieht den Song danach als lokal geändert. Noten, die gleichzeitig oder früher beginnen, bleiben stehen: Sie, ungültige Noten und nicht lesbare Dateien öffnest du mit **Im Editor öffnen**. Fehlt die Audiodatei, stellt **Neu herunterladen** die Songs erneut in die Warteschlange; der Download landet in einem neuen Ordner, der alte bleibt unverändert. Ordner, die nicht in der Bibliotheksliste stehen, kennt die App ohne USDB-Nummer nicht; solche Songs lädst du über die Suche neu. Bei fehlenden Medien hilft außerdem **Ordner öffnen**.
 
 Mögliche Duplikate werden nach Künstler und Titel gruppiert. Verschiedene Versionen oder Duette können denselben Namen tragen. Die Prüfung öffnet bei Bedarf die Ordner und löscht nichts automatisch.
 
-**USDB-Updates prüfen** vergleicht die aktuell gefilterten Songs mit bekannter USDB-ID mit USDB. Bei neuen Downloads wird die Ausgangsfassung gespeichert. Bei älteren Downloads legt ein identischer Erstabgleich die Vergleichsbasis automatisch an; Mediennamen und reine Formatierungsunterschiede zählen dabei nicht. Abweichungen werden als Unterschied zur aktuellen USDB-Fassung angezeigt, ohne zu behaupten, wer sie verursacht hat. **Lokale Fassung behalten und USDB ab jetzt beobachten** speichert die aktuelle USDB-Fassung als Referenz und verändert deinen Songtext nicht. Bei späteren Änderungen stehen die gespeicherte Ausgangsfassung, deine lokale Fassung und der neue Vorschlag zum Vergleich bereit. Gleichzeitige lokale und entfernte Änderungen werden als Konflikt markiert. Die Prüfung lässt sich zwischen Songs stoppen.
+**USDB-Updates prüfen** vergleicht die Songs mit bekannter USDB-ID mit USDB; das Suchfeld daneben grenzt die Prüfung auf passende Interpreten oder Titel ein, leer prüft es alle. Bei neuen Downloads wird die Ausgangsfassung gespeichert. Bei älteren Downloads legt ein identischer Erstabgleich die Vergleichsbasis automatisch an; Mediennamen und reine Formatierungsunterschiede zählen dabei nicht. Abweichungen werden als Unterschied zur aktuellen USDB-Fassung angezeigt, ohne zu behaupten, wer sie verursacht hat. **Lokale Fassung behalten und USDB ab jetzt beobachten** speichert die aktuelle USDB-Fassung als Referenz und verändert deinen Songtext nicht. Bei späteren Änderungen stehen die gespeicherte Ausgangsfassung, deine lokale Fassung und der neue Vorschlag zum Vergleich bereit. Gleichzeitige lokale und entfernte Änderungen werden als Konflikt markiert. Die Prüfung lässt sich zwischen Songs stoppen.
 
 Bei einer angebotenen Fassung kannst du den neuen Text vor dem Übernehmen ansehen. Das Übernehmen ersetzt Noten und Timing, behält die lokalen Medienzuordnungen und sichert die bisherige Datei als `song.txt.<Zeitstempel>.bak`. Eigene Notenkorrekturen werden dabei ersetzt. Wurde die Datei seit der Prüfung bearbeitet, muss sie erneut geprüft werden. Videos und Cover werden bei diesem Vorgang nicht neu heruntergeladen.
 

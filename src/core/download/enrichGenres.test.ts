@@ -135,3 +135,21 @@ test("persist merges with entries added concurrently (no lost update)", async ()
   expect(entries.find((e) => e.apiId === 4242)).toBeDefined(); // survives persist!
   expect(entries.filter((e) => e.genre === "Rock")).toHaveLength(3);
 });
+
+test("an enriched entry keeps its rootId and relDir", async () => {
+  const root = await seed(1);
+  const [seeded] = await Effect.runPromise(loadDownloadedEntries);
+  await Effect.runPromise(
+    saveDownloadedEntries([
+      { ...(seeded as NonNullable<typeof seeded>), rootId: "r1", relDir: "Song_0" },
+    ]),
+  );
+  await Effect.runPromise(
+    enrichGenres(() => Effect.succeed({ genre: "Rock" }), { minDelayMs: 0 }),
+  );
+  const [entry] = await Effect.runPromise(loadDownloadedEntries);
+  expect(entry?.genre).toBe("Rock");
+  expect(entry?.rootId).toBe("r1");
+  expect(entry?.relDir).toBe("Song_0");
+  expect(entry?.songDir).toBe(join(root, "Song_0"));
+});

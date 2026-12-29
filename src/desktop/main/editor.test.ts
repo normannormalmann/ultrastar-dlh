@@ -1,18 +1,27 @@
 // src/desktop/main/editor.test.ts
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { insideLibrary, loadForEditor, realSongDir, saveFromEditor } from "./editor.ts";
+import {
+  fixOverlapsInLibrary,
+  insideLibrary,
+  loadForEditor,
+  realSongDir,
+  saveFromEditor,
+} from "./editor.ts";
 
 let wurzel: string;
 let bibliothek: string;
+let zweite: string;
 let draussen: string;
 
 beforeAll(async () => {
   wurzel = await mkdtemp(join(tmpdir(), "editor-ipc-"));
   bibliothek = join(wurzel, "lib");
   draussen = join(wurzel, "draussen");
+  zweite = join(wurzel, "lib2");
+  await mkdir(join(zweite, "Lied"), { recursive: true });
   await mkdir(join(bibliothek, "Song"), { recursive: true });
   await mkdir(draussen, { recursive: true });
   await writeFile(join(bibliothek, "Song", "song.txt"), "#BPM:300\n: 0 4 5 a\nE\n");
@@ -38,31 +47,78 @@ describe("insideLibrary", () => {
 
 describe("realSongDir", () => {
   it("folgt keiner Verzweigung aus der Bibliothek hinaus", async () => {
-    expect(await realSongDir(bibliothek, join(bibliothek, "Abzweig"))).toBeNull();
-    expect(await realSongDir(bibliothek, join(bibliothek, "Song"))).not.toBeNull();
-    expect(await realSongDir(bibliothek, join(bibliothek, "fehlt"))).toBeNull();
+    expect(await realSongDir([bibliothek], join(bibliothek, "Abzweig"))).toBeNull();
+    expect(await realSongDir([bibliothek], join(bibliothek, "Song"))).not.toBeNull();
+    expect(await realSongDir([bibliothek], join(bibliothek, "fehlt"))).toBeNull();
+  });
+
+  it("akzeptiert Ordner unter jedem Bibliotheksordner", async () => {
+    const both = [bibliothek, zweite];
+    expect(await realSongDir(both, join(bibliothek, "Song"))).not.toBeNull();
+    expect(await realSongDir(both, join(zweite, "Lied"))).not.toBeNull();
+    expect(await realSongDir(both, draussen)).toBeNull();
+    expect(await realSongDir(both, zweite)).toBeNull();
+    expect(await realSongDir(both, join(zweite, "..", "draussen"))).toBeNull();
+    expect(await realSongDir([], join(bibliothek, "Song"))).toBeNull();
+    // Only the listed roots count: an offline root is left out by the caller.
+    expect(await realSongDir([bibliothek], join(zweite, "Lied"))).toBeNull();
+  });
+
+  it("lehnt eine Junction im zweiten Ordner ab, die hinauszeigt", async () => {
+    const link = join(zweite, "Ausgang");
+    try {
+      await symlink(draussen, link, "junction");
+    } catch {
+      return; // no junctions on this system: nothing to check
+    }
+    expect(await realSongDir([bibliothek, zweite], link)).toBeNull();
   });
 });
 
 describe("loadForEditor / saveFromEditor", () => {
   it("laedt einen Song aus der Bibliothek", async () => {
-    const r = await loadForEditor(bibliothek, join(bibliothek, "Song"));
+    const r = await loadForEditor([bibliothek], join(bibliothek, "Song"));
     expect(r.ok).toBe(true);
   });
 
   it("verweigert Ordner hinter einer Verzweigung", async () => {
-    const r = await loadForEditor(bibliothek, join(bibliothek, "Abzweig"));
+    const r = await loadForEditor([bibliothek], join(bibliothek, "Abzweig"));
     expect(r).toEqual({ ok: false, error: { code: "outsideLibrary" } });
   });
 
   it("verweigert unsinnige Speicher-Anfragen ohne Ausnahme", async () => {
-    const r = await saveFromEditor(bibliothek, {
+    const r = await saveFromEditor([bibliothek], {
       songDir: join(bibliothek, "Song"),
       song: { headers: "x", notes: null, eol: "\n" } as never,
       revision: "egal",
     });
     expect(r.ok).toBe(false);
-    const ohne = await saveFromEditor(bibliothek, undefined as never);
+    const ohne = await saveFromEditor([bibliothek], undefined as never);
     expect(ohne).toEqual({ ok: false, error: { code: "outsideLibrary" } });
+  });
+});
+
+describe("fixOverlapsInLibrary", () => {
+  it("kuerzt einfache Ueberlappungen nur in Bibliotheksordnern", async () => {
+    const dir = join(bibliothek, "Ueberlappt");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "song.txt"), "#BPM:300\n: 0 8 5 a\n: 4 2 5 b\nE\n");
+    await writeFile(join(draussen, "song.txt"), "#BPM:300\n: 0 8 5 a\n: 4 2 5 b\nE\n");
+    const r = await fixOverlapsInLibrary([bibliothek], [
+      dir,
+      join(bibliothek, "Song"),
+      join(bibliothek, "Abzweig"),
+      join(bibliothek, "fehlt"),
+      42,
+    ]);
+    expect(r).toEqual({ songs: 1, notes: 1, failed: 3, fixed: [dir] });
+    expect(await readFile(join(dir, "song.txt"), "utf8")).toContain(": 0 4 5 a");
+    expect(await readFile(join(draussen, "song.txt"), "utf8")).toContain(": 0 8 5 a");
+    expect(await fixOverlapsInLibrary([bibliothek], "kein Array")).toEqual({
+      songs: 0,
+      notes: 0,
+      failed: 0,
+      fixed: [],
+    });
   });
 });

@@ -17,6 +17,7 @@ import {
 import { dirname, extname, join } from "node:path";
 import { Effect } from "effect";
 import { findCover } from "../api/artwork/coverArtArchive.ts";
+import { freierZielpfad } from "../library/freePath.ts";
 import { type FolderLayout, songRelativePath } from "../download/naming.ts";
 import { type StemFiles, stemFileNames } from "../library/stemHeaders.ts";
 import {
@@ -31,6 +32,8 @@ import {
   SYNC_HINTS_FILE,
   serializeSyncHints,
 } from "../edit/syncHints.ts";
+
+export { freierZielpfad };
 
 export type PackageError = {
   kind: "TargetNotWritable" | "MoveFailed";
@@ -71,30 +74,6 @@ export type PackageOptions = {
    */
   coverWahl?: { pfad: string } | "keins";
   deps?: PackageDeps;
-};
-
-/**
- * A free folder name next to an existing one. The user chose "put it
- * beside it" over overwriting: an existing folder may hold hand-corrected
- * note work. Consequence, stated openly: the duplicate's leaf name differs,
- * so the library's done-marker will not recognise it as the same song.
- */
-export const freierZielpfad = async (
-  libraryDir: string,
-  relPath: string,
-): Promise<{ pfad: string; dirName: string }> => {
-  const teile = relPath.split("/");
-  const blatt = teile.pop() as string;
-  const eltern = teile.join("/");
-  // Bounded: if existsSync kept saying true (a permission error, a corrupt
-  // library) an open loop would spin the main process forever.
-  for (let n = 1; n <= 1000; n += 1) {
-    const name = n === 1 ? blatt : `${blatt} (${n})`;
-    const rel = eltern ? `${eltern}/${name}` : name;
-    const pfad = join(libraryDir, rel);
-    if (!existsSync(pfad)) return { pfad, dirName: name };
-  }
-  throw new Error(`Kein freier Ordnername fuer "${blatt}" gefunden.`);
 };
 
 /**

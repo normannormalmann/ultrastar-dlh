@@ -1,12 +1,12 @@
 import { Check, X } from "lucide-react";
 import type { FC } from "react";
-import type { ActiveDownload } from "../../shared/ipcContract.ts";
+import { useIpcEvent } from "../hooks.ts";
 import { useT } from "../i18n/index.tsx";
 
-export const DownloadBar: FC<{ downloads: ActiveDownload[] }> = ({
-  downloads,
-}) => {
+/** Subscribes itself: progress ticks must not re-render the whole shell. */
+export const DownloadBar: FC = () => {
   const t = useT();
+  const downloads = useIpcEvent("event:activeDownloads", []);
   if (downloads.length === 0) return null;
   return (
     <div className="download-bar">

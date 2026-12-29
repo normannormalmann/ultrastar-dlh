@@ -34,7 +34,7 @@ export const shutdownVocalAnalysis = async () => {
 };
 
 export const analyzeForEditor = (
-  library: string,
+  roots: readonly string[],
   folder: string,
   midiOffset: 48 | 60,
   prepare: () => Promise<void>,
@@ -44,7 +44,7 @@ export const analyzeForEditor = (
   const done = (async () => {
     try {
       await prepare();
-      const real = await realSongDir(library, folder);
+      const real = await realSongDir(roots, folder);
       if (!real || !(await safeSongFile(real, "song.txt")))
         throw new CodedError("folderOutsideLibrary");
       if ((await environmentStatusForApp()).state !== "ready")
@@ -90,7 +90,7 @@ export const analyzeForEditor = (
           throw new CodedError("analysisCancelled");
         throw error;
       });
-      return await loadForEditor(library, folder);
+      return await loadForEditor(roots, folder);
     } finally {
       active = null;
       broadcast("event:vocalAnalysis", null);

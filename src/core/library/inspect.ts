@@ -10,6 +10,7 @@ import { headerValue, parseSongTxt } from "../edit/songTxt.ts";
  */
 export type LibraryIssueCode =
   | "trackedMissing"
+  | "duplicateEntry"
   | "endMarkerMissing"
   | "artistTitleMissing"
   | "bpmInvalid"
@@ -30,8 +31,18 @@ export type LibraryIssue = {
   /** noteInvalid / noteOverlap: 1-based position. */
   track?: number;
   note?: number;
+  /**
+   * noteOverlap: the note starts after the previous one, so shortening the
+   * previous one resolves it (fixOverlaps.ts).
+   */
+  fixable?: boolean;
   /** unreadable: the underlying OS or parser message. */
   detail?: string;
+  /** duplicateEntry: the folder, and how many stored entries name it. */
+  songDir?: string;
+  entries?: number;
+  /** duplicateEntry: USDB ids only the user can decide between. */
+  conflictIds?: number[];
 };
 export type LibrarySong = {
   file: string;
@@ -45,16 +56,28 @@ export type LibraryReport = {
   duplicates: LibrarySong[][];
 };
 
+/** walking: song folders found so far; checking: songs checked of total. */
+export type InspectProgress = {
+  phase: "walking" | "checking";
+  current: number;
+  total?: number;
+};
+
 /** Never follows directory symlinks; supports flat, artist, and letter layouts. */
-export const scanSongFiles = async (root: string): Promise<string[]> => {
+export const scanSongFiles = async (
+  root: string,
+  onSong?: () => void,
+): Promise<string[]> => {
   const files: string[] = [];
   const visit = async (dir: string): Promise<void> => {
     const entries = await readdir(dir, { withFileTypes: true });
     for (const entry of entries) {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) await visit(path);
-      else if (entry.isFile() && entry.name.toLowerCase() === "song.txt")
+      else if (entry.isFile() && entry.name.toLowerCase() === "song.txt") {
         files.push(path);
+        onSong?.();
+      }
     }
   };
   await visit(root);
@@ -97,32 +120,67 @@ const duplicateKey = (text: string): string =>
     .replace(/[\s\p{P}]+/gu, " ")
     .trim();
 
+/**
+ * Checks every song below the given roots, one root after the other, and
+ * groups duplicates across roots. trackedDirs are folders downloaded.json
+ * tracks (only those below a root are checked); trackedDuplicates are
+ * groups of stored entries that name one folder, reported as duplicateEntry.
+ * onProgress is called per song found and per song checked.
+ */
 export const inspectLibrary = (
-  root: string,
+  roots: readonly string[],
   trackedDirs: string[] = [],
+  trackedDuplicates: string[][] = [],
+  onProgress?: (progress: InspectProgress) => void,
 ): Effect.Effect<LibraryReport, Error> =>
   Effect.tryPromise({
     try: async () => {
-      const files = await scanSongFiles(root);
+      const report = (progress: InspectProgress): void => {
+        try {
+          onProgress?.(progress);
+        } catch {
+          // Progress reporting must never break the inspection.
+        }
+      };
+      const files: string[] = [];
+      let songsFound = 0;
+      report({ phase: "walking", current: 0 });
+      for (const root of roots)
+        files.push(
+          ...(await scanSongFiles(root, () =>
+            report({ phase: "walking", current: ++songsFound }),
+          )),
+        );
       const issues: LibraryIssue[] = [];
       const found = new Set(files.map(pathKey));
+      const insideRoot = (dir: string): boolean =>
+        roots.some((root) => {
+          const rel = relative(resolve(root), resolve(dir));
+          return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+        });
       for (const dir of trackedDirs) {
-        const rel = relative(resolve(root), resolve(dir));
         const file = join(dir, "song.txt");
-        if (
-          rel &&
-          !rel.startsWith("..") &&
-          !isAbsolute(rel) &&
-          !found.has(pathKey(file))
-        )
+        if (insideRoot(dir) && !found.has(pathKey(file)))
           issues.push({
             file,
             severity: "error",
             code: "trackedMissing",
           });
       }
+      for (const group of trackedDuplicates) {
+        const [songDir] = group;
+        if (songDir === undefined || group.length < 2) continue;
+        issues.push({
+          file: join(songDir, "song.txt"),
+          severity: "warning",
+          code: "duplicateEntry",
+          songDir,
+          entries: group.length,
+        });
+      }
       const groups = new Map<string, LibrarySong[]>();
-      for (const file of files) {
+      report({ phase: "checking", current: 0, total: files.length });
+      for (const [fileIndex, file] of files.entries()) {
         const songDir = resolve(file, "..");
         const issue = (
           code: LibraryIssueCode,
@@ -152,15 +210,29 @@ export const inspectLibrary = (
             ["cover", headerValue(song, "COVER")],
             ["background", headerValue(song, "BACKGROUND")],
           ];
+          const missing = new Set<LibraryMedia>();
           for (const [key, value] of media) {
             if (value && !(await safeSongFile(songDir, value)))
-              issue("mediaMissing", {
-                media: key,
-                value,
-                severity: key === "audio" ? "error" : "warning",
-              });
+              missing.add(key);
           }
+          // USDB files name a "[BG].jpg" the downloader never fetches; games
+          // show the video instead, so the background only matters without one.
+          const videoPresent =
+            !!headerValue(song, "VIDEO") && !missing.has("video");
+          for (const [key, value] of media) {
+            if (!missing.has(key)) continue;
+            if (key === "background" && videoPresent) continue;
+            issue("mediaMissing", {
+              media: key,
+              value,
+              severity: key === "audio" ? "error" : "warning",
+            });
+          }
+          // Each voice of a duet is its own track. A note is compared with the
+          // one before it only: a block pasted out of order is one finding,
+          // not one for every note up to where the order recovers.
           for (const [trackIndex, track] of song.tracks.entries()) {
+            let start = Number.NEGATIVE_INFINITY;
             let end = Number.NEGATIVE_INFINITY;
             for (const [index, note] of track.notes.entries()) {
               if (
@@ -177,8 +249,10 @@ export const inspectLibrary = (
                 issue("noteOverlap", {
                   track: trackIndex + 1,
                   note: index + 1,
+                  ...(note.beat > start ? { fixable: true } : {}),
                 });
-              end = Math.max(end, note.beat + note.length);
+              start = note.beat;
+              end = note.beat + note.length;
             }
           }
           if (artist && title) {
@@ -192,6 +266,11 @@ export const inspectLibrary = (
             detail: error instanceof Error ? error.message : String(error),
           });
         }
+        report({
+          phase: "checking",
+          current: fileIndex + 1,
+          total: files.length,
+        });
       }
       return {
         scanned: files.length,

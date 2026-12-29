@@ -1,6 +1,8 @@
 // src/desktop/renderer/i18n/es.ts
 import type { Katalog } from "./index.tsx";
 
+const LOCALE = "es-ES";
+
 export const es: Katalog = {
   app: {
     initialising: "Inicializando…",
@@ -10,6 +12,7 @@ export const es: Katalog = {
     create: "Crear",
     queue: "Cola",
     downloaded: "Descargadas",
+    library: "Revisar biblioteca",
     repair: "Reparación",
     settings: "Ajustes",
     usdbLogin: "Sesión en USDB",
@@ -95,7 +98,7 @@ export const es: Katalog = {
     andMore: (n: number) => `… y ${n} más`,
   },
   /** Number formatting follows the UI language, not the system. */
-  locale: "es-ES",
+  locale: LOCALE,
   search: {
     preview: "Escuchar",
     previewLabel: "Vista previa de la canción",
@@ -151,6 +154,7 @@ export const es: Katalog = {
     },
   },
   downloaded: {
+    heading: (n: string) => `Descargadas (${n})`,
     unknown: "Desconocido",
     importing: "Importando…",
     importArchive: "Importar colección",
@@ -204,6 +208,10 @@ export const es: Katalog = {
     colArtist: "Intérprete",
     colTitle: "Título",
     remove: "Quitar",
+    skippedExisting: (n: number): string =>
+      n === 1
+        ? "1 canción ya está en la biblioteca y se ha omitido."
+        : `${n.toLocaleString(LOCALE)} canciones ya están en la biblioteca y se han omitido.`,
     andMore: (n: number) => `… y ${n} más.`,
     failed: (n: number) => `Fallidas (${n})`,
     colSong: "Canción",
@@ -318,9 +326,20 @@ export const es: Katalog = {
   },
   settings: {
     title: "Ajustes",
-    downloadFolder: "Carpeta de descargas",
-    pathPlaceholder: "p. ej. D:\\Karaoke\\songs",
-    browse: "Examinar…",
+    roots: {
+      heading: "Biblioteca",
+      hint: "Tus canciones pueden estar en varias carpetas, incluso en discos distintos. Quitar solo retira la carpeta de la lista; los archivos no se tocan. Después de conectar un disco: Descargadas → «Actualizar».",
+      empty: "Todavía no hay ninguna carpeta. Añade la carpeta donde están (o estarán) tus canciones.",
+      add: "Añadir carpeta…",
+      changePath: "Cambiar ruta…",
+      setTarget: "Usar como destino de descarga",
+      target: "Destino de descarga",
+      remove: "Quitar",
+      online: "disponible",
+      offline: "sin conexión",
+      songs: (n: number, formatted: string) =>
+        `${formatted} ${n === 1 ? "canción" : "canciones"}`,
+    },
     cookieBrowser: "Navegador para las cookies de YouTube",
     cookieBrowserHint:
       "yt-dlp usa las cookies de este navegador para sortear la protección antibots de YouTube. Deberías haber iniciado sesión en YouTube ahí.",
@@ -569,6 +588,27 @@ export const es: Katalog = {
     relativeHint: "El archivo está en formato RELATIVE y se guarda de nuevo así.",
   },
   library: {
+    loading: "Cargando la biblioteca …",
+    loadingCount: (current: string, total: string) =>
+      `${current} de ${total} entradas`,
+    inspectWalking: (found: string) => `${found} carpetas encontradas`,
+    inspectChecking: (done: string, total: string) =>
+      `${done} de ${total} comprobadas`,
+    duplicateEntries: (n: string) => `Entradas duplicadas (${n})`,
+    duplicateEntriesHint:
+      "Solo se eliminan entradas de la lista de la biblioteca, nunca archivos.",
+    forgetAll: "Limpiar todo",
+    confirmForgetAll: (n: number, text: string) =>
+      n === 1 ? "¿Limpiar 1 entrada?" : `¿Limpiar ${text} entradas?`,
+    confirmYes: "Sí",
+    confirmNo: "Cancelar",
+    usdbConflict: (ids: string) =>
+      `Números de USDB distintos (${ids}): decide uno por uno`,
+    showEntries: "Mostrar entradas",
+    cleaned: (n: number, text: string) =>
+      n === 1 ? "1 entrada limpiada" : `${text} entradas limpiadas`,
+    forgetEntry: "Olvidar entrada",
+    offline: "Sin conexión",
     label: "Revisión de la biblioteca",
     inspect: "Comprobar validez y duplicados",
     inspecting: "Revisando la biblioteca …",
@@ -576,8 +616,11 @@ export const es: Katalog = {
     stopCheck: "Detener la comprobación",
     usdbProgress: (current, total, running) =>
       `USDB: ${current} / ${total}${running ? " …" : " comprobadas"}`,
+    intro:
+      "Encuentra archivos de canciones dañados, medios que faltan y entradas duplicadas, y ofrece lo que se puede corregir automáticamente.",
+    usdbFilterPlaceholder: "Limitar la comprobación de USDB (artista, título)…",
     scope:
-      "La comprobación de archivos abarca toda la biblioteca. USDB comprueba las canciones filtradas actualmente que tienen un ID de USDB conocido.",
+      "La comprobación de archivos abarca toda la biblioteca. USDB comprueba las canciones con un ID de USDB conocido que coinciden con el campo de búsqueda; vacío significa todas.",
     summary: (scanned, issues, duplicates) =>
       `${scanned} ${scanned === 1 ? "canción revisada" : "canciones revisadas"} · ${issues} ${issues === 1 ? "aviso" : "avisos"} · ${duplicates} ${duplicates === 1 ? "posible grupo de duplicados" : "posibles grupos de duplicados"}`,
     noIssues: "No se encontraron errores en los archivos revisados.",
@@ -591,6 +634,8 @@ export const es: Katalog = {
     issue: {
       trackedMissing: () =>
         "Canción registrada: falta song.txt o la carpeta de la canción.",
+      duplicateEntry: (i) =>
+        `Entrada duplicada: ${i.entries ?? 2} entradas de la lista de la biblioteca apuntan a esta carpeta.`,
       endMarkerMissing: () => "Falta la marca final E.",
       artistTitleMissing: () => "Falta ARTIST o TITLE.",
       bpmInvalid: () => "Falta BPM o no es válido.",
@@ -610,12 +655,58 @@ export const es: Katalog = {
     duplicateHint:
       "Los mismos nombres también pueden corresponder a versiones distintas o a duetos. Compara antes de borrar.",
     openFolder: "Abrir carpeta",
+    group: {
+      trackedMissing: "Canciones registradas sin carpeta",
+      unreadable: "Archivos ilegibles",
+      audioMissing: "Falta AUDIO/MP3",
+      "mediaMissing:audio": "Falta el archivo de audio",
+      endMarkerMissing: "Falta la marca final E",
+      artistTitleMissing: "Falta ARTIST o TITLE",
+      bpmInvalid: "BPM no válido",
+      gapInvalid: "GAP no válido",
+      noteInvalid: "Notas no válidas",
+      noteOverlap: "Notas superpuestas",
+      "mediaMissing:video": "Falta el archivo de vídeo",
+      "mediaMissing:cover": "Falta la portada",
+      "mediaMissing:background": "Falta la imagen de fondo (sin vídeo)",
+    },
+    groupHeading: (label, count) =>
+      `${label} (${count.toLocaleString(LOCALE)})`,
+    songDuplicates: "Posibles duplicados",
+    openInEditor: "Abrir en el editor",
+    fixOverlaps: "Corregir superposiciones simples",
+    fixOverlapsHint:
+      "Acorta una nota que invade la siguiente cuando esta empieza más tarde. La canción se vuelve a escribir como al guardar en el editor; la versión anterior se conserva como song.txt.bak. Después, las actualizaciones de USDB ven la canción como modificada localmente. Las notas que empiezan a la vez o antes quedan como aviso para el editor.",
+    confirmFixOverlaps: (notes, songs) =>
+      `¿Acortar ${notes === 1 ? "1 nota" : `${notes.toLocaleString(LOCALE)} notas`} en ${songs === 1 ? "1 canción" : `${songs.toLocaleString(LOCALE)} canciones`}?`,
+    fixingOverlaps: "Corrigiendo …",
+    fixedOverlaps: (notes, songs, failed) =>
+      `${notes === 1 ? "1 nota acortada" : `${notes.toLocaleString(LOCALE)} notas acortadas`} en ${songs === 1 ? "1 canción" : `${songs.toLocaleString(LOCALE)} canciones`}${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} no se pudieron cambiar` : ""}.`,
+    redownload: "Volver a descargar",
+    redownloading: "Añadiendo a la cola …",
+    redownloadHint:
+      "Vuelve a poner las canciones en la cola. La descarga va a una carpeta nueva; la antigua no cambia y se puede borrar después.",
+    redownloaded: (added, skipped, notFound) =>
+      [
+        added === 1
+          ? "1 canción añadida a la cola"
+          : `${added.toLocaleString(LOCALE)} canciones añadidas a la cola`,
+        skipped > 0
+          ? `${skipped.toLocaleString(LOCALE)} ya estaban en la cola`
+          : "",
+        notFound > 0
+          ? `${notFound.toLocaleString(LOCALE)} sin número de USDB en la lista de la colección: vuelve a descargarlas desde la búsqueda`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
     stems: {
       heading: "Separar pistas",
       intro:
         "Crea una pista de voz y una instrumental (OGG) para cada canción y las enlaza en el song.txt.",
       plan: (open: number, alreadyDone: number, gb: string) =>
         `${open} ${open === 1 ? "canción pendiente" : "canciones pendientes"} · ${alreadyDone} ya hechas · unos ${gb} GB de espacio`,
+      planAt: (time: string) => `Actualizado: ${time}`,
       scratchHint:
         "Mientras se ejecuta se necesitan además unos 150 MB temporales en la unidad del sistema (una canción tras otra).",
       checkPlan: "Comprobar alcance",
@@ -691,6 +782,10 @@ export const es: Katalog = {
       usdbLoginRequired: "Inicia sesión primero en USDB.",
       usdbUnknownSong: "No es una canción conocida de USDB.",
       usdbCheckFirst: "Comprueba primero la versión actual de USDB.",
+      nested: "Esta carpeta está dentro de una carpeta de la biblioteca o contiene una. Las canciones se contarían dos veces.",
+      duplicate: "Esta carpeta ya está en la biblioteca.",
+      lastRoot: "La última carpeta de la biblioteca no se puede quitar.",
+      notChosen: "Elige la carpeta en el cuadro de selección.",
       melodyManiaMissing: "No se encontró Melody Mania. Inicia el juego una vez.",
       analysisCancelled: "Análisis cancelado.",
       analysisTimeout: "El análisis superó el límite de 30 minutos.",
@@ -727,6 +822,8 @@ export const es: Katalog = {
       queueSaveFailed: "No se pudo guardar la cola",
       toolsMissing:
         "yt-dlp o ffmpeg no está instalado. Las descargas están desactivadas (Ajustes → Herramientas).",
+      downloadRootOffline:
+        "No se puede acceder a la carpeta de descargas o aún no está definida. Conecta la unidad o revisa la carpeta en Ajustes.",
       coverChosenMissing: "La imagen elegida ya no existe; paquete sin portada.",
       coverNotFound: "No se encontró portada; paquete sin portada.",
       stemsNotCreated:

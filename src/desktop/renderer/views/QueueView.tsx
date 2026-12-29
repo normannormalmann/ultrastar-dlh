@@ -16,12 +16,15 @@ import type {
 import CreationRow from "../components/CreationRow.tsx";
 import { useIpcEvent } from "../hooks.ts";
 import { useT } from "../i18n/index.tsx";
+import { useQueueAdd } from "../useQueueAdd.ts";
+import { retrySong } from "./retrySong.ts";
 
 export const QueueView: FC<{ queue: Song[]; creations: CreationEntry[] }> = ({
   queue,
   creations,
 }) => {
   const t = useT();
+  const { queueAdd, skipped } = useQueueAdd();
   const running = useIpcEvent("event:queueRunning", false);
   const [failed, setFailed] = useState<FailedDownload[]>([]);
   const [showFailed, setShowFailed] = useState(false);
@@ -40,9 +43,7 @@ export const QueueView: FC<{ queue: Song[]; creations: CreationEntry[] }> = ({
   }, [running, refreshFailed]);
 
   const retry = (f: FailedDownload): void => {
-    void window.ultrastar.queueAdd([
-      { apiId: f.apiId, artist: f.artist, title: f.title, languages: [] },
-    ]);
+    queueAdd([retrySong(f)]);
   };
 
   return (
@@ -134,6 +135,11 @@ export const QueueView: FC<{ queue: Song[]; creations: CreationEntry[] }> = ({
           )}
           {t.queue.failed(failed.length)}
         </button>
+        {skipped > 0 && (
+          <p className="muted" role="status">
+            {t.queue.skippedExisting(skipped)}
+          </p>
+        )}
         {showFailed && failed.length > 0 && (
           <table className="song-table" style={{ marginTop: 8 }}>
             <thead>

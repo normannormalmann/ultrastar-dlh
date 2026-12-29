@@ -10,6 +10,15 @@ export type FailedDownload = {
   error: string;
   usdbUrl: string;
   timestamp: string;
+  /** The song was queued to download again ("download again" in the library). */
+  redownload?: boolean;
+};
+
+type FailedSong = {
+  apiId: number;
+  artist: string;
+  title: string;
+  redownload?: boolean;
 };
 
 const TXT_FILE = "failed-downloads.txt";
@@ -26,16 +35,14 @@ const formatEntry = (entry: FailedDownload): string => {
   return lines.join("\n");
 };
 
-const createEntry = (
-  song: { apiId: number; artist: string; title: string },
-  error: string,
-): FailedDownload => ({
+const createEntry = (song: FailedSong, error: string): FailedDownload => ({
   apiId: song.apiId,
   artist: song.artist,
   title: song.title,
   error,
   usdbUrl: `${API_URL}/?link=detail&id=${song.apiId}`,
   timestamp: new Date().toISOString(),
+  ...(song.redownload ? { redownload: true } : {}),
 });
 
 const readEntries = async (jsonPath: string): Promise<FailedDownload[]> => {
@@ -53,7 +60,7 @@ let writeChain: Promise<void> = Promise.resolve();
 
 export const appendFailedDownload = (
   downloadDir: string,
-  song: { apiId: number; artist: string; title: string },
+  song: FailedSong,
   error: string,
 ): Effect.Effect<void, Error> =>
   Effect.tryPromise({
@@ -89,3 +96,4 @@ export const loadFailedDownloads = (
     catch: (e) =>
       e instanceof Error ? e : new Error("Failed to load failed downloads"),
   });
+

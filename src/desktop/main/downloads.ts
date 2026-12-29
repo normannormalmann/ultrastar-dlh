@@ -1,5 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, stat } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { Effect } from "effect";
 import { searchSongs, type Song } from "../../core/api/usdb/search.ts";
 import { entryMetadata } from "../../core/download/importArchive.ts";
@@ -8,7 +8,6 @@ import {
   type TxtHeaders,
 } from "../../core/download/repairSongs.ts";
 import { downloadSong } from "../../core/download/downloadSong.ts";
-import { appendDownloadedEntry } from "../../core/storage/downloaded.ts";
 import { appendFailedDownload } from "../../core/storage/failedDownloads.ts";
 import { broadcast, state } from "./state.ts";
 import type { BulkQueueRequest } from "../shared/ipcContract.ts";
@@ -16,6 +15,48 @@ import type { BulkQueueRequest } from "../shared/ipcContract.ts";
 const COMPLETED_REMOVE_DELAY_MS = 1500;
 const FAILED_REMOVE_DELAY_MS = 8000;
 const BULK_FETCH_YIELD_MS = 10;
+
+const isDirectory = (path: string): Promise<boolean> =>
+  stat(path).then(
+    (info) => info.isDirectory(),
+    () => false,
+  );
+
+/**
+ * Checks the download root on disk, not the cache of the last library load.
+ * A missing folder under an existing parent is created (a freshly chosen
+ * one); without the parent the drive counts as gone. Broadcasts the error
+ * and returns false when nothing can be downloaded.
+ */
+export const ensureDownloadRootReachable = async (): Promise<boolean> => {
+  const root = state.downloadRoot;
+  if (root) {
+    const reachable =
+      (await isDirectory(root.path)) ||
+      ((await isDirectory(dirname(root.path))) &&
+        (await mkdir(root.path, { recursive: true }).then(
+          () => true,
+          () => false,
+        )));
+    if (reachable) {
+      // Otherwise the new entry would be stored as offline.
+      state.onlineRoots.add(root.id);
+      return true;
+    }
+  }
+  broadcast("event:error", {
+    context: "download",
+    code: "downloadRootOffline",
+    message: "Der Download-Ordner ist nicht erreichbar.",
+  });
+  return false;
+};
+
+/** A download the user started outside the queue. */
+export const downloadSingle = async (song: Song): Promise<boolean> => {
+  await state.whenLibraryLoaded();
+  return (await ensureDownloadRootReachable()) && downloadSongItem(song);
+};
 
 /**
  * Downloads a song and maintains activeDownloads/history/failure log.
@@ -42,7 +83,7 @@ export const downloadSongItem = async (song: Song): Promise<boolean> => {
     return false;
   }
   if (state.activeDownloads.some((d) => d.apiId === song.apiId)) return false;
-  if (state.isDownloadedSong(song)) return true;
+  if (!song.redownload && state.isDownloadedSong(song)) return true;
 
   state.setActiveDownloads([
     ...state.activeDownloads,
@@ -92,7 +133,7 @@ export const downloadSongItem = async (song: Song): Promise<boolean> => {
       downloadedAt: new Date().toISOString(),
       ...entryMetadata(headers),
     };
-    await Effect.runPromise(appendDownloadedEntry(entry)).catch((e) => {
+    await state.upsertDownloaded(entry).catch((e) => {
       const detail = e instanceof Error ? e.message : String(e);
       broadcast("event:error", {
         context: "tracking",
@@ -101,7 +142,6 @@ export const downloadSongItem = async (song: Song): Promise<boolean> => {
         message: `Download ok, tracking failed: ${detail}`,
       });
     });
-    state.upsertDownloaded(entry);
 
     state.patchActiveDownload(song.apiId, { progress: 1, status: "completed" });
     setTimeout(
@@ -157,24 +197,30 @@ export const processQueue = async (): Promise<void> => {
     });
     return;
   }
+  // Running from here on: the waits below must not allow a second start.
   state.setQueueRunning(true);
   queueCancelRequested = false;
   try {
+    await state.whenLibraryLoaded();
+    if (!(await ensureDownloadRootReachable())) return;
     const concurrency = state.downloadConcurrency;
-    let isDownloaded = state.makeIsDownloadedSong();
-    let current = state.queue.filter((s) => !isDownloaded(s));
+    const isDownloaded = state.makeIsDownloadedSong();
+    let current = state.queue.filter((s) => s.redownload || !isDownloaded(s));
     if (current.length !== state.queue.length) state.setQueue(current);
     while (current.length > 0 && !queueCancelRequested) {
       const batch = current.slice(0, concurrency);
       const results = await Promise.all(
         batch.map((song) => downloadSongItem(song)),
       );
+      // Only the songs of this batch are checked; the rest of the queue is
+      // checked per song when its turn comes (downloadSongItem).
       const completed = new Set(
-        batch.filter((_, i) => results[i]).map((s) => s.apiId),
+        batch
+          .filter((s, i) => results[i] || (!s.redownload && isDownloaded(s)))
+          .map((s) => s.apiId),
       );
       state.setQueue(state.queue.filter((s) => !completed.has(s.apiId)));
-      isDownloaded = state.makeIsDownloadedSong();
-      current = current.slice(batch.length).filter((s) => !isDownloaded(s));
+      current = current.slice(batch.length);
     }
   } finally {
     state.setQueueRunning(false);

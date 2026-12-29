@@ -1,7 +1,10 @@
 import type { UsdbUpdate } from "../../core/library/usdbUpdates.ts";
 import type { StemPlanProgress } from "../../core/library/stemRun.ts";
 import type { OriginalPitch } from "../../core/edit/originalVocal.ts";
-import type { LibraryReport } from "../../core/library/inspect.ts";
+import type {
+  InspectProgress,
+  LibraryReport,
+} from "../../core/library/inspect.ts";
 import type { Page, Song, SearchOrder } from "../../core/api/usdb/search.ts";
 import type {
   RepairErrorType,
@@ -15,6 +18,7 @@ import type { EnrichResult as GenreEnrichResult } from "../../core/download/enri
 import type { GenreProviderId } from "../../core/api/genres/provider.ts";
 import type { AppConfig } from "../../core/storage/config.ts";
 import type { DownloadedEntry } from "../../core/storage/downloaded.ts";
+import type { ResolvedEntry } from "../../core/library/migrateEntries.ts";
 import type { FailedDownload } from "../../core/storage/failedDownloads.ts";
 import type {
   EnvironmentStatus,
@@ -35,6 +39,7 @@ export type {
   ArchiveImportProgress,
   AppConfig,
   DownloadedEntry,
+  ResolvedEntry,
   FailedDownload,
   Page,
   Song,
@@ -60,6 +65,14 @@ export type CoverSuche = {
   artist: string;
   title: string;
   thumbnailUrl?: string;
+};
+
+/** One library folder as Settings lists it. */
+export type LibraryRootInfo = {
+  id: string;
+  path: string;
+  online: boolean;
+  songCount: number;
 };
 
 export type SearchRequest = {
@@ -98,7 +111,7 @@ export type InitialState = {
   config: AppConfig | null;
   status: AppStatus;
   queue: Song[];
-  downloaded: DownloadedEntry[];
+  downloaded: ResolvedEntry[];
   /**
    * The restored creation queue. Without it a persisted job would stay
    * invisible: event:creations fires long before the renderer subscribes.
@@ -166,6 +179,29 @@ export type { AppErrorCode };
  * message is the German fallback; code, when set, is what the renderer
  * shows - in the UI language, with detail appended.
  */
+export type QueueAddResult = {
+  added: number;
+  /** Left out because the library already has them. */
+  skippedExisting: number;
+};
+
+/** library:fixOverlaps: songs and notes changed, folders that failed. */
+export type FixOverlapsResult = {
+  songs: number;
+  notes: number;
+  failed: number;
+  /** The folders changed, as the request named them. */
+  fixed: string[];
+};
+
+/** library:redownload: skippedExisting are already queued. */
+export type RedownloadResult = {
+  added: number;
+  skippedExisting: number;
+  /** Folders without a downloaded entry that has a USDB id. */
+  notFound: number;
+};
+
 export type AppError = {
   context: string;
   message: string;
@@ -198,6 +234,9 @@ export type StemPlanSummary = {
   /** Disk space estimate for the new stem files. */
   estimateBytes: number;
 };
+
+/** The summary main remembers, with the time (ISO) it was planned. */
+export type StemLastPlan = { plan: StemPlanSummary; at: string };
 
 /** The song a stem run is on; stage/percent come from the separator. */
 export type StemProgress = {
@@ -248,6 +287,15 @@ export const INVOKE_CHANNELS = [
   "library:inspect",
   "library:usdbCheck",
   "library:usdbApply",
+  "library:forgetEntry",
+  "library:forgetDuplicates",
+  "library:fixOverlaps",
+  "library:redownload",
+  "library:roots",
+  "library:addRoot",
+  "library:setRootPath",
+  "library:setDownloadRoot",
+  "library:removeRoot",
   "search:preview",
   "usdb:search",
   "download:single",
@@ -294,6 +342,7 @@ export const INVOKE_CHANNELS = [
   "editor:analyze",
   "editor:cancelAnalysis",
   "stems:plan",
+  "stems:lastPlan",
   "stems:start",
   "stems:cancel",
   "melodymania:status",
@@ -322,9 +371,11 @@ export const EVENT_CHANNELS = [
   "event:queueChanged",
   "event:activeDownloads",
   "event:downloadedChanged",
+  "event:downloadedDelta",
   "event:fetchAllProgress",
   "event:archiveImportProgress",
   "event:libraryRefreshProgress",
+  "event:inspectProgress",
   "event:queueRunning",
   "event:repair",
   "event:binariesProgress",
@@ -353,10 +404,17 @@ export type EventPayloads = {
   "event:config": AppConfig | null;
   "event:queueChanged": Song[];
   "event:activeDownloads": ActiveDownload[];
-  "event:downloadedChanged": DownloadedEntry[];
+  /** The full visible list: on start and after every reload. */
+  "event:downloadedChanged": ResolvedEntry[];
+  /**
+   * One change to the visible list: drop the rows whose songDir is in
+   * remove or equals an upserted songDir, then put upsert first.
+   */
+  "event:downloadedDelta": { upsert: ResolvedEntry[]; remove: string[] };
   "event:fetchAllProgress": FetchAllProgress;
   "event:archiveImportProgress": ArchiveImportProgress | null;
   "event:libraryRefreshProgress": { current: number; total: number } | null;
+  "event:inspectProgress": InspectProgress | null;
   "event:queueRunning": boolean;
   "event:repair": RepairState;
   "event:binariesProgress": BinariesProgress;
@@ -376,6 +434,13 @@ export type EventPayloads = {
   /** The library scan before a plan or a run; null once it is over. */
   "event:stemsPlanProgress": StemPlanProgress | null;
   "event:stemsFinished": StemFinished;
+};
+
+export type BulkForgetResult = {
+  folders: number;
+  removed: number;
+  /** Doubled folders left alone because their USDB ids disagree. */
+  skippedConflicts: number;
 };
 
 /** Exposed by preload in the renderer as window.ultrastar. */
@@ -405,7 +470,28 @@ export type UltrastarApi = {
   failedList: () => Promise<FailedDownload[]>;
   archiveImport: () => Promise<ArchiveImportResult>;
   libraryRefresh: () => Promise<void>;
-  queueAdd: (songs: Song[]) => Promise<number>;
+  /**
+   * Drops a folder's entry from downloaded.json; when several name it, the
+   * newest stays. Never touches files.
+   */
+  libraryForgetEntry: (songDir: string) => Promise<void>;
+  libraryForgetDuplicates: () => Promise<BulkForgetResult>;
+  /**
+   * Shortens notes that run into a later-starting next note, in these
+   * folders. song.txt.bak is written once before the first change.
+   */
+  libraryFixOverlaps: (songDirs: string[]) => Promise<FixOverlapsResult>;
+  /** Queues these folders' songs again; the download takes a free folder. */
+  libraryRedownload: (songDirs: string[]) => Promise<RedownloadResult>;
+  libraryRoots: () => Promise<LibraryRootInfo[]>;
+  /** Rejects with "nested" or "duplicate"; so does librarySetRootPath. */
+  libraryAddRoot: (path: string) => Promise<void>;
+  /** For a changed drive letter; the entries stay with the folder. */
+  librarySetRootPath: (id: string, path: string) => Promise<void>;
+  librarySetDownloadRoot: (id: string) => Promise<void>;
+  /** Files and entries stay. Rejects with "lastRoot" for the only folder. */
+  libraryRemoveRoot: (id: string) => Promise<void>;
+  queueAdd: (songs: Song[]) => Promise<QueueAddResult>;
   queueRemove: (apiId: number) => Promise<void>;
   queueClear: () => Promise<void>;
   queueStart: () => Promise<void>;
@@ -439,7 +525,11 @@ export type UltrastarApi = {
   createLyricsSearch: (a: LyricsSuche) => Promise<string | null>;
   createCoverCandidates: (a: CoverSuche) => Promise<CoverKandidat[]>;
   createChooseFile: (art: "audio" | "bild") => Promise<string | null>;
-  coverGet: (apiId: number) => Promise<string | null>; // data URL or null
+  /**
+   * Data URL or null. The cover.jpg of songDir wins; without one (or for a
+   * folder outside the library) the USDB cover is used.
+   */
+  coverGet: (apiId: number, songDir?: string) => Promise<string | null>;
   coverGetLocal: (songDir: string) => Promise<string | null>;
   coversClearCache: () => Promise<{ deletedFiles: number }>;
   openFolder: (path: string) => Promise<void>;
@@ -457,6 +547,8 @@ export type UltrastarApi = {
   editorSave: (req: EditorSaveRequest) => Promise<EditorSaveResult>;
   /** Scans the configured library; read-only, also while a run is active. */
   stemsPlan: () => Promise<StemPlanSummary>;
+  /** The last summary without scanning; null after a run or a reload. */
+  stemsLastPlan: () => Promise<StemLastPlan | null>;
   melodyManiaStatus: () => Promise<MelodyManiaModStatus>;
   /** Installs the vocals mod and enables it while the game is closed. */
   melodyManiaInstallMod: () => Promise<MelodyManiaInstallResult>;

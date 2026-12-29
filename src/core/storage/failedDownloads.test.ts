@@ -54,3 +54,20 @@ test("multiple appends accumulate in the json file", async () => {
   expect(entries).toHaveLength(2);
   expect(entries.map((e) => e.apiId).sort()).toEqual([1, 2]);
 });
+
+test("a failed redownload keeps its flag", async () => {
+  const dir = await tempDir();
+  await Effect.runPromise(
+    appendFailedDownload(
+      dir,
+      { apiId: 7, artist: "A", title: "Again", redownload: true },
+      "boom",
+    ),
+  );
+  await Effect.runPromise(
+    appendFailedDownload(dir, { apiId: 8, artist: "B", title: "Plain" }, "x"),
+  );
+  const [again, plain] = await Effect.runPromise(loadFailedDownloads(dir));
+  expect(again?.redownload).toBe(true);
+  expect(plain && "redownload" in plain).toBe(false);
+});

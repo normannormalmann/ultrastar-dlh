@@ -1,0 +1,72 @@
+import { expect, test } from "bun:test";
+import type { LibraryIssue } from "../../../core/library/inspect.ts";
+import {
+  fixableOverlaps,
+  groupIssues,
+  songDirOf,
+  songDirsOf,
+  withoutFixedOverlaps,
+} from "./issueGroups.ts";
+
+const issue = (over: Partial<LibraryIssue>): LibraryIssue => ({
+  file: "D:\\Lib\\A\\song.txt",
+  severity: "warning",
+  code: "noteOverlap",
+  ...over,
+});
+
+test("groups by kind, media apart, errors first, duplicate entries left out", () => {
+  const groups = groupIssues([
+    issue({ code: "mediaMissing", media: "background" }),
+    issue({ code: "noteOverlap", severity: "error", note: 1 }),
+    issue({ code: "mediaMissing", media: "audio", severity: "error" }),
+    issue({ code: "duplicateEntry" }),
+    issue({ code: "noteOverlap", severity: "error", note: 2 }),
+    issue({ code: "mediaMissing", media: "video" }),
+    issue({ code: "unreadable", severity: "error" }),
+  ]);
+  expect(groups.map((g) => [g.key, g.severity, g.issues.length])).toEqual([
+    ["unreadable", "error", 1],
+    ["mediaMissing:audio", "error", 1],
+    ["noteOverlap", "error", 2],
+    ["mediaMissing:video", "warning", 1],
+    ["mediaMissing:background", "warning", 1],
+  ]);
+});
+
+test("songDirOf takes the folder of the file, either separator", () => {
+  expect(songDirOf(issue({ file: "D:\\Lib\\A B\\song.txt" }))).toBe(
+    "D:\\Lib\\A B",
+  );
+  expect(songDirOf(issue({ file: "/lib/a/song.txt" }))).toBe("/lib/a");
+  expect(
+    songDirsOf([
+      issue({ file: "/lib/a/song.txt" }),
+      issue({ file: "/lib/a/song.txt" }),
+      issue({ file: "/lib/b/song.txt" }),
+    ]),
+  ).toEqual(["/lib/a", "/lib/b"]);
+});
+
+test("fixableOverlaps counts notes and songs; withoutFixedOverlaps drops them", () => {
+  const issues = [
+    issue({ file: "/l/a/song.txt", note: 2, fixable: true }),
+    issue({ file: "/l/a/song.txt", note: 5, fixable: true }),
+    issue({ file: "/l/a/song.txt", note: 9 }),
+    issue({ file: "/l/b/song.txt", note: 3, fixable: true }),
+    issue({ file: "/l/c/song.txt", note: 3 }),
+    issue({ file: "/l/a/song.txt", code: "noteInvalid", fixable: true }),
+  ];
+  expect(fixableOverlaps(issues)).toEqual({
+    notes: 3,
+    songDirs: ["/l/a", "/l/b"],
+  });
+  expect(
+    withoutFixedOverlaps(issues, ["/l/a"]).map((i) => [i.file, i.note]),
+  ).toEqual([
+    ["/l/a/song.txt", 9],
+    ["/l/b/song.txt", 3],
+    ["/l/c/song.txt", 3],
+    ["/l/a/song.txt", undefined],
+  ]);
+});

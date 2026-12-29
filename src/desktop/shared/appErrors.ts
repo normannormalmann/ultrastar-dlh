@@ -18,6 +18,7 @@ export const APP_ERROR_CODES = [
   "stemsBusy",
   "queueSaveFailed",
   "toolsMissing",
+  "downloadRootOffline",
   // Warnings from core/: the package was built or the song downloaded, but
   // without the piece named here.
   "coverChosenMissing",
@@ -37,6 +38,11 @@ export const APP_ERROR_CODES = [
   "usdbUnknownSong",
   "usdbCheckFirst",
   "melodyManiaMissing",
+  // Library folders (Settings).
+  "nested",
+  "duplicate",
+  "lastRoot",
+  "notChosen",
   // Thrown by core/ itself, see core/codedError.ts.
   ...CORE_ERROR_CODES,
 ] as const;

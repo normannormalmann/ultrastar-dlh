@@ -18,10 +18,6 @@ import {
   applyUsdbCandidate,
   type UsdbCandidate,
 } from "../../core/library/usdbUpdates.ts";
-import {
-  appendDownloadedEntry,
-  loadDownloadedEntries,
-} from "../../core/storage/downloaded.ts";
 import { stableHash } from "../../core/download/repairSongs.ts";
 import { Effect } from "effect";
 import { app, dialog, type IpcMain, shell } from "electron";
@@ -98,17 +94,26 @@ import {
   getLocalCoverDataUrl,
 } from "./covers.ts";
 import {
-  downloadSongItem,
+  downloadSingle,
   fetchAllIntoQueue,
   processQueue,
   requestQueueCancel,
 } from "./downloads.ts";
 import {
+  addRoot,
+  listRoots,
+  removeRoot,
+  setDownloadRoot,
+  setRootPath,
+} from "./libraryRootsIpc.ts";
+import {
   broadcast,
   reloadDownloadedEntries,
+  reloadWithProgress,
   state,
   eventState,
 } from "./state.ts";
+import { throttleProgress } from "./progressThrottle.ts";
 import {
   checkForUpdate,
   downloadUpdate,
@@ -117,11 +122,29 @@ import {
 } from "./updater.ts";
 import type { EditorSaveRequest, Song } from "../shared/ipcContract.ts";
 import { CodedError } from "../shared/appErrors.ts";
-import { loadForEditor, saveFromEditor, realSongDir } from "./editor.ts";
+import {
+  fixOverlapsInLibrary,
+  loadForEditor,
+  saveFromEditor,
+  realSongDir,
+} from "./editor.ts";
 
 export const SEARCH_PAGE_SIZE = 20;
 
 const selectedFiles = new Set<string>();
+/**
+ * Folders the user picked in the dialog. Library roots bound every renderer
+ * file access, so only these may become one; each pick counts once. Keyed by
+ * pathKey, the value is the dialog's own spelling: that one gets stored.
+ */
+const chosenDirs = new Map<string, string>();
+const useChosenDir = (path: string): string => {
+  const key = pathKey(path);
+  const chosen = chosenDirs.get(key);
+  if (chosen === undefined) throw new CodedError("notChosen");
+  chosenDirs.delete(key);
+  return chosen;
+};
 const usdbCandidates = new Map<string, UsdbCandidate>();
 let previewPending: Promise<string> | null = null;
 
@@ -233,13 +256,12 @@ export const creations = createCreations({
       year: job.year,
       bpm: songData.bpm,
     };
-    await Effect.runPromise(appendDownloadedEntry(entry)).catch((error) => {
+    await state.upsertDownloaded(entry).catch((error) => {
       broadcast("event:error", {
         context: "tracking",
         message: `Song erstellt, aber Bibliothekseintrag nicht gespeichert: ${String(error)}`,
       });
     });
-    state.upsertDownloaded(entry);
     return { ...paket, lowConfidence: songData.meta.lowConfidence };
   },
   broadcast,
@@ -251,7 +273,7 @@ export const creations = createCreations({
  * in userData.
  */
 export const stems = createStems({
-  libraryRoot: () => state.downloadDir,
+  libraryRoots: () => state.onlineRootPaths(),
   stateFile: () => join(app.getPath("userData"), "stemRun.json"),
   newWorker: () => new SidecarWorker({ managedEnvDir: managedEnvDir() }),
   scratchDir: stemScratchDir,
@@ -259,6 +281,7 @@ export const stems = createStems({
   broadcast,
   gpu: gpuLock,
 });
+state.onLibraryReload(() => stems.forgetPlan());
 
 // biome-ignore lint/suspicious/noExplicitAny: central IPC boundary, types are per-channel in the contract
 export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
@@ -268,7 +291,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       midiOffset: 48 | 60;
     }) => {
       return analyzeForEditor(
-        state.downloadDir,
+        state.onlineRootPaths(),
         request.songDir,
         request.midiOffset,
         () => creations.releaseIdleWorker(),
@@ -286,15 +309,49 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
         "event:activeDownloads": state.activeDownloads,
         "event:downloadedChanged": state.downloaded,
       })[channel],
-    "library:inspect": async () =>
-      Effect.runPromise(
-        inspectLibrary(
-          state.downloadDir,
-          (await Effect.runPromise(loadDownloadedEntries)).map(
-            (entry) => entry.songDir,
+    "library:inspect": async () => {
+      try {
+        const report = await Effect.runPromise(
+          inspectLibrary(
+            state.onlineRootPaths(),
+            // Offline roots are not scanned: their folders are not "missing".
+            state.downloaded
+              .filter((entry) => !entry.offline && !entry.missing)
+              .map((entry) => entry.songDir),
+            state.libraryIndex
+              .duplicates()
+              .map((group) => group.map((entry) => entry.songDir)),
+            throttleProgress((p) => broadcast("event:inspectProgress", p)),
           ),
-        ),
-      ),
+        );
+        const conflicts = await state.duplicateConflicts();
+        return {
+          ...report,
+          issues: report.issues.map((issue) => {
+            const ids =
+              issue.code === "duplicateEntry" && issue.songDir
+                ? conflicts.get(pathKey(issue.songDir))
+                : undefined;
+            return ids ? { ...issue, conflictIds: ids } : issue;
+          }),
+        };
+      } finally {
+        broadcast("event:inspectProgress", null);
+      }
+    },
+    "library:forgetDuplicates": async () => state.forgetDuplicates(),
+    "library:forgetEntry": async (songDir: string) =>
+      state.forgetEntry(songDir),
+    "library:roots": async () => listRoots(state),
+    "library:addRoot": async (path: string) => {
+      await addRoot(state, useChosenDir(path));
+    },
+    "library:setRootPath": async (request: { id: string; path: string }) => {
+      await setRootPath(state, request.id, useChosenDir(request.path));
+    },
+    "library:setDownloadRoot": async (id: string) =>
+      setDownloadRoot(state, id),
+    "library:removeRoot": async (id: string) => removeRoot(state, id),
     "search:preview": async (song: Song) => {
       if (previewPending)
         throw new CodedError("previewBusy");
@@ -328,7 +385,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       const entry = state.downloaded.find(
         (e) => pathKey(e.songDir) === pathKey(songDir),
       );
-      const folder = await realSongDir(state.downloadDir, songDir);
+      const folder = await realSongDir(state.onlineRootPaths(), songDir);
       if (
         !entry ||
         entry.apiId <= 0 ||
@@ -368,7 +425,10 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       remoteRevision: string;
       keepLocal?: boolean;
     }) => {
-      const folder = await realSongDir(state.downloadDir, request.songDir);
+      const folder = await realSongDir(
+        state.onlineRootPaths(),
+        request.songDir,
+      );
       const candidate = folder ? usdbCandidates.get(folder) : null;
       if (
         !folder ||
@@ -420,26 +480,51 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     "settings:get": async () => state.config,
 
     "settings:save": async (config: AppConfig) => {
-      await state.saveConfigAndApply(config);
+      // The library fields belong to the library:* handlers; whatever the
+      // renderer sends for them is ignored.
+      const {
+        downloadDir: _dir,
+        libraryRoots: _roots,
+        downloadRootId: _target,
+        ...settings
+      } = config;
+      await state.saveConfigAndApply((current) => ({
+        ...settings,
+        downloadDir: current?.downloadDir ?? "",
+      }));
     },
 
     "settings:chooseDirectory": async () => {
+      chosenDirs.clear();
       const result = await dialog.showOpenDialog({
         properties: ["openDirectory", "createDirectory"],
         defaultPath: state.downloadDir,
       });
-      return result.canceled ? null : (result.filePaths[0] ?? null);
+      const chosen = result.canceled ? null : (result.filePaths[0] ?? null);
+      if (chosen) chosenDirs.set(pathKey(chosen), chosen);
+      return chosen;
     },
 
     "shell:openFolder": async (path: string) => {
-      const folder = await realSongDir(state.downloadDir, path);
-      const root = await realpath(state.downloadDir);
-      if (
-        (!folder && pathKey(path) !== pathKey(root)) ||
-        !(await stat(folder ?? root)).isDirectory()
-      )
+      const roots = state.onlineRootPaths();
+      const folder = await realSongDir(roots, path);
+      // A library root itself may be opened too (named as configured or
+      // resolved); its real folder is opened.
+      const realRoots = await Promise.all(
+        roots.map(async (root) => ({
+          root,
+          real: await realpath(root).catch(() => null),
+        })),
+      );
+      const root = realRoots.find(
+        ({ root, real }) =>
+          real !== null &&
+          (pathKey(path) === pathKey(real) || pathKey(path) === pathKey(root)),
+      )?.real;
+      const target = folder ?? root;
+      if (!target || !(await stat(target)).isDirectory())
         throw new CodedError("folderOutsideLibrary");
-      const error = await shell.openPath(folder ?? root);
+      const error = await shell.openPath(target);
       if (error) throw new Error(error);
     },
 
@@ -452,21 +537,13 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
         });
         return;
       }
-      void downloadSongItem(song);
+      void downloadSingle(song);
     },
 
     "downloads:failedList": async () =>
       Effect.runPromise(loadFailedDownloads(state.downloadDir)),
 
-    "library:refresh": async () => {
-      try {
-        await reloadDownloadedEntries((p) =>
-          broadcast("event:libraryRefreshProgress", p),
-        );
-      } finally {
-        broadcast("event:libraryRefreshProgress", null);
-      }
-    },
+    "library:refresh": async () => reloadWithProgress(),
 
     "archive:import": async () => {
       if (archiveImportRunning) {
@@ -477,25 +554,30 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
           refreshed: 0,
         };
       }
+      // A running library load (first start: the migration) works on a
+      // snapshot of downloaded.json; these runs write the file themselves.
       if (
         state.queueRunning ||
         state.activeDownloads.length > 0 ||
         repairRunning ||
-        genreEnrichRunning
+        genreEnrichRunning ||
+        state.libraryLoading
       ) {
         throw new CodedError("archiveImportBusy");
       }
       archiveImportRunning = true;
       try {
-        const result = await Effect.runPromise(
-          importArchive(state.downloadDir, (p) =>
-            broadcast("event:archiveImportProgress", p),
-          ),
-        );
-        await reloadDownloadedEntries((p) =>
-          broadcast("event:libraryRefreshProgress", p),
-        );
-        return result;
+        return await state.withDirectWriter(async () => {
+          const result = await Effect.runPromise(
+            importArchive(state.onlineRootList, (p) =>
+              broadcast("event:archiveImportProgress", p),
+            ),
+          );
+          await reloadDownloadedEntries((p) =>
+            broadcast("event:libraryRefreshProgress", p),
+          );
+          return result;
+        });
       } finally {
         archiveImportRunning = false;
         broadcast("event:archiveImportProgress", null);
@@ -504,6 +586,14 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     },
 
     "queue:add": async (songs: Song[]) => state.addToQueue(songs),
+    "library:redownload": async (songDirs: unknown) =>
+      state.queueRedownload(
+        Array.isArray(songDirs)
+          ? songDirs.filter((d): d is string => typeof d === "string")
+          : [],
+      ),
+    "library:fixOverlaps": async (songDirs: unknown) =>
+      fixOverlapsInLibrary(state.onlineRootPaths(), songDirs),
 
     "queue:remove": async (apiId: number) => {
       state.setQueue(state.queue.filter((s) => s.apiId !== apiId));
@@ -543,7 +633,8 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
         archiveImportRunning ||
         genreEnrichRunning ||
         state.queueRunning ||
-        state.activeDownloads.length > 0
+        state.activeDownloads.length > 0 ||
+        state.libraryLoading
       ) {
         broadcast("event:error", {
           context: "repair",
@@ -559,25 +650,26 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
         progress: null,
         result: null,
       });
-      void Effect.runPromise(
-        scanAndRepairVideos(
-          state.downloadDir,
-          state.cookie,
-          state.browser,
-          (p) =>
-            broadcast("event:repair", {
-              running: true,
-              progress: p,
-              result: null,
-            }),
-          state.videoQuality,
-        ),
-      )
-        .then(async (result) => {
-          await reloadDownloadedEntries((p) =>
-            broadcast("event:libraryRefreshProgress", p),
+      void state
+        .withDirectWriter(async () => {
+          const result = await Effect.runPromise(
+            scanAndRepairVideos(
+              state.onlineRootPaths(),
+              state.cookie,
+              state.browser,
+              (p) =>
+                broadcast("event:repair", {
+                  running: true,
+                  progress: p,
+                  result: null,
+                }),
+              state.videoQuality,
+            ),
           );
-          broadcast("event:libraryRefreshProgress", null);
+          await reloadWithProgress();
+          return result;
+        })
+        .then((result) => {
           broadcast("event:repair", {
             running: false,
             progress: null,
@@ -684,16 +776,12 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       if (selected) selectedFiles.add(pathKey(selected));
       return selected;
     },
-    "covers:get": async (apiId: number) => {
-      if (!Number.isSafeInteger(apiId)) throw new Error("Invalid song id");
-      return getCoverDataUrl(apiId);
+    "covers:get": async (request: { apiId: number; songDir?: string }) => {
+      if (!Number.isSafeInteger(request?.apiId))
+        throw new Error("Invalid song id");
+      return getCoverDataUrl(request.apiId, request.songDir);
     },
-    "covers:getLocal": async (songDir: string) => {
-      const folder = await realSongDir(state.downloadDir, songDir);
-      return folder && (await safeSongFile(folder, "cover.jpg"))
-        ? getLocalCoverDataUrl(folder)
-        : null;
-    },
+    "covers:getLocal": async (songDir: string) => getLocalCoverDataUrl(songDir),
     "covers:clearCache": async () => clearCoverCaches(),
 
     "genres:enrich": async () => {
@@ -704,7 +792,8 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
         state.queueRunning ||
         state.activeDownloads.length > 0 ||
         repairRunning ||
-        archiveImportRunning
+        archiveImportRunning ||
+        state.libraryLoading
       ) {
         throw new CodedError("genreEnrichBusy");
       }
@@ -726,15 +815,17 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       genreEnrichRunning = true;
       genreEnrichCancel = false;
       try {
-        const result = await Effect.runPromise(
-          enrichGenres(provider.lookup, {
-            minDelayMs: provider.minDelayMs,
-            onProgress: (p) => broadcast("event:genreEnrichProgress", p),
-            shouldCancel: () => genreEnrichCancel,
-          }),
-        );
-        await reloadDownloadedEntries();
-        return result;
+        return await state.withDirectWriter(async () => {
+          const result = await Effect.runPromise(
+            enrichGenres(provider.lookup, {
+              minDelayMs: provider.minDelayMs,
+              onProgress: (p) => broadcast("event:genreEnrichProgress", p),
+              shouldCancel: () => genreEnrichCancel,
+            }),
+          );
+          await reloadDownloadedEntries();
+          return result;
+        });
       } finally {
         genreEnrichRunning = false;
         broadcast("event:genreEnrichProgress", null);
@@ -749,10 +840,11 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     "update:download": async () => downloadUpdate(),
     "update:install": async () => installUpdate(),
     "editor:load": async (songDir: unknown) =>
-      loadForEditor(state.downloadDir, songDir),
+      loadForEditor(state.onlineRootPaths(), songDir),
     "editor:save": async (req: EditorSaveRequest) =>
-      saveFromEditor(state.downloadDir, req),
+      saveFromEditor(state.onlineRootPaths(), req),
     "stems:plan": async () => stems.plan(),
+    "stems:lastPlan": async () => stems.lastPlan(),
     "stems:start": async () => stems.start(),
     "stems:cancel": async () => {
       stems.cancel();

@@ -1,8 +1,12 @@
 import { sourceSnapshot, USDB_SOURCE_FILE } from "../library/usdbUpdates.ts";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Effect } from "effect";
+import { Effect, Either } from "effect";
 import { type FolderLayout, songRelativePath } from "./naming.ts";
+import {
+  claimDownloadFolder,
+  releaseDownloadFolder,
+} from "../library/freePath.ts";
 import { downloadCoverById } from "../api/usdb/cover.ts";
 import { getLyricsById } from "../api/usdb/lyrics.ts";
 import type { Song } from "../api/usdb/search.ts";
@@ -51,19 +55,6 @@ export const downloadSong = (
       song.title,
       params.folderLayout ?? "flat",
     );
-    const dirName = relPath.split("/").pop() as string;
-    const songDir = join(baseDir, relPath);
-
-    // ensure directories
-    yield* Effect.tryPromise({
-      try: async () => {
-        await mkdir(baseDir, { recursive: true });
-        await mkdir(songDir, { recursive: true });
-      },
-      catch: (e) =>
-        e instanceof Error ? e : new Error("Failed to create directories"),
-    });
-
     // Resolve YouTube link first
     let videoLink: string | null = null;
     const links = yield* Effect.catchAll(
@@ -90,6 +81,14 @@ export const downloadSong = (
     const normalizedLink = /^(https?:)?\/\//.test(videoLink)
       ? videoLink
       : `https://youtu.be/${videoLink}`;
+
+    // Always a new folder: an existing one may hold hand-corrected notes.
+    // Only a folder an interrupted download left behind is reused.
+    const { pfad: songDir, dirName } = yield* Effect.tryPromise({
+      try: () => claimDownloadFolder(baseDir, relPath),
+      catch: (e) =>
+        e instanceof Error ? e : new Error("Failed to create directories"),
+    });
 
     // Parallel: cover (optional), lyrics (critical), and video (critical) download
     // Progress weighting for Karaoke:
@@ -182,23 +181,6 @@ export const downloadSong = (
     const videoPath = join(songDir, "video.mp4");
 
     const videoEff = Effect.gen(function* () {
-      // Skip if already downloaded (file exists and is > 1 MB)
-      const alreadyDone = yield* Effect.tryPromise({
-        try: async () => {
-          const s = await stat(videoPath);
-          return s.size > 1024 * 1024;
-        },
-        catch: () => false as boolean,
-      }).pipe(Effect.catchAll(() => Effect.succeed(false)));
-
-      if (alreadyDone) {
-        // Video exists, but cover/lyrics might still be downloading
-        // We'll update to 100% after cover/lyrics complete
-        videoProgress = 1;
-        updateOverallProgress();
-        return;
-      }
-
       yield* downloadYoutubeVideoWithProgress(
         normalizedLink,
         videoPath,
@@ -225,8 +207,29 @@ export const downloadSong = (
       });
     });
 
-    // run in parallel
-    yield* Effect.all([coverEff, lyricsEff, videoEff], { concurrency: 3 });
+    // Run in parallel and wait for all three, also after a failure: nothing
+    // may still be writing when the folder is removed.
+    const results = yield* Effect.all([coverEff, lyricsEff, videoEff], {
+      concurrency: 3,
+      mode: "either",
+    });
+    const failed = results.find(Either.isLeft);
+    if (failed) {
+      // The folder is ours (just claimed). Left behind, it would push the
+      // retry to "(2)".
+      yield* Effect.promise(() =>
+        rm(songDir, { recursive: true, force: true })
+          .catch(() => {})
+          .then(() => releaseDownloadFolder(songDir, false)),
+      );
+      return yield* Effect.fail(failed.left);
+    }
+    // Complete: without the marker no later download may take the folder.
+    yield* Effect.tryPromise({
+      try: () => releaseDownloadFolder(songDir, true),
+      catch: (e) =>
+        e instanceof Error ? e : new Error("Failed to finish the song folder"),
+    });
 
     // Call warning callback if there were any optional failures (e.g., cover)
     if (warnings.length > 0 && onWarning) {

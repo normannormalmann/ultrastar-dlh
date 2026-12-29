@@ -629,7 +629,7 @@ export const App: FC = () => {
     setMode("repair");
     try {
       const result = await Effect.runPromise(
-        scanAndRepairVideos(downloadDir, cookie, browser, (p) =>
+        scanAndRepairVideos([downloadDir], cookie, browser, (p) =>
           setRepairProgress(p),
         ),
       );

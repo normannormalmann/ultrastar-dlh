@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { INCOMPLETE_MARKER } from "../library/freePath.ts";
 import { scanSongFiles, pathKey } from "../library/inspect.ts";
 import { basename, dirname } from "node:path";
 import { readFile, stat } from "node:fs/promises";
@@ -9,6 +11,11 @@ import {
   updateDownloadedEntries,
 } from "../storage/downloaded.ts";
 import { parseTxtHeaders, stableHash, type TxtHeaders } from "./repairSongs.ts";
+import {
+  entryDir,
+  type LibraryRoot,
+  rootForPath,
+} from "../library/libraryRoots.ts";
 
 export type ImportResult = {
   imported: number;
@@ -50,6 +57,9 @@ const probeNewFolder = async (
   songDir: string,
   name: string,
 ): Promise<ProbeResult> => {
+  // A download still running or cut off: the next download of the song
+  // takes this folder over, so it must not become a library entry.
+  if (existsSync(join(songDir, INCOMPLETE_MARKER))) return { kind: "not-a-song" };
   const meta = await readHeaders(songDir);
   if (meta === null) return { kind: "not-a-song" };
 
@@ -76,28 +86,46 @@ const probeNewFolder = async (
 };
 
 /**
+ * Keys of the folder an entry names: its stored songDir and, when its root
+ * is known, the folder below that root (the stored path may be out of date).
+ */
+const entryKeys = (entry: DownloadedEntry, roots: LibraryRoot[]): string[] => {
+  const keys = [pathKey(entry.songDir)];
+  const root = roots.find((r) => r.id === entry.rootId);
+  if (root && entry.relDir !== undefined)
+    keys.push(pathKey(entryDir(root, entry.relDir)));
+  return keys;
+};
+
+/**
  * Bring an existing archive into tracking — without network access.
- * New song folders are imported; already-tracked entries WITHOUT a
- * language field get their metadata backfilled (counts as refreshed).
+ * Scans every given root, one after the other. New song folders are
+ * imported with their root's id and relative folder; already-tracked
+ * entries WITHOUT a language field get their metadata backfilled (counts
+ * as refreshed).
  */
 export const importArchive = (
-  downloadDir: string,
+  roots: LibraryRoot[],
   onProgress?: (p: ImportProgress) => void,
 ): Effect.Effect<ImportResult, Error> =>
   Effect.gen(function* () {
     const candidates = yield* Effect.tryPromise({
       try: async () => {
-        return (await scanSongFiles(downloadDir)).map((file) => ({
-          name: basename(dirname(file)),
-          songDir: dirname(file),
-        }));
+        const found: { name: string; songDir: string }[] = [];
+        for (const root of roots)
+          for (const file of await scanSongFiles(root.path))
+            found.push({ name: basename(dirname(file)), songDir: dirname(file) });
+        return found;
       },
       catch: (e) =>
         e instanceof Error ? e : new Error("Failed to read download dir"),
     });
 
     const existing = yield* loadDownloadedEntries;
-    const trackedByName = new Map(existing.map((e) => [pathKey(e.songDir), e]));
+    const trackedByName = new Map<string, DownloadedEntry>();
+    for (const entry of existing)
+      for (const key of entryKeys(entry, roots))
+        if (!trackedByName.has(key)) trackedByName.set(key, entry);
 
     const total = candidates.length;
     let importedWithoutVideo = 0;
@@ -133,7 +161,12 @@ export const importArchive = (
           refreshMeta.set(r.dirName, r.meta);
         } else if (r.kind === "song") {
           if (!r.hasVideo) importedWithoutVideo++;
-          newEntries.push(r.entry);
+          const located = rootForPath(roots, r.entry.songDir);
+          newEntries.push(
+            located
+              ? { ...r.entry, rootId: located.root.id, relDir: located.relDir }
+              : r.entry,
+          );
         }
       }
       onProgress?.({ current: Math.min(i + SCAN_CONCURRENCY, total), total });
@@ -142,11 +175,13 @@ export const importArchive = (
     if (newEntries.length > 0 || refreshMeta.size > 0) {
       yield* updateDownloadedEntries((current) => {
         const updated = current.map((e) => {
-          const meta = refreshMeta.get(pathKey(e.songDir));
+          const meta = entryKeys(e, roots)
+            .map((key) => refreshMeta.get(key))
+            .find((found) => found !== undefined);
           // Existing fields win: metadata first, then the entry layered on top
           return meta ? { ...entryMetadata(meta), ...e } : e;
         });
-        const known = new Set(current.map((entry) => pathKey(entry.songDir)));
+        const known = new Set(current.flatMap((entry) => entryKeys(entry, roots)));
         return [
           ...updated,
           ...newEntries.filter((entry) => !known.has(pathKey(entry.songDir))),

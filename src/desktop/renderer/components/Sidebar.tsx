@@ -5,12 +5,14 @@ import {
   Mic,
   Search,
   Settings,
+  ShieldCheck,
   Wand2,
   Wrench,
 } from "lucide-react";
 import type { FC } from "react";
 import type { AppStatus } from "../../shared/ipcContract.ts";
 import { type Katalog, useT } from "../i18n/index.tsx";
+import { LibraryLoadStatus } from "./LibraryProgress.tsx";
 import StatusDots from "./StatusDots.tsx";
 
 export type ViewId =
@@ -18,6 +20,7 @@ export type ViewId =
   | "create"
   | "queue"
   | "downloaded"
+  | "library"
   | "repair"
   | "settings";
 
@@ -27,6 +30,7 @@ const ITEMS: Array<{ id: ViewId; icon: LucideIcon }> = [
   { id: "create", icon: Wand2 },
   { id: "queue", icon: ListMusic },
   { id: "downloaded", icon: Check },
+  { id: "library", icon: ShieldCheck },
   { id: "repair", icon: Wrench },
   { id: "settings", icon: Settings },
 ];
@@ -66,6 +70,7 @@ export const Sidebar: FC<{
       </button>
     ))}
     <div className="spacer" />
+    <LibraryLoadStatus />
     <StatusDots status={status} />
   </nav>
   );

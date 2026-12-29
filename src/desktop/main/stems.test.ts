@@ -111,7 +111,7 @@ const setup = async (
   const lib = await library(names);
   const events: { channel: string; payload: unknown }[] = [];
   const stems = createStems({
-    libraryRoot: () => lib.root,
+    libraryRoots: () => [lib.root],
     stateFile: () => lib.stateFile,
     newWorker: () => fakeWorker(fake),
     scratchDir: () => lib.scratch,
@@ -171,7 +171,7 @@ test("start separates every open song, reports progress and deletes the state fi
   expect(fake.shutdowns).toBe(1);
 });
 
-test("startResumesFromStateFile: songs failed in the saved run are not retried", async () => {
+test("startResumesFromStateFile: an old state file with one root is resumed", async () => {
   const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
   const { stems, events, root, stateFile } = await setup(["a", "b"], fake);
   const failedA = { file: join(root, "a", "song.txt"), reason: "device_error" };
@@ -212,7 +212,7 @@ test("cancelAbortsAndKeepsState: kills the in-flight job, keeps the song open an
   expect(existsSync(stateFile)).toBe(true);
   const saved = JSON.parse(await readFile(stateFile, "utf8"));
   // The aborted song is open, not failed: the resumed run retries it.
-  expect(saved).toEqual({ root, done: [], failed: [] });
+  expect(saved).toEqual({ roots: [root], done: [], failed: [] });
   expect(finished(events)).toEqual([{ done: 0, failed: [] }]);
   expect(stems.isRunning()).toBe(false);
 });
@@ -529,4 +529,52 @@ test("start reports the scan progress before the first song, then null", async (
   const planNull = events.findIndex((e) => e.channel === "event:stemsPlanProgress" && e.payload === null);
   expect(planNull).toBeGreaterThan(-1);
   expect(planNull).toBeLessThan(firstSong);
+});
+
+test("plan counts songs from every library root", async () => {
+  const fake: Fake = { jobs: [], cancels: 0, shutdowns: 0 };
+  const first = await library(["a"]);
+  const second = await library(["b", "c"]);
+  const { stems } = await setup([], fake, {
+    libraryRoots: () => [first.root, second.root],
+  });
+  expect((await stems.plan()).open).toBe(3);
+});
+
+test("lastPlanIsNullUntilPlannedThenReturnsSummary", async () => {
+  const { stems } = await setup(["1", "2"], { jobs: [], cancels: 0, shutdowns: 0 });
+  expect(stems.lastPlan()).toBeNull();
+  const summary = await stems.plan();
+  const last = stems.lastPlan();
+  expect(last?.plan).toEqual(summary);
+  expect(Number.isNaN(Date.parse(last?.at ?? ""))).toBe(false);
+});
+
+test("lastPlanIsClearedAfterRun", async () => {
+  let atFinish: unknown = "not finished";
+  let replanned: Promise<unknown> | null = null;
+  const ctx = await setup(["1"], { jobs: [], cancels: 0, shutdowns: 0 }, {
+    broadcast: (channel) => {
+      if (channel !== "event:stemsFinished") return;
+      atFinish = ctx.stems.lastPlan();
+      // A plan asked for once the run is over must be remembered.
+      replanned = ctx.stems.plan();
+    },
+  });
+  await ctx.stems.plan();
+  await ctx.stems.start();
+  expect(atFinish).toBeNull();
+  await replanned;
+  expect(ctx.stems.lastPlan()?.plan.open).toBe(0);
+});
+
+test("a forgotten plan stays forgotten, also for a scan that was still running", async () => {
+  const { stems } = await setup(["1"], { jobs: [], cancels: 0, shutdowns: 0 });
+  await stems.plan();
+  stems.forgetPlan();
+  expect(stems.lastPlan()).toBeNull();
+  const running = stems.plan();
+  stems.forgetPlan();
+  await running;
+  expect(stems.lastPlan()).toBeNull();
 });

@@ -89,8 +89,13 @@ export const validateIpcPayload = (
       valid = Array.isArray(value) && value.length <= 100 && value.every(job);
       break;
     case "queue:remove":
-    case "covers:get":
       valid = id(value);
+      break;
+    case "covers:get":
+      valid =
+        object(value) &&
+        id(value.apiId) &&
+        (value.songDir === undefined || string(value.songDir));
       break;
     case "usdb:search":
     case "queue:fetchAllPages":
@@ -104,6 +109,29 @@ export const validateIpcPayload = (
     case "create:youtubeSearch":
     case "create:queueRemove":
       valid = string(value);
+      break;
+    case "library:forgetEntry":
+    case "library:addRoot":
+    case "library:setDownloadRoot":
+    case "library:removeRoot":
+      valid = string(value) && value !== "";
+      break;
+    case "library:forgetDuplicates":
+      valid = value === undefined;
+      break;
+    case "library:fixOverlaps":
+    case "library:redownload":
+      valid =
+        Array.isArray(value) &&
+        value.length <= 100_000 &&
+        value.every((dir) => string(dir) && dir !== "");
+      break;
+    case "library:setRootPath":
+      valid =
+        object(value) &&
+        string(value.id, 128) &&
+        string(value.path) &&
+        value.path !== "";
       break;
     case "library:usdbApply":
       valid =
@@ -133,6 +161,14 @@ export const validateIpcPayload = (
       valid =
         object(value) &&
         string(value.downloadDir) &&
+        (value.libraryRoots === undefined ||
+          (Array.isArray(value.libraryRoots) &&
+            value.libraryRoots.every(
+              (root) =>
+                object(root) && string(root.id, 128) && string(root.path),
+            ))) &&
+        (value.downloadRootId === undefined ||
+          string(value.downloadRootId, 128)) &&
         typeof value.browser === "string" &&
         [
           "edge",
@@ -174,6 +210,7 @@ export const validateIpcPayload = (
     // Explicit although the default says the same: the library root comes
     // from the config in main, never from the renderer.
     case "stems:plan":
+    case "stems:lastPlan":
     case "stems:start":
     case "stems:cancel":
     case "melodymania:status":

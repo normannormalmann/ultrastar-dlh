@@ -3,12 +3,15 @@
 // catalogs, so a key that exists only in German fails to compile.
 import type { LibraryIssue } from "../../../core/library/inspect.ts";
 import type { StemFailureReason } from "../../../core/library/stemRun.ts";
+import type { IssueGroupKey } from "../components/issueGroups.ts";
 
 /** The values a library finding carries; see core/library/inspect.ts. */
 type IssueInfo = Pick<
   LibraryIssue,
-  "media" | "value" | "track" | "note" | "detail"
+  "media" | "value" | "track" | "note" | "detail" | "entries"
 >;
+
+const LOCALE = "de-DE";
 
 export const de = {
   app: {
@@ -19,6 +22,7 @@ export const de = {
     create: "Erstellen",
     queue: "Queue",
     downloaded: "Heruntergeladen",
+    library: "Bibliothek prüfen",
     repair: "Reparatur",
     settings: "Einstellungen",
     usdbLogin: "USDB-Login",
@@ -104,7 +108,7 @@ export const de = {
     andMore: (n: number) => `… und ${n} weitere`,
   },
   /** Number formatting follows the UI language, not the system. */
-  locale: "de-DE",
+  locale: LOCALE,
   search: {
     preview: "Anhören",
     previewLabel: "Songvorschau",
@@ -160,6 +164,7 @@ export const de = {
     },
   },
   downloaded: {
+    heading: (n: string) => `Heruntergeladen (${n})`,
     unknown: "Unbekannt",
     importing: "Importiere…",
     importArchive: "Archiv importieren",
@@ -213,6 +218,10 @@ export const de = {
     colArtist: "Interpret",
     colTitle: "Titel",
     remove: "Entfernen",
+    skippedExisting: (n: number): string =>
+      n === 1
+        ? "1 Song ist schon in der Bibliothek und wurde übersprungen."
+        : `${n.toLocaleString(LOCALE)} Songs sind schon in der Bibliothek und wurden übersprungen.`,
     andMore: (n: number) => `… und ${n} weitere.`,
     failed: (n: number) => `Fehlgeschlagen (${n})`,
     colSong: "Song",
@@ -326,9 +335,20 @@ export const de = {
   },
   settings: {
     title: "Einstellungen",
-    downloadFolder: "Download-Ordner",
-    pathPlaceholder: "z.B. D:\\Karaoke\\songs",
-    browse: "Durchsuchen…",
+    roots: {
+      heading: "Bibliothek",
+      hint: "Deine Songs dürfen in mehreren Ordnern liegen, auch auf verschiedenen Festplatten. Entfernen nimmt nur den Ordner aus der Liste, Dateien bleiben unberührt. Nach dem Anschließen einer Festplatte: Heruntergeladen → „Aktualisieren“.",
+      empty: "Noch kein Ordner. Füge den Ordner hinzu, in dem deine Songs liegen (sollen).",
+      add: "Ordner hinzufügen…",
+      changePath: "Pfad ändern…",
+      setTarget: "Als Download-Ziel festlegen",
+      target: "Download-Ziel",
+      remove: "Entfernen",
+      online: "erreichbar",
+      offline: "offline",
+      songs: (n: number, formatted: string) =>
+        `${formatted} ${n === 1 ? "Song" : "Songs"}`,
+    },
     cookieBrowser: "Browser für YouTube-Cookies",
     cookieBrowserHint:
       "yt-dlp nutzt die Cookies dieses Browsers, um YouTube-Bot-Schutz zu umgehen. Du solltest dort in YouTube eingeloggt sein.",
@@ -577,6 +597,27 @@ export const de = {
     relativeHint: "Die Datei ist im RELATIVE-Format und wird so auch wieder gespeichert.",
   },
   library: {
+    loading: "Bibliothek wird geladen …",
+    loadingCount: (current: string, total: string) =>
+      `${current} von ${total} Einträgen`,
+    inspectWalking: (found: string) => `${found} Ordner gefunden`,
+    inspectChecking: (done: string, total: string) =>
+      `${done} von ${total} geprüft`,
+    duplicateEntries: (n: string) => `Doppelte Einträge (${n})`,
+    duplicateEntriesHint:
+      "Entfernt werden nur Einträge der Bibliotheksliste, nie Dateien.",
+    forgetAll: "Alle bereinigen",
+    confirmForgetAll: (n: number, text: string) =>
+      n === 1 ? "1 Eintrag wirklich bereinigen?" : `${text} Einträge wirklich bereinigen?`,
+    confirmYes: "Ja",
+    confirmNo: "Abbrechen",
+    usdbConflict: (ids: string) =>
+      `Verschiedene USDB-Nummern (${ids}) – bitte einzeln entscheiden`,
+    showEntries: "Einträge anzeigen",
+    cleaned: (n: number, text: string) =>
+      n === 1 ? "1 Eintrag bereinigt" : `${text} Einträge bereinigt`,
+    forgetEntry: "Eintrag vergessen",
+    offline: "Offline",
     label: "Bibliotheksprüfung",
     inspect: "Gültigkeit & Duplikate prüfen",
     inspecting: "Bibliothek wird geprüft …",
@@ -584,8 +625,11 @@ export const de = {
     stopCheck: "Prüfung stoppen",
     usdbProgress: (current: number, total: number, running: boolean) =>
       `USDB: ${current} / ${total}${running ? " …" : " geprüft"}`,
+    intro:
+      "Findet kaputte Songdateien, fehlende Medien und doppelte Einträge und bietet an, was sich automatisch beheben lässt.",
+    usdbFilterPlaceholder: "USDB-Prüfung eingrenzen (Interpret, Titel) …",
     scope:
-      "Die Dateiprüfung umfasst die gesamte Bibliothek. USDB prüft die aktuell gefilterten Songs mit bekannter USDB-ID.",
+      "Die Dateiprüfung umfasst die gesamte Bibliothek. USDB prüft die Songs mit bekannter USDB-ID, die zum Suchfeld passen; leer heißt alle.",
     summary: (scanned: number, issues: number, duplicates: number) =>
       `${scanned} ${scanned === 1 ? "Song" : "Songs"} geprüft · ${issues} ${issues === 1 ? "Hinweis" : "Hinweise"} · ${duplicates} ${duplicates === 1 ? "mögliche Duplikatgruppe" : "mögliche Duplikatgruppen"}`,
     noIssues: "Keine Fehler in den geprüften Dateien gefunden.",
@@ -599,6 +643,8 @@ export const de = {
     issue: {
       trackedMissing: (_i: IssueInfo) =>
         "Erfasster Song: song.txt oder der Songordner fehlt.",
+      duplicateEntry: (i: IssueInfo) =>
+        `Doppelter Eintrag: ${i.entries ?? 2} Einträge der Bibliotheksliste zeigen auf diesen Ordner.`,
       endMarkerMissing: (_i: IssueInfo) => "Abschlussmarkierung E fehlt.",
       artistTitleMissing: (_i: IssueInfo) => "ARTIST oder TITLE fehlt.",
       bpmInvalid: (_i: IssueInfo) => "BPM fehlt oder ist ungültig.",
@@ -619,12 +665,58 @@ export const de = {
     duplicateHint:
       "Gleiche Namen können auch verschiedene Versionen oder Duette bezeichnen. Bitte vor dem Löschen vergleichen.",
     openFolder: "Ordner öffnen",
+    group: {
+      trackedMissing: "Erfasste Songs ohne Ordner",
+      unreadable: "Nicht lesbare Dateien",
+      audioMissing: "AUDIO/MP3 fehlt",
+      "mediaMissing:audio": "Audiodatei fehlt",
+      endMarkerMissing: "Abschlussmarkierung E fehlt",
+      artistTitleMissing: "ARTIST oder TITLE fehlt",
+      bpmInvalid: "BPM ungültig",
+      gapInvalid: "GAP ungültig",
+      noteInvalid: "Ungültige Noten",
+      noteOverlap: "Überlappende Noten",
+      "mediaMissing:video": "Videodatei fehlt",
+      "mediaMissing:cover": "Cover fehlt",
+      "mediaMissing:background": "Hintergrundbild fehlt (ohne Video)",
+    } satisfies Record<IssueGroupKey, string>,
+    groupHeading: (label: string, count: number) =>
+      `${label} (${count.toLocaleString(LOCALE)})`,
+    songDuplicates: "Mögliche Duplikate",
+    openInEditor: "Im Editor öffnen",
+    fixOverlaps: "Einfache Überlappungen korrigieren",
+    fixOverlapsHint:
+      "Kürzt eine Note, die in die später beginnende nächste Note hineinragt. Der Song wird dabei wie beim Speichern im Editor neu geschrieben; die bisherige Fassung bleibt als song.txt.bak erhalten. USDB-Updates sehen den Song danach als lokal geändert. Noten, die gleichzeitig oder früher beginnen, bleiben als Hinweis für den Editor.",
+    confirmFixOverlaps: (notes: number, songs: number) =>
+      `${notes === 1 ? "1 Note" : `${notes.toLocaleString(LOCALE)} Noten`} in ${songs === 1 ? "1 Song" : `${songs.toLocaleString(LOCALE)} Songs`} kürzen?`,
+    fixingOverlaps: "Wird korrigiert …",
+    fixedOverlaps: (notes: number, songs: number, failed: number) =>
+      `${notes === 1 ? "1 Note" : `${notes.toLocaleString(LOCALE)} Noten`} in ${songs === 1 ? "1 Song" : `${songs.toLocaleString(LOCALE)} Songs`} gekürzt${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} nicht änderbar` : ""}.`,
+    redownload: "Neu herunterladen",
+    redownloading: "Wird eingereiht …",
+    redownloadHint:
+      "Stellt die Songs erneut in die Warteschlange. Der Download landet in einem neuen Ordner; der alte bleibt unverändert und kann danach gelöscht werden.",
+    redownloaded: (added: number, skipped: number, notFound: number) =>
+      [
+        added === 1
+          ? "1 Song in die Warteschlange gestellt"
+          : `${added.toLocaleString(LOCALE)} Songs in die Warteschlange gestellt`,
+        skipped > 0
+          ? `${skipped.toLocaleString(LOCALE)} schon in der Warteschlange`
+          : "",
+        notFound > 0
+          ? `${notFound.toLocaleString(LOCALE)} ohne USDB-Nummer in der Bibliotheksliste – bitte über die Suche neu laden`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
     stems: {
       heading: "Spuren trennen",
       intro:
         "Erzeugt für jeden Song eine Gesangs- und eine Instrumentalspur (OGG) und trägt sie in die song.txt ein.",
       plan: (open: number, alreadyDone: number, gb: string) =>
         `${open} ${open === 1 ? "Song" : "Songs"} offen · ${alreadyDone} bereits fertig · ca. ${gb} GB Speicher`,
+      planAt: (time: string) => `Stand: ${time}`,
       scratchHint:
         "Während des Laufs werden zusätzlich ca. 150 MB temporär auf dem Systemlaufwerk gebraucht (ein Song nach dem anderen).",
       checkPlan: "Umfang prüfen",
@@ -701,6 +793,10 @@ export const de = {
       usdbLoginRequired: "Bitte zuerst bei USDB anmelden.",
       usdbUnknownSong: "Kein bekannter USDB-Song.",
       usdbCheckFirst: "Bitte zuerst die aktuelle USDB-Fassung prüfen.",
+      nested: "Dieser Ordner liegt in einem Bibliotheksordner oder enthält einen. Songs würden sonst doppelt gezählt.",
+      duplicate: "Dieser Ordner ist schon in der Bibliothek.",
+      lastRoot: "Der letzte Bibliotheksordner lässt sich nicht entfernen.",
+      notChosen: "Bitte den Ordner über den Auswahldialog wählen.",
       melodyManiaMissing: "Melody Mania wurde nicht gefunden. Bitte das Spiel einmal starten.",
       analysisCancelled: "Analyse abgebrochen.",
       analysisTimeout:
@@ -739,6 +835,8 @@ export const de = {
       queueSaveFailed: "Die Queue konnte nicht gespeichert werden",
       toolsMissing:
         "yt-dlp oder ffmpeg ist nicht installiert. Downloads sind deaktiviert (Einstellungen → Tools).",
+      downloadRootOffline:
+        "Der Download-Ordner ist nicht erreichbar oder noch nicht festgelegt. Bitte das Laufwerk anschließen oder den Ordner in den Einstellungen prüfen.",
       coverChosenMissing: "Das gewählte Bild ist nicht mehr vorhanden — Paket ohne Cover.",
       coverNotFound: "Kein Cover gefunden — Paket ohne Cover.",
       stemsNotCreated:

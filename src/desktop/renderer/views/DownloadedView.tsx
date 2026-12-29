@@ -1,4 +1,3 @@
-import { LibraryTools } from "../components/LibraryTools.tsx";
 import {
   FolderOpen,
   FolderSearch,
@@ -7,29 +6,35 @@ import {
   Tags,
 } from "lucide-react";
 import type { FC } from "react";
-import { useEffect, useRef, useState } from "react";
-
-const PAGE_SIZE = 500;
+import {
+  memo,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { ResolvedEntry } from "../../../core/library/migrateEntries.ts";
 import type {
   ArchiveImportResult,
-  DownloadedEntry,
   GenreEnrichResult,
 } from "../../shared/ipcContract.ts";
 import CoverThumb from "../components/CoverThumb.tsx";
+import {
+  EnrichProgress,
+  ScanProgress,
+  useLibraryLoading,
+} from "../components/LibraryProgress.tsx";
 import { thrownErrorText } from "../errorText.ts";
 import { useOpenEditor } from "../components/editor/openEditor.ts";
-import { useIpcEvent } from "../hooks.ts";
 import { type Katalog, useT } from "../i18n/index.tsx";
+import {
+  buildLibraryView,
+  prepareEntries,
+  type SortKey,
+} from "./libraryView.ts";
 
-/** Split multi-value fields ("Japanese, German") into individual values. */
-const splitValues = (t: Katalog, raw: string | undefined): string[] => {
-  if (!raw) return [t.downloaded.unknown];
-  const parts = raw
-    .split(/[,;/]/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-  return parts.length > 0 ? parts : [t.downloaded.unknown];
-};
+const PAGE_SIZE = 500;
 
 const importMessage = (t: Katalog, r: ArchiveImportResult): string => {
   const parts = [t.downloaded.imported(r.imported)];
@@ -43,23 +48,65 @@ const importMessage = (t: Katalog, r: ArchiveImportResult): string => {
   return parts.join(" · ");
 };
 
-export const DownloadedView: FC<{ entries: DownloadedEntry[] }> = ({
+const SongRow = memo(({ entry: e }: { entry: ResolvedEntry }) => {
+  const t = useT();
+  const openEditor = useOpenEditor();
+  // The folder cannot be reached: nothing to edit or open.
+  const unavailable = e.offline || e.missing;
+  return (
+    <tr className={e.offline ? "is-offline" : undefined}>
+      <td>
+        <CoverThumb apiId={e.apiId} songDir={e.songDir} />
+      </td>
+      <td style={{ color: "var(--green)" }}>{e.artist}</td>
+      <td>
+        {e.title}
+        {e.offline && <span className="offline-tag">{t.library.offline}</span>}
+      </td>
+      <td className="muted">{e.downloadedAt.slice(0, 10)}</td>
+      <td className="row" style={{ gap: 6 }}>
+        <button
+          className="btn small"
+          type="button"
+          title={t.editor.openTitle}
+          disabled={unavailable}
+          onClick={() =>
+            openEditor({
+              songDir: e.songDir,
+              heading: `${e.artist} – ${e.title}`,
+            })
+          }
+        >
+          <Pencil size={14} aria-hidden />
+          {t.editor.open}
+        </button>
+        <button
+          className="btn small"
+          type="button"
+          disabled={unavailable}
+          onClick={() => void window.ultrastar.openFolder(e.songDir)}
+        >
+          <FolderOpen size={14} aria-hidden />
+          {t.downloaded.folder}
+        </button>
+      </td>
+    </tr>
+  );
+});
+
+export const DownloadedView: FC<{ entries: ResolvedEntry[] }> = ({
   entries,
 }) => {
   const t = useT();
-  const openEditor = useOpenEditor();
   const zahl = (n: number): string => n.toLocaleString(t.locale);
-  const importProgress = useIpcEvent("event:archiveImportProgress", null);
-  const refreshProgress = useIpcEvent("event:libraryRefreshProgress", null);
-  const genreEnrichProgress = useIpcEvent("event:genreEnrichProgress", null);
+  // An empty list during a load is not an empty library.
+  const loading = useLibraryLoading() && entries.length === 0;
   const [filter, setFilter] = useState("");
   const [langFilter, setLangFilter] = useState("");
   const [genreFilter, setGenreFilter] = useState("");
   const [yearFrom, setYearFrom] = useState("");
   const [yearTo, setYearTo] = useState("");
-  const [sortBy, setSortBy] = useState<"newest" | "artist" | "title" | "year">(
-    "newest",
-  );
+  const [sortBy, setSortBy] = useState<SortKey>("newest");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const [importing, setImporting] = useState(false);
@@ -129,77 +176,42 @@ export const DownloadedView: FC<{ entries: DownloadedEntry[] }> = ({
     </button>
   );
 
-  const q = filter.trim().toLowerCase();
-  const from = yearFrom ? Number.parseInt(yearFrom, 10) : null;
-  const to = yearTo ? Number.parseInt(yearTo, 10) : null;
-
-  const matchesText = (e: DownloadedEntry): boolean =>
-    !q ||
-    e.artist.toLowerCase().includes(q) ||
-    e.title.toLowerCase().includes(q);
-  const matchesLang = (e: DownloadedEntry): boolean =>
-    !langFilter || splitValues(t, e.language).includes(langFilter);
-  const matchesGenre = (e: DownloadedEntry): boolean =>
-    !genreFilter || splitValues(t, e.genre).includes(genreFilter);
-  const matchesYear = (e: DownloadedEntry): boolean => {
-    if (from !== null && (e.year === undefined || e.year < from)) return false;
-    if (to !== null && (e.year === undefined || e.year > to)) return false;
-    return true;
-  };
-
-  const facetOptions = (
-    pool: DownloadedEntry[],
-    field: "language" | "genre",
-  ): Array<[string, number]> => {
-    const counts = new Map<string, number>();
-    for (const e of pool) {
-      for (const v of splitValues(t, e[field])) {
-        counts.set(v, (counts.get(v) ?? 0) + 1);
-      }
-    }
-    return [...counts.entries()].sort((a, b) => {
-      if (a[0] === t.downloaded.unknown) return 1;
-      if (b[0] === t.downloaded.unknown) return -1;
-      return a[0].localeCompare(b[0], t.locale);
-    });
-  };
-
-  const languageOptions = facetOptions(
-    entries.filter((e) => matchesText(e) && matchesGenre(e) && matchesYear(e)),
-    "language",
+  // Typing stays responsive: the list follows a moment later.
+  const deferredFilter = useDeferredValue(filter);
+  const collator = useMemo(() => new Intl.Collator(t.locale), [t.locale]);
+  const prepared = useMemo(() => prepareEntries(entries), [entries]);
+  const { rows, facets } = useMemo(
+    () =>
+      buildLibraryView(
+        prepared,
+        {
+          text: deferredFilter,
+          language: langFilter,
+          genre: genreFilter,
+          yearFrom,
+          yearTo,
+          sortBy,
+          unknownLabel: t.downloaded.unknown,
+        },
+        collator,
+      ),
+    [
+      prepared,
+      deferredFilter,
+      langFilter,
+      genreFilter,
+      yearFrom,
+      yearTo,
+      sortBy,
+      t.downloaded.unknown,
+      collator,
+    ],
   );
-  const genreOptions = facetOptions(
-    entries.filter((e) => matchesText(e) && matchesLang(e) && matchesYear(e)),
-    "genre",
-  );
-
-  const filteredBase = entries.filter(
-    (e) =>
-      matchesText(e) && matchesLang(e) && matchesGenre(e) && matchesYear(e),
-  );
-  switch (sortBy) {
-    case "artist":
-      filteredBase.sort((a, b) => a.artist.localeCompare(b.artist, t.locale));
-      break;
-    case "title":
-      filteredBase.sort((a, b) => a.title.localeCompare(b.title, t.locale));
-      break;
-    case "year":
-      filteredBase.sort(
-        (a, b) =>
-          (a.year ?? Number.MAX_SAFE_INTEGER) -
-          (b.year ?? Number.MAX_SAFE_INTEGER),
-      );
-      break;
-    default:
-      filteredBase.sort((a, b) => b.downloadedAt.localeCompare(a.downloadedAt));
-  }
-  const filtered = filteredBase;
+  const { languages: languageOptions, genres: genreOptions } = facets;
 
   return (
     <div>
-      <h2>Heruntergeladen ({entries.length})</h2>
-      <LibraryTools entries={filtered} />
+      <h2>{t.downloaded.heading(loading ? "…" : zahl(entries.length))}</h2>
       <div className="row" style={{ marginBottom: 14 }}>
         <input
           className="input"
@@ -292,30 +304,13 @@ export const DownloadedView: FC<{ entries: DownloadedEntry[] }> = ({
         </button>
       </div>
       {(langFilter || genreFilter || yearFrom || yearTo || filter) && (
-        <p className="muted">{t.downloaded.hits(zahl(filtered.length))}</p>
+        <p className="muted">{t.downloaded.hits(zahl(rows.length))}</p>
       )}
       {importError && <div className="error-banner">{importError}</div>}
       {importResult && (
         <p className="muted">{importMessage(t, importResult)}</p>
       )}
-      {genreEnrichProgress && (
-        <div className="row" style={{ marginBottom: 10 }}>
-          <span className="muted">
-            {t.downloaded.enrichProgress(
-              genreEnrichProgress.current,
-              genreEnrichProgress.total,
-              genreEnrichProgress.enriched,
-            )}
-          </span>
-          <button
-            className="btn small"
-            type="button"
-            onClick={() => void window.ultrastar.genresCancel()}
-          >
-            {t.downloaded.cancel}
-          </button>
-        </div>
-      )}
+      <EnrichProgress />
       {enrichResult && (
         <p className="muted">
           {t.downloaded.enrichResult(
@@ -329,51 +324,18 @@ export const DownloadedView: FC<{ entries: DownloadedEntry[] }> = ({
           {enrichResult.cancelled ? t.downloaded.enrichCancelled : ""}
         </p>
       )}
-      {importProgress && (
-        <div className="row" style={{ marginBottom: 10 }}>
-          <span className="muted">
-            {t.downloaded.scanningArchive(
-              zahl(importProgress.current),
-              zahl(importProgress.total),
-            )}
-          </span>
-          <div className="progress-track">
-            <div
-              className="progress-fill"
-              style={{
-                width: `${Math.round((importProgress.current / Math.max(importProgress.total, 1)) * 100)}%`,
-              }}
-            />
-          </div>
-        </div>
-      )}
-      {refreshProgress && (
-        <div className="row" style={{ marginBottom: 10 }}>
-          <span className="muted">
-            {t.downloaded.checkingLibrary(
-              zahl(refreshProgress.current),
-              zahl(refreshProgress.total),
-            )}
-          </span>
-          <div className="progress-track">
-            <div
-              className="progress-fill"
-              style={{
-                width: `${Math.round((refreshProgress.current / Math.max(refreshProgress.total, 1)) * 100)}%`,
-              }}
-            />
-          </div>
-        </div>
-      )}
+      <ScanProgress />
 
-      {entries.length === 0 ? (
+      {loading ? (
+        <p className="muted">{t.library.loading}</p>
+      ) : entries.length === 0 ? (
         <div style={{ marginTop: 8 }}>
           <p className="muted" style={{ maxWidth: 520 }}>
             {t.downloaded.empty}
           </p>
           {importButton}
         </div>
-      ) : filtered.length === 0 ? (
+      ) : rows.length === 0 ? (
         <p className="muted">{t.downloaded.noFilterHits}</p>
       ) : (
         <>
@@ -388,49 +350,16 @@ export const DownloadedView: FC<{ entries: DownloadedEntry[] }> = ({
               </tr>
             </thead>
             <tbody>
-              {filtered.slice(0, visibleCount).map((e) => (
-                <tr key={e.dirName}>
-                  <td>
-                    <CoverThumb apiId={e.apiId} songDir={e.songDir} />
-                  </td>
-                  <td style={{ color: "var(--green)" }}>{e.artist}</td>
-                  <td>{e.title}</td>
-                  <td className="muted">{e.downloadedAt.slice(0, 10)}</td>
-                  <td className="row" style={{ gap: 6 }}>
-                    <button
-                      className="btn small"
-                      type="button"
-                      title={t.editor.openTitle}
-                      onClick={() =>
-                        openEditor({
-                          songDir: e.songDir,
-                          heading: `${e.artist} – ${e.title}`,
-                        })
-                      }
-                    >
-                      <Pencil size={14} aria-hidden />
-                      {t.editor.open}
-                    </button>
-                    <button
-                      className="btn small"
-                      type="button"
-                      onClick={() =>
-                        void window.ultrastar.openFolder(e.songDir)
-                      }
-                    >
-                      <FolderOpen size={14} aria-hidden />
-                      {t.downloaded.folder}
-                    </button>
-                  </td>
-                </tr>
+              {rows.slice(0, visibleCount).map((e) => (
+                <SongRow key={e.songDir} entry={e} />
               ))}
             </tbody>
           </table>
-          {filtered.length > visibleCount && (
+          {rows.length > visibleCount && (
             <p className="muted">
               {t.downloaded.showingOf(
-                zahl(Math.min(visibleCount, filtered.length)),
-                zahl(filtered.length),
+                zahl(Math.min(visibleCount, rows.length)),
+                zahl(rows.length),
               )}
             </p>
           )}
