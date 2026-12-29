@@ -15,4 +15,6 @@ export const LOCAL_HEADERS: ReadonlySet<string> = new Set([
   // Stem tracks are produced locally (library tools), USDB never has them.
   "VOCALS",
   "INSTRUMENTAL",
+  // Marker of a video offset folded into the timeline (videoGapShift.ts).
+  "DLHVIDEOGAP",
 ]);

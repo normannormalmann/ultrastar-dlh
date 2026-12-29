@@ -813,6 +813,10 @@ export const de = {
       usdbLocalChanged:
         "Der Song wurde zwischenzeitlich bearbeitet. Bitte erneut nach Updates suchen.",
       fileLocked: "Die Datei ist gerade von einem anderen Programm geöffnet.",
+      usdbVideoStartsLate:
+        "Das Video beginnt später als der erste Ton; der Versatz lässt sich nicht einrechnen.",
+      usdbShiftUnsupported:
+        "Die Kopfzeilen der Songdatei erlauben es nicht, den Video-Versatz verlustfrei einzurechnen.",
       archiveImportBusy:
         "Import nicht möglich, während Downloads, eine Reparatur oder Genre-Anreicherung laufen. Bitte warten und erneut versuchen.",
       repairBusy:

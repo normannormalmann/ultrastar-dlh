@@ -796,6 +796,10 @@ export const en: Katalog = {
       usdbLocalChanged:
         "The song was edited in the meantime. Please check for updates again.",
       fileLocked: "The file is currently open in another program.",
+      usdbVideoStartsLate:
+        "The video starts later than the first note; the offset cannot be folded in.",
+      usdbShiftUnsupported:
+        "The song file's headers do not allow folding in the video offset without loss.",
       archiveImportBusy:
         "Import is not possible while downloads, a repair or genre enrichment are running. Please wait and try again.",
       repairBusy:

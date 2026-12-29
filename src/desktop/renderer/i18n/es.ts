@@ -801,6 +801,10 @@ export const es: Katalog = {
       usdbLocalChanged:
         "La canción se editó entretanto. Vuelve a buscar actualizaciones.",
       fileLocked: "Otro programa tiene el archivo abierto en este momento.",
+      usdbVideoStartsLate:
+        "El vídeo empieza después de la primera nota; no se puede incorporar el desfase.",
+      usdbShiftUnsupported:
+        "Las cabeceras del archivo de la canción no permiten incorporar el desfase del vídeo sin pérdidas.",
       archiveImportBusy:
         "No se puede importar mientras haya descargas, una reparación o la búsqueda de géneros en curso. Espera e inténtalo de nuevo.",
       repairBusy:
