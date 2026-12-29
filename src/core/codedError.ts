@@ -22,6 +22,7 @@ export const CORE_ERROR_CODES = [
   "usdbNoVideoLink",
   "diskFull",
   "usdbRollbackIncomplete",
+  "usdbMediaShared",
 ] as const;
 
 export type CoreErrorCode = (typeof CORE_ERROR_CODES)[number];

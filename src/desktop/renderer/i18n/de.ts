@@ -1025,6 +1025,8 @@ export const de = {
         "Nicht genug freier Speicherplatz für den Neudownload.",
       usdbRollbackIncomplete:
         "Das Update ließ sich nicht vollständig zurücknehmen. Die alten Dateien liegen im Papierkorb der App; beim nächsten Start wird das Update abgeschlossen.",
+      usdbMediaShared:
+        "Eine andere Songdatei im selben Ordner (etwa ein Duett) nutzt Audio, Video oder Spuren dieses Songs. Video und Ton werden deshalb nicht neu geladen; nur den Text übernehmen oder den Ordner zuerst aufteilen.",
       usdbRemoteUnreadable: "Die USDB-Fassung dieses Songs ist fehlerhaft und lässt sich nicht lesen.",
       usdbSongFailed: "Bei diesem Song ist ein Fehler aufgetreten.",
       usdbSongUnavailable: "Der Songordner ist gerade nicht erreichbar.",

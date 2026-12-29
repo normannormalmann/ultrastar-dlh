@@ -1170,3 +1170,80 @@ describe("applyUsdbUpdate keeps the song file's encoding", () => {
     expect(result.writtenRevision).toBe(revisionOf(written));
   });
 });
+
+describe("applyUsdbUpdate with media another song file uses", () => {
+  const DUET = lines(
+    "#ARTIST:A",
+    "#TITLE:T (Duet)",
+    "#MP3:song.mp3",
+    "#VOCALS:vocals.ogg",
+    "#BPM:120",
+    "#GAP:9800",
+    "P1",
+    ": 0 4 12 x",
+    "E",
+  );
+
+  test("refuses the reload and changes nothing when another .txt names the audio", async () => {
+    const rev = await writeSong(ARCHIVE_SONG, {
+      "song.mp3": "OLD AUDIO",
+      "A - T (Duet).txt": DUET,
+    });
+    const before = await snapshotDir();
+    let downloaded = false;
+    const error = await applyUsdbUpdate(
+      request(rev, { media: { link: "https://youtu.be/x" } }),
+      deps({
+        downloadVideo: async () => {
+          downloaded = true;
+        },
+      }),
+    ).catch((e) => e);
+    expect(String(error)).toContain("usdbMediaShared");
+    expect(downloaded).toBe(false);
+    expect(await snapshotDir()).toEqual(before);
+    expect(await listTrash(root)).toEqual([]);
+    expect(await readJournal()).toEqual([]);
+  });
+
+  test("refuses when another .txt names a stem or the stray video.mp4", async () => {
+    const text = ARCHIVE_SONG.replace("#BPM:120", "#VOCALS:vocals.ogg\n#BPM:120");
+    const rev = await writeSong(text, {
+      "song.mp3": "OLD AUDIO",
+      "vocals.ogg": "V",
+      "duet.txt": DUET.replace("#MP3:song.mp3", "#MP3:other.mp3"),
+    });
+    const error = await applyUsdbUpdate(
+      request(rev, { media: { link: "https://youtu.be/x" } }),
+      deps(),
+    ).catch((e) => e);
+    expect(String(error)).toContain("usdbMediaShared");
+    await writeFile(
+      join(songDir, "duet.txt"),
+      DUET.replace("#MP3:song.mp3", "#VIDEO:video.mp4").replace("#VOCALS:vocals.ogg\n", ""),
+    );
+    await writeFile(join(songDir, "video.mp4"), "STRAY");
+    const again = await applyUsdbUpdate(
+      request(rev, { media: { link: "https://youtu.be/x" } }),
+      deps(),
+    ).catch((e) => e);
+    expect(String(again)).toContain("usdbMediaShared");
+  });
+
+  test("a .txt that is no song, or a text-only update, does not block", async () => {
+    const rev = await writeSong(ARCHIVE_SONG, {
+      "song.mp3": "OLD AUDIO",
+      "readme.txt": "#MP3:song.mp3\nnot a song",
+    });
+    await applyUsdbUpdate(request(rev, { media: { link: "https://youtu.be/x" } }), deps());
+    expect(await readFile(join(songDir, "video.mp4"), "utf8")).toBe("NEW VIDEO");
+    await rm(root, { recursive: true, force: true });
+    await mkdir(songDir, { recursive: true });
+    const rev2 = await writeSong(ARCHIVE_SONG, {
+      "song.mp3": "OLD AUDIO",
+      "A - T (Duet).txt": DUET,
+    });
+    await applyUsdbUpdate(request(rev2), deps());
+    expect(await readFile(join(songDir, "song.mp3"), "utf8")).toBe("OLD AUDIO");
+  });
+});

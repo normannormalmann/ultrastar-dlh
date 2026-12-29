@@ -34,6 +34,7 @@ import { codedError, codedMessage } from "../codedError.ts";
 import {
   decodeSongBytes,
   encodeSongText,
+  looksLikeSongHead,
   mediaInside,
 } from "../edit/songFile.ts";
 import {
@@ -67,6 +68,8 @@ const SONG_FILE = "song.txt";
 const VIDEO_FILE = "video.mp4";
 const MEDIA_KEYS = ["MP3", "AUDIO", "VIDEO"];
 const STEM_KEYS = ["VOCALS", "INSTRUMENTAL"];
+/** Every header that names a file another song file of the folder may share. */
+const SHARED_KEYS = [...MEDIA_KEYS, ...STEM_KEYS, "COVER", "BACKGROUND"];
 const MIN_FREE_BYTES = 500 * 1024 * 1024;
 
 /** Names this module creates; a journal entry naming anything else is not acted on. */
@@ -240,6 +243,43 @@ const filesBehind = async (
   return found;
 };
 
+/**
+ * Files the other song files of the folder name (a duet layout keeps two
+ * .txt next to one audio). Only *.txt with a valid UltraStar head count,
+ * as in resolveSongFile; their headers are read without parsing the notes.
+ */
+const filesOfOtherSongs = async (
+  songDir: string,
+  songFile: string,
+): Promise<string[]> => {
+  const found: string[] = [];
+  const entries = await readdir(songDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const name = entry.name;
+    if (!entry.isFile() || !name.toLowerCase().endsWith(".txt")) continue;
+    if (sameFile(join(songDir, name), join(songDir, songFile))) continue;
+    let bytes: Buffer;
+    try {
+      bytes = await readFile(join(songDir, name));
+    } catch {
+      continue;
+    }
+    if (!looksLikeSongHead(bytes.subarray(0, 16 * 1024))) continue;
+    for (const raw of decodeSongBytes(bytes).text.split(/\r?\n/)) {
+      const line = raw.replace(/^\uFEFF/, "").trim();
+      if (line === "") continue;
+      if (!line.startsWith("#")) break;
+      const colon = line.indexOf(":");
+      if (colon < 0) continue;
+      const key = line.slice(1, colon).trim().toUpperCase();
+      if (!SHARED_KEYS.includes(key)) continue;
+      const path = mediaInside(songDir, line.slice(colon + 1));
+      if (path) found.push(path);
+    }
+  }
+  return found;
+};
+
 /** Seconds the media must last: end of the last note and #END, whichever is later. */
 const requiredSeconds = (text: string): number => {
   const song = parseSongTxt(text);
@@ -400,7 +440,8 @@ const trashOldCopy = async (ctx: Moved, copyPath: string): Promise<string> =>
 /**
  * Applies one update. Callers pass a validated real songDir and its root.
  * Throws `usdbLocalChanged`, `usdbNoVideoLink`, `diskFull`,
- * `usdbVideoTooShort`, `fileLocked` and the merge's coded errors; in every
+ * `usdbVideoTooShort`, `usdbMediaShared`, `fileLocked` and the merge's
+ * coded errors; in every
  * such case the song folder is as before. `usdbRollbackIncomplete` means
  * the swap failed and old files could not leave the trash: the new text
  * stays and the journal entry lets recoverJournal complete the update.
@@ -448,6 +489,11 @@ const applyLocked = async (
     if (!media.some((p) => sameFile(p, stray)) && (await isFile(stray)))
       media.push(stray);
     stems = await filesBehind(songDir, songFile, local, STEM_KEYS, media);
+    // Another song file of the folder still plays these: trashing them would
+    // break it. The user decides (text only, or tidy the folder first).
+    const shared = await filesOfOtherSongs(songDir, songFile);
+    if ([...media, ...stems].some((p) => shared.some((s) => sameFile(s, p))))
+      throw codedError("usdbMediaShared");
     const free = await deps.freeBytes(songDir);
     if (free !== null) {
       let size = 0;

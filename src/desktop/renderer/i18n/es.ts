@@ -998,6 +998,8 @@ export const es: Katalog = {
         "No hay suficiente espacio libre en el disco para la nueva descarga.",
       usdbRollbackIncomplete:
         "No se pudo deshacer la actualización por completo. Los archivos anteriores están en la papelera de la aplicación; la actualización se completará en el próximo inicio.",
+      usdbMediaShared:
+        "Otro archivo de canción en la misma carpeta (por ejemplo, un dueto) usa el audio, el vídeo o las pistas de esta canción, así que no se vuelven a descargar vídeo ni sonido. Aplica solo el texto o divide antes la carpeta.",
       usdbRemoteUnreadable: "La versión de USDB de esta canción está dañada y no se puede leer.",
       usdbSongFailed: "Se produjo un error con esta canción.",
       usdbSongUnavailable: "No se puede acceder a la carpeta de la canción en este momento.",

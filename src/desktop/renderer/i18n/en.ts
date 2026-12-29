@@ -989,6 +989,8 @@ export const en: Katalog = {
         "Not enough free disk space for the new download.",
       usdbRollbackIncomplete:
         "The update could not be fully reverted. The old files are in the app's trash; the update will be completed on the next start.",
+      usdbMediaShared:
+        "Another song file in the same folder (a duet, for example) uses this song's audio, video or tracks, so video and sound are not reloaded. Apply the text only, or split the folder first.",
       usdbRemoteUnreadable: "The USDB version of this song is broken and cannot be read.",
       usdbSongFailed: "Something went wrong with this song.",
       usdbSongUnavailable: "The song folder cannot be reached right now.",
