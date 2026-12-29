@@ -387,6 +387,10 @@ const datenDir = () => datenOrdner(APP_NAME);
 const AUSGABE = join(import.meta.dirname, "..", "docs", "screenshots");
 let bibliothek: string;
 let mikroWav: string;
+// The library index as written before the first start. Rewritten before each
+// language: the start migrates it to the first run's library-root id, which
+// the next run (config written afresh) would not know.
+let eintraege: object[] = [];
 const ordner = (d: Demo) => join(bibliothek, `${d.artist} - ${d.title}`);
 const finde = (titel: string) =>
   BIBLIOTHEK.find((d) => d.title === titel) as Demo;
@@ -481,6 +485,38 @@ const attrappen = (app: ElectronApplication, daten: Attrappen) =>
         creations: d.creations,
       };
     });
+    // The renderer's event hooks also read a snapshot through
+    // app:getEventState, which would overwrite the demo values above.
+    const snapshot = h.get("app:getEventState");
+    if (!snapshot)
+      throw new Error(
+        "ipcMain internals changed: no app:getEventState handler",
+      );
+    h.set("app:getEventState", async (e: unknown, channel: unknown) => {
+      const demo: Record<string, unknown> = {
+        "event:status": d.status,
+        "event:queueChanged": d.queue,
+        "event:creations": d.creations,
+      };
+      if (channel === "event:config") {
+        const echt = (await snapshot(e, channel)) as object | null;
+        return { ...echt, downloadDir: d.anzeigeOrdner };
+      }
+      return (channel as string) in demo
+        ? demo[channel as string]
+        : snapshot(e, channel);
+    });
+    // The settings page lists the library roots by path; the real one is a
+    // temp folder that carries the user's account name.
+    const roots = h.get("library:roots");
+    if (!roots)
+      throw new Error("ipcMain internals changed: no library:roots handler");
+    h.set("library:roots", async (...a: unknown[]) =>
+      ((await roots(...a)) as { path: string }[]).map((r) => ({
+        ...r,
+        path: d.anzeigeOrdner,
+      })),
+    );
     h.set("usdb:search", async () => d.page);
     h.set(
       "covers:get",
@@ -524,7 +560,7 @@ test.beforeAll(async () => {
   mikroWav = join(bibliothek, "mikro.wav");
   // A steady D4 for the sing-in shot.
   await writeFile(mikroWav, wav(30, 293.66));
-  const eintraege = [];
+  eintraege = [];
   for (const [i, d] of BIBLIOTHEK.entries()) {
     const dir = ordner(d);
     await mkdir(dir, { recursive: true });
@@ -556,10 +592,6 @@ test.beforeAll(async () => {
     }),
   );
   await mkdir(datenDir(), { recursive: true });
-  await writeFile(
-    join(datenDir(), "downloaded.json"),
-    JSON.stringify(eintraege),
-  );
   // Placeholder credentials: without any, the app would register an account.
   await writeFile(
     join(datenDir(), "credentials.json"),
@@ -590,6 +622,10 @@ for (const sprache of Object.keys(KATALOGE) as Sprache[]) {
         downloadConcurrency: 3,
         videoQuality: "1080",
       }),
+    );
+    await writeFile(
+      join(datenDir(), "downloaded.json"),
+      JSON.stringify(eintraege),
     );
 
     const app = await starte();
@@ -885,6 +921,11 @@ for (const sprache of Object.keys(KATALOGE) as Sprache[]) {
     ).toBeVisible();
     await foto(page, sprache, "editor-conflict");
     await page.getByRole("button", { name: t.editor.conflictReload }).click();
+    // The reload is async; closing before it lands leaves the editor dirty,
+    // and the unsaved-notes dialog would block app.close().
+    await expect(
+      page.getByRole("button", { name: t.editor.conflictReload }),
+    ).toBeHidden();
     // Back to the demo file for the next language.
     await writeFile(songFile, songTxt(sterne, STERNENLICHT), "utf8");
 
