@@ -1,11 +1,13 @@
 import {
-  BadgeCheck,
   Check,
   ChevronDown,
   ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  Eye,
+  PenLine,
   Play,
   RefreshCw,
-  RotateCcw,
   Square,
   TriangleAlert,
   Undo2,
@@ -23,6 +25,7 @@ import type { ResolvedEntry } from "../../../core/library/migrateEntries.ts";
 import { needsMediaReload } from "../../../core/library/usdbMediaReload.ts";
 import type { UsdbAppliedEntry } from "../../../core/library/usdbStore.ts";
 import { errorCodeOf } from "../../shared/appErrors.ts";
+import { createCoalescer, systemTimers } from "../../shared/coalescer.ts";
 import type {
   UsdbBatchResult,
   UsdbResultRow,
@@ -33,49 +36,31 @@ import type {
 import { codeText, thrownErrorText } from "../errorText.ts";
 import { useIpcEvent } from "../hooks.ts";
 import { useT } from "../i18n/index.tsx";
+import { useAutoApply } from "../usdbAutoApply.ts";
+import { rowHint, rowSentence } from "./usdbUpdateText.ts";
 import {
-  countByFilter,
-  FILTER_ORDER,
-  factSummary,
   factText,
   folderOfKey,
+  groupRows,
   namesByKey,
   openApplied,
-  pruneSelection,
-  rowsOf,
   sameRow,
   scopeOf,
-  selectableKeys,
-  selectedIn,
-  unambiguousKeys,
-  type UsdbFilter,
+  summaryOf,
+  type UsdbGroup,
 } from "./usdbUpdatesView.ts";
-import { createCoalescer, systemTimers } from "../../shared/coalescer.ts";
 
-const AUTO_APPLY_KEY = "usdbUpdates.autoApply";
 const PAGE = 100;
 /** How often a running check reloads the list at most. */
 const RUN_RELOAD_MS = 4000;
 
-/**
- * Off unless the user switched it on: a first run only reports. Storage
- * may be unavailable.
- */
-const loadAutoApply = (): boolean => {
-  try {
-    return localStorage.getItem(AUTO_APPLY_KEY) === "true";
-  } catch {
-    return false;
-  }
-};
-
-const saveAutoApply = (value: boolean): void => {
-  try {
-    localStorage.setItem(AUTO_APPLY_KEY, String(value));
-  } catch {
-    // Only the preference is lost.
-  }
-};
+/** The action groups, shown open, in this order; "failed" is folded away. */
+const ACTION_GROUPS = ["takeable", "review", "ownEdits"] as const;
+const GROUP_ICON = {
+  takeable: CircleCheck,
+  review: Eye,
+  ownEdits: PenLine,
+} as const;
 
 /** Asks for the next page once it scrolls into view; re-keyed per page. */
 const LoadMore = ({ onMore }: { onMore: () => void }) => {
@@ -100,21 +85,22 @@ const formatDate = (iso: string, locale: string): string =>
     timeStyle: "short",
   });
 
-/** Facts and the three texts of one song; the texts come fresh from USDB. */
+/**
+ * The technical side of one song: the stored facts, the media choice of a
+ * timing update and the three texts, fresh from USDB.
+ */
 const RowDetail = ({
   row,
-  actions,
+  media,
 }: {
   row: UsdbResultRow;
-  /** Apply and keep-local for this song; absent for error rows. */
-  actions: RowActions | null;
+  /** The media-reload choice, for updates that move notes against the audio. */
+  media: { checked: boolean; onChange: (value: boolean) => void } | null;
 }) => {
   const t = useT();
   const u = t.usdb;
   const [detail, setDetail] = useState<UsdbUpdateDetail | null>(null);
   const [error, setError] = useState("");
-  const [reloadMedia, setReloadMedia] = useState(false);
-  const mediaChoice = needsMediaReload(row);
   useEffect(() => {
     let live = true;
     setDetail(null);
@@ -133,6 +119,20 @@ const RowDetail = ({
   }, [row.key, t]);
   return (
     <div className="usdb-row-detail">
+      {media && (
+        <p>
+          <label className="usdb-check">
+            <input
+              type="checkbox"
+              checked={media.checked}
+              onChange={(e) => media.onChange(e.target.checked)}
+            />{" "}
+            {u.reloadMedia}
+          </label>
+          <br />
+          <span className="muted">{u.reloadMediaHint}</span>
+        </p>
+      )}
       {row.facts && row.facts.length > 0 ? (
         <ul>
           {row.facts.map((fact, index) => (
@@ -153,42 +153,6 @@ const RowDetail = ({
           </>
         )}
       </p>
-      {actions && mediaChoice && (
-        <p className="muted">
-          <label title={u.reloadMediaHint}>
-            <input
-              type="checkbox"
-              checked={reloadMedia}
-              onChange={(e) => setReloadMedia(e.target.checked)}
-            />{" "}
-            {u.reloadMedia}
-          </label>
-          <br />
-          {u.reloadMediaHint}
-        </p>
-      )}
-      {actions && (
-        <div className="row">
-          <button
-            type="button"
-            className="btn"
-            disabled={actions.writeBlocked}
-            title={actions.writeTitle ?? u.applyHint}
-            onClick={() => actions.onApply(row.key, mediaChoice && reloadMedia)}
-          >
-            <Check size={14} aria-hidden /> {u.apply}
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={actions.busy}
-            title={actions.busy ? u.busyHint : u.keepLocalHint}
-            onClick={() => actions.onKeep(row.key)}
-          >
-            {u.keepLocal}
-          </button>
-        </div>
-      )}
       {error && (
         <p role="alert" className="editor-error">
           {error}
@@ -224,7 +188,6 @@ type RowActions = {
   writeBlocked: boolean;
   busy: boolean;
   writeTitle: string | undefined;
-  onToggle: (key: string) => void;
   /** `reloadMedia`: the user chose to load video and sound again. */
   onApply: (key: string, reloadMedia: boolean) => void;
   onKeep: (key: string) => void;
@@ -232,7 +195,7 @@ type RowActions = {
 
 type ResultRowProps = {
   row: UsdbResultRow;
-  checked: boolean;
+  group: Exclude<UsdbGroup, "failed">;
   /** Error code of the last action on this song. */
   failure: string | undefined;
   actions: RowActions;
@@ -242,76 +205,114 @@ type ResultRowProps = {
 // objects, and most rows render exactly as before.
 const ResultRow = memo(function ResultRow({
   row,
-  checked,
+  group,
   failure,
   actions,
 }: ResultRowProps) {
   const t = useT();
   const u = t.usdb;
   const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [reloadMedia, setReloadMedia] = useState(false);
+  const mediaChoice = needsMediaReload(row);
   const Chevron = open ? ChevronDown : ChevronRight;
-  const isError = row.outcome === "error";
+  const own = group === "ownEdits";
+  const hint = group === "review" ? rowHint(t, row) : null;
+  // A refused action of this session, else one stored with the result.
+  const errorCode =
+    failure ?? (row.outcome === "error" ? row.errorCode : undefined);
+  const apply = () => actions.onApply(row.key, mediaChoice && reloadMedia);
   return (
     <li className="usdb-row">
-      <div className="usdb-row-head">
-        {isError ? (
-          <span className="usdb-checkbox-gap" />
-        ) : (
-          <input
-            type="checkbox"
-            checked={checked}
-            onChange={() => actions.onToggle(row.key)}
-            aria-label={u.selectRow(row.artist, row.title)}
-          />
-        )}
-        <button
-          type="button"
-          className="library-issue-group-toggle"
-          aria-expanded={open}
-          aria-label={u.showDetail(row.artist, row.title)}
-          onClick={() => setOpen((value) => !value)}
-        >
-          <Chevron size={16} aria-hidden />
-          <strong>
-            {row.artist} – {row.title}
-          </strong>
-        </button>
-        <span className={`usdb-badge${isError ? " is-error" : ""}`}>
-          {isError
-            ? u.filterErrors
-            : u.category[row.category ?? "content"]}
-        </span>
-        {!isError && row.unambiguous && (
-          <span className="usdb-badge is-ok" title={u.unambiguousHint}>
-            <BadgeCheck size={12} aria-hidden /> {u.unambiguous}
-          </span>
-        )}
-      </div>
-      <div className="muted usdb-row-summary">
-        {isError
-          ? codeText(t, row.errorCode ?? "usdbSongFailed", "usdbSongFailed")
-          : factSummary(t, row.facts)}
-      </div>
-      {failure && (
+      <strong>
+        {row.artist} – {row.title}
+      </strong>
+      <div className="usdb-row-sentence">{rowSentence(t, row)}</div>
+      {hint && <div className="muted">{hint}</div>}
+      {errorCode && (
         <p role="alert" className="editor-error">
-          {codeText(t, failure, "usdbSongFailed")}
+          {codeText(t, errorCode, "usdbSongFailed")}
         </p>
       )}
-      {open && <RowDetail row={row} actions={isError ? null : actions} />}
+      {confirm ? (
+        <div className="row usdb-row-actions" role="group">
+          <span>{u.confirmTakeUsdb}</span>
+          <button
+            type="button"
+            className="btn"
+            disabled={actions.writeBlocked}
+            title={actions.writeTitle}
+            onClick={() => {
+              setConfirm(false);
+              apply();
+            }}
+          >
+            {u.takeUsdb}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setConfirm(false)}
+          >
+            {t.library.confirmNo}
+          </button>
+        </div>
+      ) : (
+        <div className="row usdb-row-actions">
+          <button
+            type="button"
+            className="library-issue-group-toggle"
+            aria-expanded={open}
+            aria-label={u.showDetail(row.artist, row.title)}
+            onClick={() => setOpen((value) => !value)}
+          >
+            <Chevron size={16} aria-hidden /> {u.details}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={actions.writeBlocked}
+            title={actions.writeTitle ?? u.applyHint}
+            onClick={() => (own ? setConfirm(true) : apply())}
+          >
+            <Check size={14} aria-hidden /> {own ? u.takeUsdb : u.apply}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={actions.busy}
+            title={actions.busy ? u.busyHint : u.keepHint}
+            onClick={() => actions.onKeep(row.key)}
+          >
+            {own ? u.keepMine : u.keep}
+          </button>
+        </div>
+      )}
+      {open && (
+        <RowDetail
+          row={row}
+          media={
+            mediaChoice
+              ? { checked: reloadMedia, onChange: setReloadMedia }
+              : null
+          }
+        />
+      )}
     </li>
   );
 },
 (a: ResultRowProps, b: ResultRowProps) =>
   sameRow(a.row, b.row) &&
-  a.checked === b.checked &&
+  a.group === b.group &&
   a.failure === b.failure &&
   a.actions === b.actions);
 
 /**
- * The USDB update check: start, progress, results by category with bulk
- * actions, and the log of applied updates with undo. Stays mounted with its
- * tab; the run itself lives in the main process, so this only mirrors its
- * events and stored results.
+ * The USDB update check: start and progress, then the open updates grouped
+ * by what the user has to do, each said in one plain sentence, and the log
+ * of recent updates with undo. Stays mounted with its tab; the run itself
+ * lives in the main process, so this only mirrors its events and stored
+ * results.
  */
 export const UsdbUpdatesPanel = ({
   entries,
@@ -335,13 +336,12 @@ export const UsdbUpdatesPanel = ({
   const progress = useIpcEvent("event:usdbUpdatesProgress", null);
   const stemsRunning = useIpcEvent("event:stemsProgress", null) !== null;
   const running = progress !== null;
+  const autoApply = useAutoApply();
 
   const [rows, setRows] = useState<UsdbResultRow[]>([]);
+  const [current, setCurrent] = useState(0);
   const [log, setLog] = useState<UsdbAppliedEntry[]>([]);
-  const [filter, setFilter] = useState<UsdbFilter>("all");
-  const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [limit, setLimit] = useState(PAGE);
-  const [logLimit, setLogLimit] = useState(PAGE);
+  const [limits, setLimits] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -349,7 +349,7 @@ export const UsdbUpdatesPanel = ({
     () => new Map(),
   );
   const [loginRequired, setLoginRequired] = useState(false);
-  const [autoApply, setAutoApply] = useState(loadAutoApply);
+  const [recentToo, setRecentToo] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [confirmUndoAll, setConfirmUndoAll] = useState(false);
   const [resumable, setResumable] = useState<{
@@ -370,7 +370,8 @@ export const UsdbUpdatesPanel = ({
       ]);
       // An older answer must not overwrite a newer one.
       if (seq !== reloadSeq.current) return;
-      setRows(listed);
+      setRows(listed.rows);
+      setCurrent(listed.current);
       setLog(applied);
     } catch (e) {
       if (seq === reloadSeq.current) setError(thrownErrorText(t, e));
@@ -392,8 +393,7 @@ export const UsdbUpdatesPanel = ({
     else staleRef.current = true;
   }, []);
   const coalescer = useMemo(
-    () =>
-      createCoalescer(reloadIfVisible, RUN_RELOAD_MS, systemTimers),
+    () => createCoalescer(reloadIfVisible, RUN_RELOAD_MS, systemTimers),
     [reloadIfVisible],
   );
   useEffect(() => () => coalescer.cancel(), [coalescer]);
@@ -449,27 +449,13 @@ export const UsdbUpdatesPanel = ({
 
   const collator = useMemo(() => new Intl.Collator(t.locale), [t.locale]);
   const applied = useMemo(() => openApplied(log), [log]);
-  const counts = useMemo(
-    () => countByFilter(rows, applied.length),
-    [rows, applied.length],
-  );
-  const shown = useMemo(
-    () => rowsOf(rows, filter, collator),
-    [rows, filter, collator],
-  );
+  const groups = useMemo(() => groupRows(rows, collator), [rows, collator]);
+  const summary = useMemo(() => summaryOf(rows, current), [rows, current]);
   const names = useMemo(() => namesByKey(allEntries), [allEntries]);
   const { scope, count } = useMemo(
     () => scopeOf(entries, filtered),
     [entries, filtered],
   );
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset per filter
-  useEffect(() => {
-    setLimit(PAGE);
-  }, [filter]);
-  useEffect(() => {
-    setSelected((previous) => pruneSelection(previous, rows));
-  }, [rows]);
 
   const fail = (e: unknown): void => {
     if (errorCodeOf(e) === "usdbLoginRequired") setLoginRequired(true);
@@ -520,11 +506,6 @@ export const UsdbUpdatesPanel = ({
         });
       if (result.failed.some((f) => f.code === "usdbLoginRequired"))
         setLoginRequired(true);
-      // What failed stays selected for another try.
-      const failed = new Set(result.failed.map((f) => f.key));
-      setSelected(
-        (previous) => new Set([...previous].filter((key) => failed.has(key))),
-      );
     } catch (e) {
       fail(e);
     } finally {
@@ -546,16 +527,6 @@ export const UsdbUpdatesPanel = ({
       window.ultrastar.usdbUpdatesUndo(target),
     );
 
-  const toggle = useCallback(
-    (key: string): void =>
-      setSelected((previous) => {
-        const next = new Set(previous);
-        if (next.has(key)) next.delete(key);
-        else next.add(key);
-        return next;
-      }),
-    [],
-  );
   // Stable wrappers, so the memoised rows do not re-render per panel render.
   const latest = useRef({ applyKeys, keepKeys });
   latest.current = { applyKeys, keepKeys };
@@ -577,27 +548,17 @@ export const UsdbUpdatesPanel = ({
       ? u.busyHint
       : undefined;
   const startTitle = stemsRunning ? t.errors.code.stemsRunning : undefined;
-  // First runs only report: what the app could have taken over itself.
-  const pending = useMemo(() => unambiguousKeys(rows), [rows]);
-  // Bulk actions take the selected songs of this filter only.
-  const selectable = useMemo(() => selectableKeys(shown), [shown]);
-  const selectedKeys = useMemo(
-    () => selectedIn(selected, shown),
-    [selected, shown],
-  );
   const rowActions = useMemo<RowActions>(
-    () => ({ writeBlocked, busy, writeTitle, onToggle: toggle, onApply, onKeep }),
-    [writeBlocked, busy, writeTitle, toggle, onApply, onKeep],
+    () => ({ writeBlocked, busy, writeTitle, onApply, onKeep }),
+    [writeBlocked, busy, writeTitle, onApply, onKeep],
   );
 
-  const filterLabel = (f: UsdbFilter): string =>
-    f === "all"
-      ? u.filterAll
-      : f === "error"
-        ? u.filterErrors
-        : f === "applied"
-          ? u.filterApplied
-          : u.category[f];
+  const limitOf = (group: string): number => limits[group] ?? PAGE;
+  const more = (group: string) => () =>
+    setLimits((previous) => ({
+      ...previous,
+      [group]: (previous[group] ?? PAGE) + PAGE,
+    }));
 
   return (
     <section className="library-tools usdb-updates" aria-label={u.heading}>
@@ -606,26 +567,6 @@ export const UsdbUpdatesPanel = ({
       <div className="row">{filterInput}</div>
       <p className="muted">{u.scope}</p>
       <div className="row">
-        <button
-          type="button"
-          className="btn"
-          disabled={running || stemsRunning || count === 0}
-          title={startTitle}
-          onClick={() => start({ scope, autoApply })}
-        >
-          <RefreshCw size={14} aria-hidden /> {u.check(count)}
-        </button>
-        {resumable && !running && (
-          <button
-            type="button"
-            className="btn"
-            disabled={stemsRunning}
-            title={startTitle ?? u.resumeHint}
-            onClick={() => start({ ...resumable.request, autoApply })}
-          >
-            <Play size={14} aria-hidden /> {u.resume}
-          </button>
-        )}
         {running ? (
           <button
             type="button"
@@ -638,24 +579,33 @@ export const UsdbUpdatesPanel = ({
         ) : (
           <button
             type="button"
-            className="btn"
+            className="btn primary"
             disabled={stemsRunning || count === 0}
-            title={startTitle ?? u.recheckHint}
-            onClick={() => start({ scope, autoApply, recheck: true })}
+            title={startTitle}
+            onClick={() => start({ scope, autoApply, recheck: recentToo })}
           >
-            <RotateCcw size={14} aria-hidden /> {u.recheck}
+            <RefreshCw size={14} aria-hidden /> {u.check(count)}
           </button>
         )}
-        <label className="usdb-auto-apply" title={u.autoApplyHint}>
+        {resumable && !running && (
+          <button
+            type="button"
+            className="btn"
+            disabled={stemsRunning}
+            title={startTitle ?? u.resumeHint}
+            onClick={() => start({ ...resumable.request, autoApply })}
+          >
+            <Play size={14} aria-hidden /> {u.resume}
+          </button>
+        )}
+        <label className="usdb-check" title={u.recentTooHint}>
           <input
             type="checkbox"
-            checked={autoApply}
-            onChange={(e) => {
-              setAutoApply(e.target.checked);
-              saveAutoApply(e.target.checked);
-            }}
+            checked={recentToo}
+            disabled={running}
+            onChange={(e) => setRecentToo(e.target.checked)}
           />{" "}
-          {u.autoApply}
+          {u.recentToo}
         </label>
       </div>
       {count === 0 && <p className="muted">{u.noSongs}</p>}
@@ -667,16 +617,12 @@ export const UsdbUpdatesPanel = ({
           <TriangleAlert size={16} aria-hidden /> {u.loginRequired}
         </p>
       )}
-      {progress && (
+      {progress ? (
         <div role="status">
           <p>
-            {u.progress(
-              progress.done,
-              progress.total,
-              progress.autoApplied,
-              progress.needsReview,
-              progress.errors,
-            )}
+            {u.progress(progress.done, progress.total)}
+            {progress.autoApplied > 0 &&
+              ` · ${u.progressApplied(progress.autoApplied)}`}
             {progress.skipped > 0 && ` · ${u.skipped(progress.skipped)}`}
           </p>
           <progress
@@ -691,6 +637,12 @@ export const UsdbUpdatesPanel = ({
           )}
           {cancelling && <p className="muted">{u.cancelling}</p>}
         </div>
+      ) : (
+        summary.checked > 0 && (
+          <p className="usdb-summary">
+            {u.summary(summary.checked, summary.current, summary.changed)}
+          </p>
+        )
       )}
       {resumable && !running && (
         <p className="muted">{u.stopped(resumable.done, resumable.total)}</p>
@@ -701,106 +653,144 @@ export const UsdbUpdatesPanel = ({
         </p>
       )}
       {message && <p role="status">{message}</p>}
-      {!running && !autoApply && pending.length > 0 && (
-        <div className="row usdb-pending" role="status">
-          <span>{u.pendingUnambiguous(pending.length)}</span>
-          <button
-            type="button"
-            className="btn"
-            disabled={writeBlocked}
-            title={writeTitle ?? u.autoApplyHint}
-            onClick={() => applyKeys(pending)}
-          >
-            <Check size={14} aria-hidden /> {u.applyAllUnambiguous(pending.length)}
-          </button>
-          <button
-            type="button"
-            className="btn"
-            title={u.autoApplyHint}
-            onClick={() => {
-              setAutoApply(true);
-              saveAutoApply(true);
-            }}
-          >
-            {u.alwaysAutoApply}
-          </button>
-        </div>
+      {busy && <p role="status">{u.working}</p>}
+      {!running && summary.checked > 0 && rows.length === 0 && (
+        <p className="usdb-all-current">
+          <CircleCheck size={16} aria-hidden /> {u.allCurrent}
+        </p>
       )}
 
-      <div className="row" role="group" aria-label={u.filterLabel}>
-        {FILTER_ORDER.filter(
-          (f) => f === "all" || f === "applied" || (counts.get(f) ?? 0) > 0,
-        ).map((f) => (
-          <button
-            key={f}
-            type="button"
-            className={`btn small${filter === f ? " primary" : ""}`}
-            aria-pressed={filter === f}
-            onClick={() => setFilter(f)}
+      {ACTION_GROUPS.map((group) => {
+        const list = groups[group];
+        if (list.length === 0) return null;
+        const Icon = GROUP_ICON[group];
+        return (
+          <section
+            key={group}
+            className={`usdb-group is-${group}`}
+            aria-label={u.group[group]}
           >
-            {u.counter(filterLabel(f), counts.get(f) ?? 0)}
-          </button>
-        ))}
-      </div>
-
-      {filter === "applied" ? (
-        <>
-          <p className="muted">{u.log.hint}</p>
-          {applied.length === 0 ? (
-            <p>{u.log.empty}</p>
-          ) : (
-            <div className="row">
-              {confirmUndoAll ? (
-                <>
-                  <span>{u.log.confirmUndoAll(applied.length)}</span>
+            <div className="row usdb-group-head">
+              <h4>
+                <Icon size={16} aria-hidden />{" "}
+                {u.counter(u.group[group], list.length)}
+              </h4>
+              {group === "takeable" &&
+                (autoApply ? (
+                  <span className="muted" title={u.autoApplyOnHint}>
+                    {u.autoApplyOn}
+                  </span>
+                ) : (
                   <button
                     type="button"
                     className="btn"
                     disabled={writeBlocked}
-                    title={writeTitle}
-                    onClick={() => {
-                      setConfirmUndoAll(false);
-                      undo("all");
-                    }}
+                    title={writeTitle ?? u.applyAllHint}
+                    onClick={() => applyKeys(list.map((row) => row.key))}
                   >
-                    {t.library.confirmYes}
+                    <Check size={14} aria-hidden /> {u.applyAll}
                   </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => setConfirmUndoAll(false)}
-                  >
-                    {t.library.confirmNo}
-                  </button>
-                </>
-              ) : (
+                ))}
+            </div>
+            <p className="muted">{u.groupNote[group]}</p>
+            <ul className="usdb-rows">
+              {list.slice(0, limitOf(group)).map((row) => (
+                <ResultRow
+                  key={row.key}
+                  row={row}
+                  group={group}
+                  failure={failures.get(row.key)}
+                  actions={rowActions}
+                />
+              ))}
+            </ul>
+            {list.length > limitOf(group) && (
+              <LoadMore key={limitOf(group)} onMore={more(group)} />
+            )}
+          </section>
+        );
+      })}
+
+      {groups.failed.length > 0 && (
+        <details className="usdb-group is-failed">
+          <summary>
+            <CircleAlert size={16} aria-hidden />{" "}
+            {u.counter(u.group.failed, groups.failed.length)}
+          </summary>
+          <p className="muted">{u.groupNote.failed}</p>
+          <ul className="usdb-rows">
+            {groups.failed.slice(0, limitOf("failed")).map((row) => (
+              <li key={row.key} className="usdb-row">
+                <strong>
+                  {row.artist} – {row.title}
+                </strong>
+                <div className="usdb-row-sentence">
+                  {codeText(t, row.errorCode ?? "usdbSongFailed", "usdbSongFailed")}
+                </div>
+              </li>
+            ))}
+          </ul>
+          {groups.failed.length > limitOf("failed") && (
+            <LoadMore key={limitOf("failed")} onMore={more("failed")} />
+          )}
+        </details>
+      )}
+
+      {applied.length > 0 && (
+        <details className="usdb-group is-applied">
+          <summary>
+            <Undo2 size={16} aria-hidden />{" "}
+            {u.counter(u.recentlyApplied, applied.length)}
+          </summary>
+          <p className="muted">{u.log.hint}</p>
+          <div className="row">
+            {confirmUndoAll ? (
+              <>
+                <span>{u.log.confirmUndoAll(applied.length)}</span>
                 <button
                   type="button"
                   className="btn"
                   disabled={writeBlocked}
                   title={writeTitle}
-                  onClick={() => setConfirmUndoAll(true)}
+                  onClick={() => {
+                    setConfirmUndoAll(false);
+                    undo("all");
+                  }}
                 >
-                  <Undo2 size={14} aria-hidden /> {u.log.undoAll(applied.length)}
+                  {t.library.confirmYes}
                 </button>
-              )}
-            </div>
-          )}
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setConfirmUndoAll(false)}
+                >
+                  {t.library.confirmNo}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn"
+                disabled={writeBlocked}
+                title={writeTitle}
+                onClick={() => setConfirmUndoAll(true)}
+              >
+                <Undo2 size={14} aria-hidden /> {u.log.undoAll(applied.length)}
+              </button>
+            )}
+          </div>
           <ul className="usdb-rows">
-            {applied.slice(0, logLimit).map((entry) => {
+            {applied.slice(0, limitOf("applied")).map((entry) => {
               const name = names.get(entry.key);
               const failure = failures.get(entry.key);
               return (
                 <li key={entry.key} className="usdb-row">
-                  <div className="usdb-row-head">
+                  <div className="row">
                     <strong>
                       {name
                         ? `${name.artist} – ${name.title}`
                         : folderOfKey(entry.key)}
                     </strong>
-                    <span className="usdb-badge">
-                      {u.category[entry.category]}
-                    </span>
                     <span className="muted">
                       {entry.auto ? u.log.auto : u.log.manual} ·{" "}
                       {u.log.at(formatDate(entry.at, t.locale))}
@@ -824,78 +814,10 @@ export const UsdbUpdatesPanel = ({
               );
             })}
           </ul>
-          {applied.length > logLimit && (
-            <LoadMore
-              key={logLimit}
-              onMore={() => setLogLimit((value) => value + PAGE)}
-            />
+          {applied.length > limitOf("applied") && (
+            <LoadMore key={limitOf("applied")} onMore={more("applied")} />
           )}
-        </>
-      ) : (
-        <>
-          {shown.length === 0 ? (
-            <p>{rows.length === 0 ? u.empty : u.emptyFilter}</p>
-          ) : (
-            <div className="row">
-              <button
-                type="button"
-                className="btn"
-                disabled={selectable.length === 0}
-                onClick={() => setSelected(new Set(selectable))}
-              >
-                {u.selectAllInFilter(selectable.length)}
-              </button>
-              {selectedKeys.length > 0 && (
-                <>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => setSelected(new Set())}
-                  >
-                    {u.clearSelection}
-                  </button>
-                  <span>{u.selected(selectedKeys.length)}</span>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={writeBlocked}
-                    title={writeTitle ?? u.applyHint}
-                    onClick={() => applyKeys(selectedKeys)}
-                  >
-                    <Check size={14} aria-hidden /> {u.apply}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={busy}
-                    title={busy ? u.busyHint : u.keepLocalHint}
-                    onClick={() => keepKeys(selectedKeys)}
-                  >
-                    {u.keepLocal}
-                  </button>
-                </>
-              )}
-              {busy && <span role="status">{u.working}</span>}
-            </div>
-          )}
-          <ul className="usdb-rows">
-            {shown.slice(0, limit).map((row) => (
-              <ResultRow
-                key={row.key}
-                row={row}
-                checked={selected.has(row.key)}
-                failure={failures.get(row.key)}
-                actions={rowActions}
-              />
-            ))}
-          </ul>
-          {shown.length > limit && (
-            <LoadMore
-              key={limit}
-              onMore={() => setLimit((value) => value + PAGE)}
-            />
-          )}
-        </>
+        </details>
       )}
     </section>
   );

@@ -586,17 +586,25 @@ a.btn {
 .trash-files { overflow-wrap: anywhere; }
 .trash-nowrap { white-space: nowrap; }
 .usdb-updates { margin-top: 24px; }
-.usdb-auto-apply { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.usdb-check { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.usdb-summary { margin: 12px 0 4px; font-weight: 600; }
+.usdb-all-current { display: flex; align-items: center; gap: 8px; }
+.usdb-all-current svg { color: var(--green); }
+.usdb-group { margin-top: 20px; }
+.usdb-group-head { align-items: center; }
+.usdb-group-head h4 { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.usdb-group > p.muted { margin: 4px 0 0; }
+.usdb-group.is-takeable h4 svg { color: var(--green); }
+.usdb-group.is-review h4 svg { color: var(--blue); }
+.usdb-group.is-ownEdits h4 svg { color: var(--yellow); }
+.usdb-group.is-failed summary svg { color: var(--red); }
+details.usdb-group > summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
 .usdb-login-required { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--red); border-radius: 8px; }
 .usdb-login-required svg { flex-shrink: 0; margin-top: 2px; color: var(--red); }
 .usdb-rows { list-style: none; margin: 8px 0; padding: 0; }
 .usdb-rows > li.usdb-row { margin: 0; padding: 8px 0; border-top: 1px solid var(--surface0); }
-.usdb-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.usdb-row-summary { margin: 2px 0 0 28px; }
-.usdb-row-detail { margin: 8px 0 0 28px; }
-.usdb-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1px solid var(--surface1); border-radius: 999px; font-size: 12px; }
-.usdb-badge.is-ok { border-color: var(--green); }
-.usdb-badge.is-error { border-color: var(--red); }
+.usdb-row-sentence { margin: 2px 0 0; }
+.usdb-row-actions { margin-top: 6px; align-items: center; }
+.usdb-row-detail { margin: 8px 0 0 22px; }
 .usdb-load-more { height: 1px; }
-.usdb-checkbox-gap { display: inline-block; width: 13px; }
 .search-preview { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px; margin-bottom: 12px; background: var(--mantle); border-radius: 8px; }

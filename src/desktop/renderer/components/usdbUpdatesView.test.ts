@@ -10,19 +10,15 @@ import { de } from "../i18n/de.ts";
 import { en } from "../i18n/en.ts";
 import { es } from "../i18n/es.ts";
 import {
-  countByFilter,
-  factSummary,
   factText,
   folderOfKey,
+  groupOf,
+  groupRows,
   keyOfEntry,
   openApplied,
-  pruneSelection,
-  rowsOf,
   sameRow,
   scopeOf,
-  selectableKeys,
-  selectedIn,
-  unambiguousKeys,
+  summaryOf,
 } from "./usdbUpdatesView.ts";
 import { needsMediaReload } from "../../../core/library/usdbMediaReload.ts";
 import { codeText } from "../errorText.ts";
@@ -66,46 +62,62 @@ const applied = (over: Partial<UsdbAppliedEntry>): UsdbAppliedEntry => ({
 
 const collator = new Intl.Collator("de-DE");
 
-describe("filters", () => {
-  const rows = [
-    row({ key: "1", category: "timing", artist: "B" }),
-    row({ key: "2", category: "timing", artist: "a" }),
-    row({ key: "3", outcome: "error", category: undefined, errorCode: "usdbNoSong" }),
-    row({ key: "4", category: "gridOnly", unambiguous: true }),
-  ];
-
-  test("counts per category, errors apart, all and the log", () => {
-    const counts = countByFilter(rows, 7);
-    expect(counts.get("all")).toBe(4);
-    expect(counts.get("timing")).toBe(2);
-    expect(counts.get("error")).toBe(1);
-    expect(counts.get("gridOnly")).toBe(1);
-    expect(counts.get("content")).toBeUndefined();
-    expect(counts.get("applied")).toBe(7);
-  });
-
-  test("an error row with a stored category still counts as error", () => {
-    const counts = countByFilter(
-      [row({ outcome: "error", category: "timing", errorCode: "fileLocked" })],
-      0,
+describe("groups", () => {
+  test("each result goes to the group of what the user has to do", () => {
+    expect(groupOf(row({ category: "metadataOnly", unambiguous: true }))).toBe("takeable");
+    expect(groupOf(row({ category: "fixesErrors", unambiguous: true }))).toBe("takeable");
+    // Without a baseline a changed header is not unambiguous: a look first.
+    expect(groupOf(row({ category: "metadataOnly", unambiguous: false }))).toBe("review");
+    expect(groupOf(row({ category: "timing" }))).toBe("review");
+    expect(groupOf(row({ category: "content" }))).toBe("review");
+    expect(groupOf(row({ category: "localEdited" }))).toBe("ownEdits");
+    expect(groupOf(row({ outcome: "error", category: undefined, errorCode: "usdbNoSong" }))).toBe(
+      "failed",
     );
-    expect(counts.get("error")).toBe(1);
-    expect(counts.get("timing")).toBeUndefined();
   });
 
-  test("rows of a filter, sorted by artist", () => {
-    expect(rowsOf(rows, "timing", collator).map((r) => r.key)).toEqual(["2", "1"]);
-    expect(rowsOf(rows, "all", collator)).toHaveLength(4);
-    expect(rowsOf(rows, "error", collator).map((r) => r.key)).toEqual(["3"]);
+  test("a refused action keeps the song in its group; a failed settle is a failure", () => {
+    expect(
+      groupOf(row({ outcome: "error", category: "timing", errorCode: "fileLocked" })),
+    ).toBe("review");
+    expect(
+      groupOf(row({ outcome: "error", category: "metadataOnly", unambiguous: true, errorCode: "fileLocked" })),
+    ).toBe("takeable");
+    expect(
+      groupOf(row({ outcome: "error", category: "identical", errorCode: "usdbLocalChanged" })),
+    ).toBe("failed");
+    expect(
+      groupOf(row({ outcome: "error", category: "gridOnly", errorCode: "usdbLocalChanged" })),
+    ).toBe("failed");
   });
-});
 
-describe("selection", () => {
-  test("keeps only listed keys and the same set if nothing went", () => {
-    const rows = [row({ key: "a" }), row({ key: "b" })];
-    const same = new Set(["a", "b"]);
-    expect(pruneSelection(same, rows)).toBe(same);
-    expect([...pruneSelection(new Set(["a", "gone"]), rows)]).toEqual(["a"]);
+  test("a gridOnly row of an older check can simply be taken over", () => {
+    expect(groupOf(row({ category: "gridOnly", unambiguous: true }))).toBe("takeable");
+  });
+
+  test("rows per group, sorted by artist and title", () => {
+    const grouped = groupRows(
+      [
+        row({ key: "1", category: "timing", artist: "B" }),
+        row({ key: "2", category: "timing", artist: "a" }),
+        row({ key: "3", outcome: "error", category: undefined, errorCode: "usdbNoSong" }),
+        row({ key: "4", category: "metadataOnly", unambiguous: true }),
+      ],
+      collator,
+    );
+    expect(grouped.review.map((r) => r.key)).toEqual(["2", "1"]);
+    expect(grouped.failed.map((r) => r.key)).toEqual(["3"]);
+    expect(grouped.takeable.map((r) => r.key)).toEqual(["4"]);
+    expect(grouped.ownEdits).toEqual([]);
+  });
+
+  test("the summary counts checked, current and changed songs", () => {
+    const rows = [
+      row({ key: "1", category: "timing" }),
+      row({ key: "2", category: "localEdited" }),
+      row({ key: "3", outcome: "error", category: undefined, errorCode: "usdbNoSong" }),
+    ];
+    expect(summaryOf(rows, 8)).toEqual({ checked: 11, current: 8, changed: 2, failed: 1 });
   });
 });
 
@@ -185,22 +197,6 @@ describe("wording", () => {
     );
   });
 
-  test("the summary line", () => {
-    expect(
-      factSummary(de, [
-        { code: "notesAdded", count: 38 },
-        { code: "pitchChanged", count: 12 },
-        { code: "gapShift", ms: 65 },
-      ]),
-    ).toBe("+38 Noten · 12 Tonhöhen · GAP +65 ms");
-    expect(factSummary(de, [{ code: "gapShift", ms: -5 }])).toBe("GAP -5 ms");
-    expect(factText(de, { code: "typeChanged", from: "R", to: "F", count: 4 })).toBe(
-      "4 × Rap → Freestyle",
-    );
-    expect(factSummary(de, every, 2)).toBe("+38 Noten · −1 Note · +15 weitere");
-    expect(factSummary(de, undefined)).toBe("");
-  });
-
   test("error codes are worded, unknown ones get the generic text", () => {
     expect(codeText(de, "usdbUndoChangedSince", "usdbSongFailed")).toBe(
       de.errors.code.usdbUndoChangedSince,
@@ -214,25 +210,6 @@ describe("wording", () => {
   });
 });
 
-describe("bulk selection", () => {
-  const shown = [
-    row({ key: "a" }),
-    row({ key: "b", outcome: "error", category: undefined, errorCode: "usdbNoSong" }),
-    row({ key: "c", category: "timing" }),
-  ];
-
-  test("error rows cannot be selected for apply or keep", () => {
-    expect(selectableKeys(shown)).toEqual(["a", "c"]);
-  });
-
-  test("acts only on selected songs of the current filter, without errors", () => {
-    // "x" was selected under another filter; "b" is an error row.
-    const selected = new Set(["a", "b", "x"]);
-    expect(selectedIn(selected, shown)).toEqual(["a"]);
-    expect(selectedIn(new Set(["x"]), shown)).toEqual([]);
-  });
-});
-
 describe("memoised rows", () => {
   test("a reloaded copy is the same row; a new check is not", () => {
     const a = row({ key: "k" });
@@ -242,18 +219,7 @@ describe("memoised rows", () => {
   });
 });
 
-describe("first run reports only", () => {
-  test("unambiguousKeys lists open unambiguous results, no errors or resolved ones", () => {
-    expect(
-      unambiguousKeys([
-        row({ key: "1", unambiguous: true }),
-        row({ key: "2", unambiguous: false }),
-        row({ key: "3", unambiguous: true, outcome: "error" }),
-        row({ key: "4", unambiguous: true, outcome: "resolved" }),
-      ]),
-    ).toEqual(["1"]);
-  });
-
+describe("media reload", () => {
   test("only timing rows that move notes against the audio offer a media reload", () => {
     expect(needsMediaReload(row({ category: "timing", facts: [{ code: "gapShift", ms: 65 }] }))).toBe(true);
     expect(

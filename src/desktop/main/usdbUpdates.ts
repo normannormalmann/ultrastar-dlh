@@ -64,9 +64,11 @@ import type {
   EventChannel,
   EventPayloads,
   UsdbBatchResult,
+  UsdbResultList,
   UsdbResultRow,
   UsdbUpdatesProgress,
 } from "../shared/ipcContract.ts";
+import { removeVideoGapShift } from "../../core/library/videoGapShift.ts";
 import { throttleProgress } from "./progressThrottle.ts";
 
 /** Least time between the starts of two USDB requests. */
@@ -481,7 +483,15 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     if (!stored) throw new CodedError("usdbLocalChanged");
   };
 
-  /** An identical song is settled once its baseline is stored; false if that failed. */
+  /**
+   * Nothing for the user to decide: identical, or gridOnly (the file stays
+   * on its grid, only USDB's version becomes the baseline), whatever the
+   * auto-apply setting says.
+   */
+  const settlesByBaseline = (c: UsdbClassification): boolean =>
+    c.category === "identical" || c.category === "gridOnly";
+
+  /** Such a song is settled once its baseline is stored; false if that failed. */
   const settleIdentical = (
     e: PlacedEntry,
     songDir: string,
@@ -514,6 +524,30 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     songFile: written.songFile,
   });
 
+  /**
+   * What each side changed since the baseline, for a song edited on both:
+   * the panel says "you changed ..., USDB changed ...". The same comparison
+   * as the check, run from the baseline to either side; undefined without a
+   * readable baseline.
+   */
+  const sidesOf = (checked: Checked): UsdbResult["sides"] => {
+    const baseText = checked.baseText;
+    if (checked.classification.category !== "localEdited" || baseText === undefined)
+      return undefined;
+    try {
+      const facts = (text: string) =>
+        classifyUsdbUpdate({ localText: baseText, remoteText: text }).facts;
+      const local = facts(removeVideoGapShift(checked.localText).text);
+      const remote = facts(remoteTextOf(checked.remote));
+      // An unreadable baseline is no side of its own.
+      if ([...local, ...remote].some((f) => f.code === "localUnreadable"))
+        return undefined;
+      return { local, remote };
+    } catch {
+      return undefined;
+    }
+  };
+
   /** The result row a classification turns into. */
   const classifiedResult = (
     key: UsdbResultKey,
@@ -521,16 +555,20 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     checked: Checked,
     outcome: UsdbResult["outcome"],
     errorCode?: string,
-  ): UsdbResult => ({
-    ...resultBase(key, e),
-    outcome,
-    category: checked.classification.category,
-    unambiguous: checked.classification.unambiguous,
-    facts: checked.classification.facts,
-    localRevision: checked.localRevision,
-    remoteRevision: checked.remoteRevision,
-    ...(errorCode ? { errorCode } : {}),
-  });
+  ): UsdbResult => {
+    const sides = sidesOf(checked);
+    return {
+      ...resultBase(key, e),
+      outcome,
+      category: checked.classification.category,
+      unambiguous: checked.classification.unambiguous,
+      facts: checked.classification.facts,
+      ...(sides ? { sides } : {}),
+      localRevision: checked.localRevision,
+      remoteRevision: checked.remoteRevision,
+      ...(errorCode ? { errorCode } : {}),
+    };
+  };
 
   // --- the run --------------------------------------------------------------
 
@@ -768,7 +806,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       return;
     }
     const c = checked.classification;
-    if (c.category === "identical") {
+    if (settlesByBaseline(c)) {
       if (await settleIdentical(e, where.songDir, checked)) await record(classifiedResult(key, e, checked, "resolved"));
       else {
         await record(classifiedResult(key, e, checked, "error", "usdbLocalChanged"));
@@ -836,15 +874,20 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
 
   // --- list and manual actions ---------------------------------------------
 
-  const list = async (): Promise<UsdbResultRow[]> => {
+  /** The open results, and how many checked songs are current (resolved). */
+  const list = async (): Promise<UsdbResultList> => {
     const byKey = entriesByKey();
     const rows: UsdbResultRow[] = [];
+    let current = 0;
     for (const r of (await loadResults(deps.files.results)).values()) {
-      if (r.outcome === "resolved") continue;
+      if (r.outcome === "resolved") {
+        current += 1;
+        continue;
+      }
       const e = byKey.get(r.key);
       rows.push(e ? { ...r, songDir: e.songDir } : r);
     }
-    return rows;
+    return { rows, current };
   };
 
   const applied = (): Promise<UsdbAppliedEntry[]> =>
@@ -916,7 +959,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
 
   /** Records a fresh classification instead of acting on a stale one. */
   const reclassify = async (key: UsdbResultKey, p: Prepared) => {
-    if (p.checked.classification.category === "identical") {
+    if (settlesByBaseline(p.checked.classification)) {
       const stored = await settleIdentical(p.e, p.where.songDir, p.checked);
       await appendResult(
         deps.files.results,

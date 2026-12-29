@@ -507,6 +507,13 @@ export type UsdbResultRow = UsdbResult & {
   songDir?: string;
 };
 
+/** The open results and how many checked songs are current. */
+export type UsdbResultList = {
+  rows: UsdbResultRow[];
+  /** Checked songs with nothing open: unchanged, settled or taken over. */
+  current: number;
+};
+
 /** What a manual apply, keep-local or undo over several songs did. */
 export type UsdbBatchResult = {
   done: number;
@@ -554,7 +561,7 @@ export type UltrastarApi = {
   /** The request in flight may finish; then the run stops, its state kept. */
   usdbUpdatesCancel: () => Promise<void>;
   /** Stored results that are still open; no full texts. */
-  usdbUpdatesList: () => Promise<UsdbResultRow[]>;
+  usdbUpdatesList: () => Promise<UsdbResultList>;
   /** The applied log, oldest first. */
   usdbUpdatesApplied: () => Promise<UsdbAppliedEntry[]>;
   /** Base, local and proposed text of one result key. */

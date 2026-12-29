@@ -1,6 +1,7 @@
 // src/desktop/renderer/components/usdbUpdatesView.ts
-// Pure helpers of the USDB update panel: filters, counts, selection, the
-// applied log as the panel shows it, and the wording of the stored facts.
+// Pure helpers of the USDB update panel: groups by what the user has to do,
+// the summary counts, the applied log as the panel shows it, and the
+// detailed wording of the stored facts (the row sentence: usdbUpdateText.ts).
 import type { ResolvedEntry } from "../../../core/library/migrateEntries.ts";
 import type { UsdbFact } from "../../../core/library/usdbClassify.ts";
 import {
@@ -11,82 +12,68 @@ import type { UsdbAppliedEntry } from "../../../core/library/usdbStore.ts";
 import type { UsdbResultRow } from "../../shared/ipcContract.ts";
 import type { Katalog } from "../i18n/index.tsx";
 
-/** A counter of the panel, which is also its filter. */
-export type UsdbFilter =
-  | "all"
-  | "applied"
-  | "error"
-  | "localEdited"
-  | "gridOnly"
-  | "metadataOnly"
-  | "fixesErrors"
-  | "timing"
-  | "content"
-  | "identical";
+/** What the user has to do with a result: the panel's groups, in order. */
+export type UsdbGroup = "takeable" | "review" | "ownEdits" | "failed";
 
-/** Counters in the order the panel shows them. */
-export const FILTER_ORDER: readonly UsdbFilter[] = [
-  "all",
-  "timing",
-  "content",
-  "localEdited",
-  "gridOnly",
-  "metadataOnly",
-  "fixesErrors",
-  "identical",
-  "error",
-  "applied",
+export const GROUP_ORDER: readonly UsdbGroup[] = [
+  "takeable",
+  "review",
+  "ownEdits",
+  "failed",
 ];
 
-/** The list filter a stored result falls under. */
-const filterOf = (row: UsdbResultRow): UsdbFilter =>
-  row.outcome === "error" ? "error" : (row.category ?? "content");
-
-/** Open results per filter; "all" counts every row, "applied" is the log. */
-export const countByFilter = (
-  rows: readonly UsdbResultRow[],
-  appliedCount: number,
-): Map<UsdbFilter, number> => {
-  const counts = new Map<UsdbFilter, number>([
-    ["all", rows.length],
-    ["applied", appliedCount],
-  ]);
-  for (const row of rows) {
-    const f = filterOf(row);
-    counts.set(f, (counts.get(f) ?? 0) + 1);
-  }
-  return counts;
+/**
+ * The group of a listed result. A refused action (fileLocked, ...) keeps the
+ * song where it was, with its error in the row; a song whose baseline could
+ * not be stored (identical, gridOnly) or that was never classified failed.
+ */
+export const groupOf = (row: UsdbResultRow): UsdbGroup => {
+  const category = row.category;
+  if (
+    row.outcome === "error" &&
+    (!category || category === "identical" || category === "gridOnly")
+  )
+    return "failed";
+  if (category === "localEdited") return "ownEdits";
+  return row.unambiguous === true ? "takeable" : "review";
 };
 
-/** The rows of a filter, sorted by artist and title. */
-export const rowsOf = (
+/** The rows of every group, sorted by artist and title. */
+export const groupRows = (
   rows: readonly UsdbResultRow[],
-  filter: UsdbFilter,
   collator: Intl.Collator,
-): UsdbResultRow[] =>
-  rows
-    .filter((row) => filter === "all" || filterOf(row) === filter)
-    .sort(
-      (a, b) =>
-        collator.compare(a.artist, b.artist) ||
-        collator.compare(a.title, b.title) ||
-        collator.compare(a.key, b.key),
-    );
+): Record<UsdbGroup, UsdbResultRow[]> => {
+  const groups: Record<UsdbGroup, UsdbResultRow[]> = {
+    takeable: [],
+    review: [],
+    ownEdits: [],
+    failed: [],
+  };
+  const sorted = [...rows].sort(
+    (a, b) =>
+      collator.compare(a.artist, b.artist) ||
+      collator.compare(a.title, b.title) ||
+      collator.compare(a.key, b.key),
+  );
+  for (const row of sorted) groups[groupOf(row)].push(row);
+  return groups;
+};
 
-/** Open results the app could take over by itself, for "apply all unambiguous". */
-export const unambiguousKeys = (rows: readonly UsdbResultRow[]): string[] =>
-  rows
-    .filter((row) => row.outcome === "classified" && row.unambiguous === true)
-    .map((row) => row.key);
-
-/** Drops selected keys that are no longer listed (applied, kept, gone). */
-export const pruneSelection = (
-  selected: ReadonlySet<string>,
+/**
+ * The summary line's numbers: every checked song is current (nothing open)
+ * or listed; `changed` are the listed ones with an update to decide on.
+ */
+export const summaryOf = (
   rows: readonly UsdbResultRow[],
-): Set<string> => {
-  const listed = new Set(rows.map((row) => row.key));
-  const kept = new Set([...selected].filter((key) => listed.has(key)));
-  return kept.size === selected.size ? (selected as Set<string>) : kept;
+  current: number,
+): { checked: number; current: number; changed: number; failed: number } => {
+  const failed = rows.filter((row) => groupOf(row) === "failed").length;
+  return {
+    checked: current + rows.length,
+    current,
+    changed: rows.length - failed,
+    failed,
+  };
 };
 
 /** The entry's result key; null without a root assignment or USDB id. */
@@ -180,31 +167,6 @@ export const factText = (t: Katalog, fact: UsdbFact): string => {
       return f.localUnreadable;
   }
 };
-
-/** The short line of a listed song, e.g. "+38 notes · 12 pitches · GAP +65 ms". */
-export const factSummary = (
-  t: Katalog,
-  facts: readonly UsdbFact[] | undefined,
-  max = 4,
-): string => {
-  const texts = (facts ?? []).map((fact) => factText(t, fact));
-  return texts.length > max
-    ? [...texts.slice(0, max), t.usdb.moreFacts(texts.length - max)].join(" · ")
-    : texts.join(" · ");
-};
-
-/** Rows the bulk actions may take: error rows have nothing to apply or keep. */
-export const selectableKeys = (shown: readonly UsdbResultRow[]): string[] =>
-  shown.filter((row) => row.outcome !== "error").map((row) => row.key);
-
-/**
- * The selection the bulk actions act on: only songs of the current filter
- * (all of it, not only the loaded pages), without error rows.
- */
-export const selectedIn = (
-  selected: ReadonlySet<string>,
-  shown: readonly UsdbResultRow[],
-): string[] => selectableKeys(shown).filter((key) => selected.has(key));
 
 /**
  * Whether a reloaded row would render the same: every reload brings new

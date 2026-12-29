@@ -7,9 +7,9 @@ import type {
 } from "../../../core/library/inspect.ts";
 import type { StemFailureReason } from "../../../core/library/stemRun.ts";
 import type { TrashReason } from "../../../core/library/trash.ts";
-import type { UsdbCategory } from "../../../core/library/usdbClassify.ts";
 import type { NoteType } from "../../../core/edit/songTxt.ts";
 import type { IssueGroupKey } from "../components/issueGroups.ts";
+import type { UsdbGroup } from "../components/usdbUpdatesView.ts";
 
 /** The values a library finding carries; see core/library/inspect.ts. */
 type IssueInfo = Pick<
@@ -342,6 +342,10 @@ export const de = {
   },
   settings: {
     title: "Einstellungen",
+    usdbAutoApply:
+      "Updates, die bedenkenlos übernommen werden können, automatisch übernehmen",
+    usdbAutoApplyHint:
+      "Gilt für die USDB-Updates in der Bibliotheksprüfung: kleine Korrekturen wie ein ergänztes Erscheinungsjahr übernimmt die App dann selbst. Jede Übernahme lässt sich rückgängig machen.",
     roots: {
       heading: "Bibliothek",
       hint: "Deine Songs dürfen in mehreren Ordnern liegen, auch auf verschiedenen Festplatten. Entfernen nimmt nur den Ordner aus der Liste, Dateien bleiben unberührt. Nach dem Anschließen einer Festplatte: Heruntergeladen → „Aktualisieren“.",
@@ -814,33 +818,21 @@ export const de = {
     intro:
       "Vergleicht deine Songs mit der aktuellen Fassung auf USDB. Die Prüfung läuft im Hintergrund weiter, auch wenn du den Bereich verlässt.",
     scope:
-      "Geprüft werden die Songs mit USDB-ID, die zum Suchfeld passen; leer heißt alle. Songs, die in den letzten 30 Tagen geprüft wurden, überspringt die Prüfung; „Neu prüfen“ nimmt sie wieder mit.",
+      "Geprüft werden die Songs mit USDB-ID, die zum Suchfeld passen; leer heißt alle. Songs, die in den letzten 30 Tagen schon geprüft wurden, lässt die Prüfung aus – außer mit dem Haken „Auch kürzlich geprüfte Songs“.",
     filterPlaceholder: "USDB-Prüfung eingrenzen (Interpret, Titel) …",
     check: (n: number) => `USDB-Updates prüfen (${n.toLocaleString(LOCALE)})`,
     resume: "Fortsetzen",
     resumeHint: "Macht an der Stelle weiter, an der die Prüfung angehalten wurde.",
     cancel: "Abbrechen",
     cancelling: "Wird nach dem laufenden Abruf beendet …",
-    recheck: "Neu prüfen",
-    recheckHint:
-      "Prüft alle Songs im Umfang erneut, auch die in den letzten 30 Tagen geprüften.",
-    autoApply: "Automatisch übernehmen",
-    autoApplyHint:
-      "Eindeutige Updates (nur Metadaten, behobene Fehler; bei „nur Raster“ merkt sich die App die USDB-Fassung, die Datei bleibt) übernimmt die App sofort. Voreingestellt aus: Dann entsteht nur ein Bericht, und die eindeutigen Fälle lassen sich gesammelt übernehmen.",
-    pendingUnambiguous: (n: number) =>
-      `${n.toLocaleString(LOCALE)} ${n === 1 ? "eindeutiges Update wartet" : "eindeutige Updates warten"} auf dich. Die Prüfung hat nichts geändert.`,
-    applyAllUnambiguous: (n: number) =>
-      `Alle eindeutigen jetzt übernehmen (${n.toLocaleString(LOCALE)})`,
-    alwaysAutoApply: "Künftig immer automatisch übernehmen",
+    recentToo: "Auch kürzlich geprüfte Songs",
+    recentTooHint:
+      "Prüft auch die Songs, die in den letzten 30 Tagen schon geprüft wurden.",
     noSongs: "Im Umfang ist kein Song mit USDB-ID.",
-    progress: (
-      done: number,
-      total: number,
-      autoApplied: number,
-      needsReview: number,
-      errors: number,
-    ) =>
-      `${done.toLocaleString(LOCALE)} von ${total.toLocaleString(LOCALE)} · ${autoApplied.toLocaleString(LOCALE)} automatisch übernommen · ${needsReview.toLocaleString(LOCALE)} zu prüfen · ${errors.toLocaleString(LOCALE)} Fehler`,
+    progress: (done: number, total: number) =>
+      `${done.toLocaleString(LOCALE)} von ${total.toLocaleString(LOCALE)} Songs geprüft`,
+    progressApplied: (n: number) =>
+      `${n.toLocaleString(LOCALE)} automatisch übernommen`,
     skipped: (n: number) =>
       `${n.toLocaleString(LOCALE)} nicht erreichbar, übersprungen`,
     current: (artist: string, title: string) => `Gerade: ${artist} – ${title}`,
@@ -848,53 +840,60 @@ export const de = {
       `Angehalten bei ${done.toLocaleString(LOCALE)} von ${total.toLocaleString(LOCALE)}.`,
     loginRequired:
       "Die USDB-Anmeldung fehlt oder ist abgelaufen, deshalb ist die Prüfung angehalten. Der Punkt „USDB“ in der Seitenleiste zeigt den Stand; die App meldet sich beim nächsten Start neu an. Danach mit „Fortsetzen“ weitermachen – die Prüfung macht an der gespeicherten Stelle weiter.",
-    filterLabel: "Nach Kategorie filtern",
-    filterAll: "Alle offenen",
-    filterErrors: "Fehler",
-    filterApplied: "Übernommen",
+    summary: (checked: number, current: number, changed: number) =>
+      `${checked.toLocaleString(LOCALE)} ${checked === 1 ? "Song" : "Songs"} geprüft · ${current.toLocaleString(LOCALE)} aktuell · ${changed.toLocaleString(LOCALE)} mit Änderungen auf USDB`,
+    allCurrent: "Alles aktuell. Keiner deiner Songs wurde auf USDB geändert.",
     counter: (label: string, n: number) =>
       `${label} (${n.toLocaleString(LOCALE)})`,
-    category: {
-      identical: "Unverändert",
-      localEdited: "Von dir bearbeitet",
-      gridOnly: "Nur Raster",
-      metadataOnly: "Nur Metadaten",
-      fixesErrors: "Behebt Fehler",
-      timing: "Timing geändert",
-      content: "Inhalt geändert",
-    } satisfies Record<UsdbCategory, string>,
-    unambiguous: "eindeutig",
-    unambiguousHint:
-      "Diese Änderung hätte die App mit „Automatisch übernehmen“ selbst übernommen.",
-    empty: "Keine offenen USDB-Updates.",
-    emptyFilter: "In diesem Filter ist nichts offen.",
-    selectAllInFilter: (n: number) =>
-      `Alle im Filter auswählen (${n.toLocaleString(LOCALE)})`,
-    clearSelection: "Auswahl aufheben",
-    selectRow: (artist: string, title: string) => `${artist} – ${title} auswählen`,
-    selected: (n: number) => `${n.toLocaleString(LOCALE)} ausgewählt`,
+    group: {
+      takeable: "Kann übernommen werden",
+      review: "Bitte kurz ansehen",
+      ownEdits: "Du hast den Song selbst geändert",
+      failed: "Konnte nicht geprüft werden",
+    } satisfies Record<UsdbGroup, string>,
+    groupNote: {
+      takeable:
+        "Kleine Korrekturen von USDB. Deine Noten und dein Timing bleiben, wie sie sind.",
+      review:
+        "Größere Änderungen auf USDB. Solange du nichts drückst, bleibt dein Song, wie er ist.",
+      ownEdits:
+        "Dein Song und die Fassung auf USDB haben sich beide geändert. Solange du nichts drückst, bleibt deine Fassung.",
+      failed:
+        "Diese Songs ließen sich nicht mit USDB vergleichen. Die nächste Prüfung versucht es noch einmal.",
+    } satisfies Record<UsdbGroup, string>,
+    recentlyApplied: "Zuletzt übernommen",
+    applyAll: "Alle übernehmen",
+    applyAllHint:
+      "Übernimmt alle Songs dieser Gruppe. Jede Übernahme lässt sich unter „Zuletzt übernommen“ rückgängig machen.",
+    autoApplyOn: "Wird automatisch übernommen",
+    autoApplyOnHint:
+      "Eingeschaltet in den Einstellungen unter „Bibliothek“.",
     apply: "Übernehmen",
-    keepLocal: "Lokale Fassung behalten",
     applyHint:
-      "Ersetzt die Noten und die Kopfzeilen, die USDB hat; lokale Zusatzzeilen und Kopfzeilen, die nur du geändert hast, bleiben. Auch bei geändertem Timing wird nur der Text übernommen; Video und Ton lädt die App nur neu, wenn du das in den Details eines Songs wählst. Bei „nur Raster“ bleibt die Datei, wie sie ist. Die alte Songdatei kommt in den Papierkorb der App.",
-    reloadMedia: "Video und Ton neu laden",
+      "Übernimmt die Fassung von USDB. Deine bisherige Songdatei kommt in den Papierkorb der App; „Rückgängig“ holt sie zurück.",
+    keep: "So lassen",
+    keepHint:
+      "Lässt deinen Song, wie er ist. Erst eine neue Änderung auf USDB erscheint hier wieder.",
+    takeUsdb: "USDB-Fassung nehmen",
+    keepMine: "Meine behalten",
+    confirmTakeUsdb:
+      "Deine eigenen Änderungen an diesem Song gehen dabei verloren (sie landen im Papierkorb).",
+    details: "Details",
+    reloadMedia: "Video und Ton auch neu laden",
     reloadMediaHint:
-      "Das Update verschiebt Noten gegen den Ton. Ohne Haken wird nur der Text übernommen, abgestimmt auf das Video im Ordner. Mit Haken lädt die App das auf USDB verlinkte Video neu und legt die alten Medien in den Papierkorb.",
-    keepLocalHint:
-      "Lässt die Dateien unverändert und merkt sich die USDB-Fassung als Ausgangsstand. Erst eine spätere Änderung auf USDB erscheint wieder.",
+      "Ohne Haken passt die App nur den Text an dein Video an. Mit Haken lädt sie das auf USDB verlinkte Video neu und legt die alten Dateien in den Papierkorb.",
     working: "Wird ausgeführt …",
     busyHint: "Bitte warten, bis die laufende Aktion fertig ist.",
     batchResult: (done: number, reclassified: number, failed: number) =>
       [
         `${done.toLocaleString(LOCALE)} erledigt`,
         reclassified > 0
-          ? `${reclassified.toLocaleString(LOCALE)} inzwischen geändert und neu eingeordnet`
+          ? `${reclassified.toLocaleString(LOCALE)} inzwischen geändert und neu geprüft`
           : "",
         failed > 0 ? `${failed.toLocaleString(LOCALE)} fehlgeschlagen` : "",
       ]
         .filter(Boolean)
         .join(" · "),
-    moreFacts: (n: number) => `+${n.toLocaleString(LOCALE)} weitere`,
     showDetail: (artist: string, title: string) =>
       `Details zu ${artist} – ${title}`,
     loadingDetail: "Die Texte werden von USDB geladen …",
@@ -907,7 +906,6 @@ export const de = {
     proposedVersion: "Vorschlag: so sieht die Datei nach dem Übernehmen aus",
     log: {
       hint: "Rückgängig stellt die alte Songdatei und ersetzte Medien aus dem Papierkorb wieder her – nur, wenn der Song seitdem nicht geändert wurde.",
-      empty: "Noch keine Übernahmen.",
       auto: "automatisch",
       manual: "von Hand",
       undo: "Rückgängig",
@@ -918,6 +916,90 @@ export const de = {
           ? "1 Übernahme wirklich rückgängig machen?"
           : `${n.toLocaleString(LOCALE)} Übernahmen wirklich rückgängig machen?`,
       at: (date: string) => `übernommen ${date}`,
+    },
+    text: {
+      usdbDid: (list: string) => `USDB hat ${list}.`,
+      youDid: (list: string) => `Du hast ${list}.`,
+      headerChanged: (the: string, from: string, to: string) =>
+        `${the} von ${from} auf ${to} geändert`,
+      headerAdded: (the: string, value: string) => `${the} (${value}) ergänzt`,
+      headerRemoved: (the: string) => `${the} entfernt`,
+      headerTouched: (the: string) => `${the} geändert`,
+      earlier: (seconds: string) =>
+        `den Gesangseinsatz um ${seconds} s vorverlegt`,
+      later: (seconds: string) =>
+        `den Gesangseinsatz um ${seconds} s nach hinten verlegt`,
+      timingSeveral: "das Timing an mehreren Stellen angepasst",
+      timingAt: (n: number) =>
+        `das Timing an ${n.toLocaleString(LOCALE)} ${n === 1 ? "Stelle" : "Stellen"} angepasst`,
+      timingChanged: "das Timing geändert",
+      lengths: (n: number) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "Ton" : "Töne"} verlängert oder verkürzt`,
+      lyrics: (n: number) =>
+        `den Text an ${n.toLocaleString(LOCALE)} ${n === 1 ? "Stelle" : "Stellen"} korrigiert`,
+      pitches: (n: number) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "Ton" : "Töne"} geändert`,
+      notesAdded: (n: number) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "Ton" : "Töne"} ergänzt`,
+      notesRemoved: (n: number) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "Ton" : "Töne"} entfernt`,
+      noteTypes: (n: number, from: string, to: string) =>
+        `bei ${n.toLocaleString(LOCALE)} ${n === 1 ? "Ton" : "Tönen"} die Notenart geändert (${from} → ${to})`,
+      lineBreaks: (n: number) =>
+        `die Zeilenumbrüche an ${n.toLocaleString(LOCALE)} ${n === 1 ? "Stelle" : "Stellen"} verschoben`,
+      fixed: (issue: string) => `einen Fehler behoben (${issue})`,
+      more: (n: number) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "weitere Änderung" : "weitere Änderungen"} gemacht`,
+      conflict: (name: string, local: string, remote: string) =>
+        `${name}: bei dir ${local}, auf USDB ${remote}.`,
+      emptyValue: "leer",
+      bothChanged:
+        "Du hast den Song selbst geändert, und auf USDB gibt es eine neue Fassung.",
+      medleyShifts: "Beim Übernehmen verschiebt sich dein Medley-Bereich leicht.",
+      medleyDropped: "Beim Übernehmen fällt dein Medley-Bereich weg.",
+      errorAdded: (issue: string) =>
+        `Achtung: Die Fassung auf USDB hat einen Fehler (${issue}).`,
+      localUnreadable:
+        "Deine Songdatei lässt sich nicht lesen. Die Fassung von USDB würde sie ersetzen.",
+      changedSomehow: "USDB hat den Song geändert.",
+      hint: {
+        timing: "Nur nötig, wenn der Song bei dir nicht synchron läuft.",
+        lyrics: "Übernimm es, wenn du die Korrektur willst.",
+        notes: "Übernimm es, wenn du die neue Fassung willst.",
+        metadata: "Übernimm es, wenn dir die Angaben von USDB lieber sind.",
+      },
+      header: {
+        ARTIST: { name: "Interpret", the: "den Interpreten" },
+        TITLE: { name: "Titel", the: "den Titel" },
+        YEAR: { name: "Erscheinungsjahr", the: "das Erscheinungsjahr" },
+        GENRE: { name: "Genre", the: "das Genre" },
+        LANGUAGE: { name: "Sprache", the: "die Sprache" },
+        EDITION: { name: "Edition", the: "die Edition" },
+        ALBUM: { name: "Album", the: "das Album" },
+        CREATOR: { name: "Ersteller", the: "den Ersteller" },
+        AUTHOR: { name: "Autor", the: "den Autor" },
+        TAGS: { name: "Schlagwörter", the: "die Schlagwörter" },
+        COMMENT: { name: "Kommentar", the: "den Kommentar" },
+        PROVIDEDBY: { name: "Quelle", the: "die Quelle" },
+        VERSION: { name: "Formatversion", the: "die Formatversion" },
+        P1: { name: "Name von Sänger 1", the: "den Namen von Sänger 1" },
+        P2: { name: "Name von Sänger 2", the: "den Namen von Sänger 2" },
+        DUETSINGERP1: { name: "Name von Sänger 1", the: "den Namen von Sänger 1" },
+        DUETSINGERP2: { name: "Name von Sänger 2", the: "den Namen von Sänger 2" },
+        COVER: { name: "Cover", the: "das Cover" },
+        BACKGROUND: { name: "Hintergrundbild", the: "das Hintergrundbild" },
+        VIDEO: { name: "Video", the: "das Video" },
+        START: { name: "Startzeit", the: "die Startzeit" },
+        END: { name: "Endzeit", the: "die Endzeit" },
+        PREVIEWSTART: { name: "Vorschaustart", the: "den Vorschaustart" },
+        MEDLEYSTARTBEAT: { name: "Medley-Anfang", the: "den Medley-Anfang" },
+        MEDLEYENDBEAT: { name: "Medley-Ende", the: "das Medley-Ende" },
+        CALCMEDLEY: { name: "Medley-Erkennung", the: "die Medley-Erkennung" },
+      },
+      unknownHeader: (key: string) => ({
+        name: `„${key}“`,
+        the: `die Angabe „${key}“`,
+      }),
     },
     fact: {
       notesAdded: (n: number) =>
@@ -959,14 +1041,14 @@ export const de = {
     issue: {
       trackedMissing: "Songordner fehlt",
       duplicateEntry: "doppelter Eintrag",
-      endMarkerMissing: "Abschlussmarkierung E fehlt",
-      artistTitleMissing: "ARTIST oder TITLE fehlt",
-      bpmInvalid: "BPM ungültig",
-      gapInvalid: "GAP ungültig",
+      endMarkerMissing: "Song-Ende-Markierung fehlt",
+      artistTitleMissing: "Interpret oder Titel fehlt",
+      bpmInvalid: "Tempoangabe ungültig",
+      gapInvalid: "Startversatz ungültig",
       audioMissing: "AUDIO/MP3 fehlt",
       mediaMissing: "Mediendatei fehlt",
-      noteInvalid: "ungültige Noten",
-      noteOverlap: "überlappende Noten",
+      noteInvalid: "fehlerhafte Töne",
+      noteOverlap: "überlappende Töne",
       unreadable: "Datei nicht lesbar",
       videoGapUnshifted: "Video-Versatz nicht eingerechnet",
       videoGapUnfixable: "Video-Versatz nicht einrechenbar",

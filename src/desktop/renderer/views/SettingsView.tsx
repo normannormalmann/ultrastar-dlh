@@ -21,6 +21,7 @@ import {
   useT,
 } from "../i18n/index.tsx";
 import { COFFEE_URL, GITHUB_URL } from "../supportPrompt.ts";
+import { saveAutoApply, useAutoApply } from "../usdbAutoApply.ts";
 
 const BROWSERS = [
   "edge",
@@ -73,6 +74,27 @@ const updateLabel = (t: Katalog, u: UpdateState): string => {
     default:
       return t.settings.updateNotChecked;
   }
+};
+
+/** Whether the USDB update check takes safe updates over by itself (default off). */
+const UsdbAutoApplySetting: FC = () => {
+  const t = useT();
+  const autoApply = useAutoApply();
+  return (
+    <div style={{ marginBottom: 18, maxWidth: 560 }}>
+      <label className="row-inline" style={{ gap: 6 }}>
+        <input
+          type="checkbox"
+          checked={autoApply}
+          onChange={(e) => saveAutoApply(e.target.checked)}
+        />
+        {t.settings.usdbAutoApply}
+      </label>
+      <p className="muted" style={{ marginTop: 4 }}>
+        {t.settings.usdbAutoApplyHint}
+      </p>
+    </div>
+  );
 };
 
 export const SettingsView: FC<{
@@ -185,6 +207,7 @@ export const SettingsView: FC<{
       <h2>{t.settings.title}</h2>
 
       <LibraryRoots config={initialConfig} />
+      <UsdbAutoApplySetting />
 
       <h3>{t.settings.cookieBrowser}</h3>
       <p className="muted" style={{ maxWidth: 560 }}>

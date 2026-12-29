@@ -21,6 +21,7 @@ import {
 import {
   remoteRevision,
   remoteTextOf,
+  revisionOf,
   sourceSnapshot,
 } from "../../core/library/usdbUpdates.ts";
 import { errorCodeOf } from "../shared/appErrors.ts";
@@ -346,7 +347,7 @@ describe("usdbUpdates run", () => {
     const log = await loadApplied(files().applied);
     expect(log).toMatchObject([{ key: keyOf(a), auto: true, category: "metadataOnly", writtenRevision: "w1" }]);
     expect((await resultOf(a))?.outcome).toBe("resolved");
-    expect(await u.list()).toEqual([]);
+    expect((await u.list()).rows).toEqual([]);
     const last = events.filter((e) => e.channel === "event:usdbUpdatesProgress").at(-2);
     expect(last?.payload).toMatchObject({ autoApplied: 1, done: 1, total: 1 });
   });
@@ -391,7 +392,7 @@ describe("usdbUpdates run", () => {
     const u = make([a], new Map([[1, remoteOf({ genre: "Rock" })]]));
     await u.start({ scope: "all", autoApply: false });
     expect(applies).toEqual([]);
-    const rows = await u.list();
+    const { rows } = await u.list();
     expect(rows).toMatchObject([
       { key: keyOf(a), outcome: "classified", category: "metadataOnly", unambiguous: true, songDir: a.songDir },
     ]);
@@ -767,7 +768,7 @@ describe("usdbUpdates manual actions", () => {
     expect(r).toEqual({ done: 1, reclassified: 0, failed: [] });
     const base = JSON.parse(await readFile(join(a.songDir, "usdbSource.json"), "utf8"));
     expect(base.remoteRevision).toBe(remoteRevision(remoteOf({ genre: "Rock" })));
-    expect(await u.list()).toEqual([]);
+    expect((await u.list()).rows).toEqual([]);
   });
 
   test("a kept version is never applied by a later auto run", async () => {
@@ -779,7 +780,7 @@ describe("usdbUpdates manual actions", () => {
     expect(fetches.map((f) => f.apiId)).toEqual([1]);
     expect(applies).toEqual([]);
     expect(await resultOf(a)).toMatchObject({ outcome: "resolved", category: "identical" });
-    expect(await u.list()).toEqual([]);
+    expect((await u.list()).rows).toEqual([]);
   });
 
   test("a kept musical edit is not listed again", async () => {
@@ -927,7 +928,7 @@ describe("usdbUpdates manual actions", () => {
     const u = make([a], new Map([[1, remoteOf({ genre: "Rock" })]]));
     await u.start({ scope: "all", autoApply: true });
     expect(applies).toEqual([]);
-    expect(await u.list()).toMatchObject([
+    expect((await u.list()).rows).toMatchObject([
       { key: keyOf(a), outcome: "classified", category: "metadataOnly", unambiguous: false },
     ]);
   });
@@ -990,18 +991,49 @@ describe("usdbUpdates pre-release fixes", () => {
     expect(applies.length).toBe(1);
   });
 
-  test("a manual apply of a gridOnly row stores the baseline only", async () => {
+  test("a gridOnly update is settled during the check also without auto apply", async () => {
     const a = await addSong(1);
+    const before = await readFile(join(a.songDir, "song.txt"), "utf8");
     const u = make([a], new Map([[1, finerRemote()]]));
     await u.start({ scope: "all", autoApply: false });
-    expect(await resultOf(a)).toMatchObject({ outcome: "classified", category: "gridOnly", unambiguous: true });
-    const r = await u.apply([keyOf(a)]);
+    expect(applies).toEqual([]);
+    expect(await readFile(join(a.songDir, "song.txt"), "utf8")).toBe(before);
+    expect(await resultOf(a)).toMatchObject({ outcome: "resolved", category: "gridOnly" });
+    const base = JSON.parse(await readFile(join(a.songDir, "usdbSource.json"), "utf8"));
+    expect(base.remoteRevision).toBe(remoteRevision(finerRemote()));
+    expect(await u.list()).toEqual({ rows: [], current: 1 });
+    const last = events.filter((e) => e.channel === "event:usdbUpdatesProgress").at(-2);
+    expect(last?.payload).toMatchObject({ autoApplied: 0, needsReview: 0, errors: 0 });
+  });
+
+  test("a gridOnly row stored by an older check still applies as baseline only", async () => {
+    const a = await addSong(1);
+    const u = make([a], new Map([[1, finerRemote()]]));
+    await appendResult(files().results, {
+      key: keyOf(a),
+      rootId: "r1",
+      relDir: a.relDir!,
+      apiId: 1,
+      artist: a.artist,
+      title: a.title,
+      checkedAt: new Date(clock).toISOString(),
+      outcome: "classified",
+      category: "gridOnly",
+      unambiguous: true,
+      facts: [],
+      localRevision: revisionOf(await readFile(join(a.songDir, "song.txt"))),
+      remoteRevision: remoteRevision(finerRemote()),
+    });
+    const before = await readFile(join(a.songDir, "song.txt"));
+    // Even with the media choice: the file stays, only the baseline is stored.
+    const r = await u.apply([keyOf(a)], { reloadMedia: true });
     expect(r).toEqual({ done: 1, reclassified: 0, failed: [] });
     expect(applies).toEqual([]);
+    expect([...(await readFile(join(a.songDir, "song.txt")))]).toEqual([...before]);
     expect((await resultOf(a))?.outcome).toBe("resolved");
   });
 
-  test("gridOnly never rewrites the song file: auto, bulk and manual apply with media", async () => {
+  test("gridOnly never rewrites the song file, auto apply or not", async () => {
     // A local-only beat header that a rewrite would have to regrid.
     const text = localText().replace("#MP3:video.mp4", "#MEDLEYSTARTBEAT:12\n#MP3:video.mp4");
     const songs = await Promise.all([1, 2, 3].map((id) => addSong(id, text)));
@@ -1014,9 +1046,8 @@ describe("usdbUpdates pre-release fixes", () => {
     });
     await u.start({ scope: "all", autoApply: true });
     await u.start({ scope: "all", autoApply: false });
-    expect(await resultOf(songs[1]!)).toMatchObject({ outcome: "classified", category: "gridOnly" });
-    expect((await u.apply([keyOf(songs[1]!)])).done).toBe(1);
-    expect((await u.apply([keyOf(songs[2]!)], { reloadMedia: true })).done).toBe(1);
+    // Settled by the check itself, auto apply or not.
+    expect(await resultOf(songs[1]!)).toMatchObject({ outcome: "resolved", category: "gridOnly" });
     expect(applies).toEqual([]);
     expect(await loadApplied(files().applied)).toEqual([]);
     for (const [i, s] of songs.entries()) {
@@ -1103,5 +1134,38 @@ describe("usdbUpdates pre-release fixes", () => {
     other = null;
     await u.start({ scope: "all", autoApply: false });
     expect(fetches.length).toBe(1);
+  });
+});
+
+describe("usdbUpdates panel data", () => {
+  test("a song edited on both sides stores what each side changed since the baseline", async () => {
+    // Locally a pitch changed; on USDB the singing starts 250 ms earlier.
+    const pitched = NOTES.map((n, i): Note => (i === 1 ? [n[0], n[1], n[2], 9, n[4]] : n));
+    const a = await withBase(await addSong(1, localText({ notes: pitched })));
+    const u = make([a], new Map([[1, remoteOf({ gap: 750 })]]));
+    await u.start({ scope: "all", autoApply: true });
+    const r = await resultOf(a);
+    expect(r).toMatchObject({ outcome: "classified", category: "localEdited" });
+    expect(r?.sides?.local).toEqual([{ code: "pitchChanged", count: 1 }]);
+    expect(r?.sides?.remote).toContainEqual({ code: "gapShift", ms: -250 });
+  });
+
+  test("a song without baseline stores no sides", async () => {
+    const a = await addSong(1);
+    const u = make([a], new Map([[1, remoteOf({ gap: 750 })]]));
+    await u.start({ scope: "all", autoApply: true });
+    const r = await resultOf(a);
+    expect(r?.category).toBe("timing");
+    expect(r?.sides).toBeUndefined();
+  });
+
+  test("the list counts the songs that are current", async () => {
+    const a = await addSong(1);
+    const b = await withBase(await addSong(2));
+    const u = make([a, b], new Map([[1, remoteOf()], [2, remoteOf({ gap: 750 })]]));
+    await u.start({ scope: "all", autoApply: true });
+    const listed = await u.list();
+    expect(listed.current).toBe(1);
+    expect(listed.rows.map((row) => row.key)).toEqual([keyOf(b)]);
   });
 });

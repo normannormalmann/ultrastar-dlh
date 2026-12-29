@@ -23,6 +23,11 @@ export type UsdbResult = {
   category?: UsdbCategory;
   unambiguous?: boolean;
   facts?: UsdbFact[];
+  /**
+   * localEdited with a readable baseline: what the user (baseline -> local
+   * file) and USDB (baseline -> USDB) each changed, for the panel's wording.
+   */
+  sides?: { local: UsdbFact[]; remote: UsdbFact[] };
   localRevision?: string;
   remoteRevision?: string;
   errorCode?: string;
