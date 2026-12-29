@@ -3,12 +3,12 @@
 // offset is not folded into the timeline yet (core/library/videoGapFix.ts).
 // Electron-free, so it is testable; the wired instance lives in ipc.ts.
 
-import { realpath } from "node:fs/promises";
 import type { LibraryRoot } from "../../core/library/libraryRoots.ts";
 import { fixVideoGap } from "../../core/library/videoGapFix.ts";
+import { locateSongDir } from "../../core/storage/paths.ts";
 import { CodedError, errorCodeOf } from "../shared/appErrors.ts";
 import type { VideoGapFixResult } from "../shared/ipcContract.ts";
-import { insideLibrary, realSongDir } from "./editor.ts";
+import { realSongDir } from "./editor.ts";
 
 export type VideoGapFixDeps = {
   /** The roots reachable at the last library load (state.onlineRootList). */
@@ -32,12 +32,7 @@ export const createVideoGapFix = (deps: VideoGapFixDeps) => {
   ): Promise<{ root: string; songDir: string } | null> => {
     const listed = deps.onlineRoots().map((root) => root.path);
     const real = await realSongDir(listed, songDir);
-    if (!real) return null;
-    for (const path of listed) {
-      const root = await realpath(path).catch(() => null);
-      if (root && insideLibrary(root, real)) return { root, songDir: real };
-    }
-    return null;
+    return real === null ? null : locateSongDir(listed, real);
   };
 
   /** Why song files must not be written right now, or null. */

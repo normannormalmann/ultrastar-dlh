@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Effect } from "effect";
 import envPaths from "env-paths";
@@ -65,3 +65,23 @@ export const resolveDataFilePath = (
     const dir = yield* getCacheDir();
     return join(dir, fileName);
   });
+
+/**
+ * The real path of the first root that holds the real song folder, with
+ * that folder's real path, or null (folder or every such root offline).
+ * Both are real so that the folder's path below the root and the root's
+ * trash work for a root listed through a junction, subst drive or symlink.
+ */
+export const locateSongDir = async (
+  rootPaths: readonly string[],
+  songDir: string,
+): Promise<{ root: string; songDir: string } | null> => {
+  const real = await realpath(songDir).catch(() => null);
+  if (real === null) return null;
+  for (const path of rootPaths) {
+    const root = await realpath(path).catch(() => null);
+    if (root !== null && isWithin(root, real, { strict: true }))
+      return { root, songDir: real };
+  }
+  return null;
+};

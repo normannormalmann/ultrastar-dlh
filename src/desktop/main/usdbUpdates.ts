@@ -56,6 +56,7 @@ import {
 } from "../../core/library/usdbUpdates.ts";
 import { writeJson } from "../../core/storage/atomicFile.ts";
 import { samePath } from "../../core/storage/fsUtil.ts";
+import { locateSongDir } from "../../core/storage/paths.ts";
 import { type AppErrorCode, CodedError, errorCodeOf } from "../shared/appErrors.ts";
 import type {
   EventChannel,
@@ -64,7 +65,6 @@ import type {
   UsdbResultRow,
   UsdbUpdatesProgress,
 } from "../shared/ipcContract.ts";
-import { insideLibrary } from "./editor.ts";
 import { throttleProgress } from "./progressThrottle.ts";
 
 /** Least time between the starts of two USDB requests. */
@@ -331,17 +331,18 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
    * also accepts a folder in another listed root, and usdbApply derives the
    * trash and journal paths from this pairing.
    */
-  const locate = async (
+  const placeOf = async (
     e: ResolvedEntry,
   ): Promise<{ root: string; songDir: string } | null> => {
-    if (!e.rootId || !e.relDir || e.missing || e.offline) return null;
-    const listed = deps.rootPath(e.rootId);
-    if (!listed) return null;
-    const root = await realpath(listed).catch(() => null);
-    if (!root) return null;
+    const listed = e.rootId ? deps.rootPath(e.rootId) : null;
+    if (!listed || !e.relDir) return null;
     const songDir = await deps.resolveDir(e.songDir);
-    return songDir && insideLibrary(root, songDir) ? { root, songDir } : null;
+    return songDir ? locateSongDir([listed], songDir) : null;
   };
+
+  /** placeOf for an entry the last library load found in place. */
+  const locate = (e: ResolvedEntry) =>
+    e.missing || e.offline ? Promise.resolve(null) : placeOf(e);
 
   const isEditorOpen = (e: ResolvedEntry, songDir: string): boolean =>
     deps.editorOpen(e.songDir) || deps.editorOpen(songDir);
@@ -1045,34 +1046,20 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     const logged = await loadApplied(deps.files.applied);
     const results = await loadResults(deps.files.results);
     const entries = deps.entries();
-    // recoverJournal reports real paths; a root may be listed through a
-    // junction, subst drive or symlink.
-    const realRoots = new Map<string, string | null>();
-    const realRootOf = async (rootId: string): Promise<string | null> => {
-      if (!realRoots.has(rootId)) {
-        const listed = deps.rootPath(rootId);
-        realRoots.set(
-          rootId,
-          listed === null ? null : await realpath(listed).catch(() => null),
-        );
+    /** The library entry recoverJournal's real paths belong to. */
+    const entryOf = async (r: RecoveredEntry) => {
+      const root = await realpath(r.root).catch(() => r.root);
+      for (const e of entries) {
+        if (e.apiId !== r.apiId) continue;
+        const where = await placeOf(e);
+        if (where && samePath(where.root, root) && samePath(where.songDir, r.songDir))
+          return e;
       }
-      return realRoots.get(rootId) ?? null;
+      return null;
     };
-    const recoveredRoot = async (root: string) =>
-      realpath(root).catch(() => root);
     let changed = false;
     for (const r of finished) {
-      const root = await recoveredRoot(r.root);
-      const e = await (async () => {
-        for (const e of entries) {
-          if (e.apiId !== r.apiId || !e.rootId || !e.relDir) continue;
-          const real = await realRootOf(e.rootId);
-          if (real === null || !samePath(real, root)) continue;
-          const dir = await deps.resolveDir(e.songDir);
-          if (dir && samePath(dir, r.songDir)) return e;
-        }
-        return null;
-      })();
+      const e = await entryOf(r);
       if (!e) continue;
       const key = resultKey(e.rootId as string, e.relDir as string, e.apiId);
       if (logged.some((a) => a.key === key && a.writtenRevision === r.writtenRevision))

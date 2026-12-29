@@ -24,7 +24,6 @@ import {
   lstat,
   readdir,
   readFile,
-  realpath,
   rename,
   rm,
 } from "node:fs/promises";
@@ -58,7 +57,7 @@ import {
   samePath,
   slashed,
 } from "../storage/fsUtil.ts";
-import { isWithin } from "../storage/paths.ts";
+import { locateSongDir } from "../storage/paths.ts";
 import {
   listTrash,
   moveToTrash,
@@ -743,33 +742,6 @@ const hasTextOp = async (root: string, ids: string[]): Promise<boolean> =>
   (await listTrash(root)).some((o) => o.reason === "usdbText" && ids.includes(o.id));
 
 /**
- * The real path of the root that contains the real song folder, with that
- * folder's real path, or null. Both are real so that relDir and the trash
- * work for a root listed through a junction, subst drive or symlink.
- */
-const rootOf = async (
-  roots: string[],
-  songDir: string,
-): Promise<{ root: string; songDir: string } | null> => {
-  let real: string;
-  try {
-    real = await realpath(songDir);
-  } catch {
-    return null;
-  }
-  for (const root of roots) {
-    try {
-      const realRoot = await realpath(root);
-      if (isWithin(realRoot, real, { strict: true }))
-        return { root: realRoot, songDir: real };
-    } catch {
-      // Offline root.
-    }
-  }
-  return null;
-};
-
-/**
  * Rolls back ("started") or finishes ("written") every open journal entry
  * whose song folder lies in one of `roots`. Others (an offline drive) stay
  * for a later start, as do entries whose recovery fails (logged). Returns
@@ -783,7 +755,7 @@ export const recoverJournal = async (
   const entries = await serializeFile(journalFile, () => readJournal(journalFile));
   const settled: RecoveredEntry[] = [];
   for (const entry of entries) {
-    const found = await rootOf(roots, entry.songDir);
+    const found = await locateSongDir(roots, entry.songDir);
     if (!found) continue;
     const { root } = found;
     // The journal keeps the entry as written; the work uses real paths.
