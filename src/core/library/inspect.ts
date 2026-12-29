@@ -7,6 +7,7 @@ import {
   resolveSongFileIn,
 } from "../edit/songFile.ts";
 import { headerValue, parseSongTxt, type SongTxt } from "../edit/songTxt.ts";
+import { pathKey } from "../storage/fsUtil.ts";
 import { isWithin } from "../storage/paths.ts";
 import { isTrashDir } from "./trash.ts";
 import { applyVideoGapShift, pendingVideoGap } from "./videoGapShift.ts";
@@ -125,8 +126,7 @@ export const safeSongFile = async (
   }
 };
 
-export const pathKey = (path: string): string =>
-  process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path);
+export { pathKey };
 const duplicateKey = (text: string): string =>
   text
     .normalize("NFKC")

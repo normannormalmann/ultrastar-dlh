@@ -29,9 +29,16 @@ import {
   rmdir,
   unlink,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { codedError } from "../codedError.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
+import {
+  errnoCode,
+  isFree,
+  isLockError,
+  lstatOrNull,
+  relativeSlashed,
+} from "../storage/fsUtil.ts";
 import { isWithin } from "../storage/paths.ts";
 
 export const TRASH_DIR = ".dlh-papierkorb";
@@ -105,26 +112,6 @@ const opDir = (root: string, id: string): string => {
 
 /** Operations of this process that are still moving; listTrash leaves them alone. */
 const inFlight = new Set<string>();
-
-const errnoCode = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
-const isLock = (error: unknown) =>
-  ["EBUSY", "EPERM", "EACCES"].includes(errnoCode(error) ?? "");
-
-/** True for the errnos of a file another program holds open (Windows) or may not be changed. */
-export const isLockError = isLock;
-
-const isFree = (path: string): Promise<boolean> =>
-  lstat(path).then(
-    () => false,
-    (error) => errnoCode(error) === "ENOENT",
-  );
-
-/** lstat, or null when nothing is there. Other errors are thrown. */
-const lstatOrNull = (path: string) =>
-  lstat(path).catch((error) => {
-    if (errnoCode(error) === "ENOENT") return null;
-    throw error;
-  });
 
 /**
  * True when the real path of the target's deepest existing ancestor (the
@@ -203,9 +190,6 @@ const validOnDisk = async (root: string, op: StoredOp): Promise<boolean> => {
   return true;
 };
 
-/** Moves an unreadable file aside so nothing in it is lost. */
-const setAside = (path: string, aside: string) => fsRename(path, aside);
-
 /** Entries quarantined so far. A broken file is set aside; read errors other than a missing file are thrown. */
 const readInvalid = async (root: string): Promise<unknown[]> => {
   const path = join(trashDir(root), INVALID);
@@ -222,7 +206,7 @@ const readInvalid = async (root: string): Promise<unknown[]> => {
   } catch {
     // Set aside below.
   }
-  await setAside(path, join(trashDir(root), `trash.invalid.broken-${Date.now()}.json`));
+  await fsRename(path, join(trashDir(root), `trash.invalid.broken-${Date.now()}.json`));
   return [];
 };
 
@@ -249,7 +233,7 @@ const readIndex = async (root: string): Promise<Index> => {
     if (!Array.isArray(value)) {
       // A broken index is set aside, not overwritten: the files stay in their
       // operation folders and the old index can still be read by hand.
-      await setAside(indexPath(root), `${indexPath(root)}.broken-${Date.now()}`);
+      await fsRename(indexPath(root), `${indexPath(root)}.broken-${Date.now()}`);
       value = [];
     }
   }
@@ -297,7 +281,7 @@ const publicOp = ({ status: _status, ...op }: StoredOp): TrashOp => op;
 /** Root-relative `/` path, or null when the path is not inside the root. */
 const relativeTo = (root: string, path: string): string | null => {
   if (!isWithin(root, path, { strict: true })) return null;
-  return normalizeFrom(relative(root, path).split(sep).join("/"));
+  return normalizeFrom(relativeSlashed(root, path));
 };
 
 const storedName = (from: string): string => {
@@ -465,7 +449,7 @@ export const moveToTrash = async (
         result: undefined,
       }));
       if (stranded.length === 0) await dropEmptyOpDir(root, id);
-      throw isLock(error) ? codedError("fileLocked") : error;
+      throw isLockError(error) ? codedError("fileLocked") : error;
     }
     await updateIndex(root, async (ops) => ({
       ops: ops.map((o) => (o.id === id ? { ...o, status: "done" as const } : o)),
@@ -521,7 +505,7 @@ export const restoreTrash = (
           await fs.rename(abs(root, done.from), abs(root, done.stored)).catch(() => {});
         if (errnoCode(error) === "EEXIST")
           return { ops, result: { restored: 0, blocked: [item.from] } };
-        throw isLock(error) ? codedError("fileLocked") : error;
+        throw isLockError(error) ? codedError("fileLocked") : error;
       }
     }
     await removeOpFiles(root, op, foreign, removeTree);
@@ -578,7 +562,7 @@ export const deleteTrash = async (
   });
   if (!failure) return;
   const { error } = failure;
-  throw isLock(error) && errnoCode(error) !== "EACCES"
+  throw isLockError(error) && errnoCode(error) !== "EACCES"
     ? codedError("fileLocked")
     : error;
 };

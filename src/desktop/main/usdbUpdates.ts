@@ -61,6 +61,7 @@ import {
   serializeFile,
   writeJson,
 } from "../../core/storage/atomicFile.ts";
+import { samePath } from "../../core/storage/fsUtil.ts";
 import { type AppErrorCode, CodedError, errorCodeOf } from "../shared/appErrors.ts";
 import type {
   EventChannel,
@@ -1194,6 +1195,3 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     shutdown,
   };
 };
-
-const samePath = (a: string, b: string): boolean =>
-  process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;

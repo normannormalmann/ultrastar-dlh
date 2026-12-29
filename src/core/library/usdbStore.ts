@@ -5,6 +5,7 @@
 
 import { appendFile, open, readFile } from "node:fs/promises";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
+import { errnoCode } from "../storage/fsUtil.ts";
 import type { UsdbCategory, UsdbFact } from "./usdbClassify.ts";
 
 /** `${rootId}/${relDir}#${apiId}`, lower-case, relDir with "/". */
@@ -56,7 +57,7 @@ const endsMidLine = async (file: string): Promise<boolean> => {
   try {
     handle = await open(file, "r");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    if (errnoCode(error) === "ENOENT") return false;
     throw error;
   }
   try {
@@ -152,7 +153,7 @@ export const loadApplied = (file: string): Promise<UsdbAppliedEntry[]> =>
     try {
       text = await readFile(file, "utf8");
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      if (errnoCode(error) === "ENOENT") return [];
       throw error;
     }
     const entries = new Map<string, UsdbAppliedEntry>();

@@ -1,0 +1,61 @@
+// src/core/storage/fsUtil.ts
+// Small file-system helpers the library modules share (trash, USDB apply,
+// video gap repair, logs), so each answers "is it there", "which errno" and
+// "the same path" the same way.
+
+import { lstat, readFile } from "node:fs/promises";
+import { relative, resolve, sep } from "node:path";
+
+/** The errno code of a file-system error ("ENOENT", ...), if any. */
+export const errnoCode = (error: unknown): string | undefined =>
+  (error as NodeJS.ErrnoException | null | undefined)?.code;
+
+/** True for the errnos of a file another program holds open (Windows) or may not be changed. */
+export const isLockError = (error: unknown): boolean =>
+  ["EBUSY", "EPERM", "EACCES"].includes(errnoCode(error) ?? "");
+
+/** True if a regular file (not a link) is at `path`. */
+export const isFile = (path: string): Promise<boolean> =>
+  lstat(path).then(
+    (info) => info.isFile(),
+    () => false,
+  );
+
+/** True if nothing is at `path`; any other lstat error counts as taken. */
+export const isFree = (path: string): Promise<boolean> =>
+  lstat(path).then(
+    () => false,
+    (error) => errnoCode(error) === "ENOENT",
+  );
+
+/** lstat, or null when nothing is there. Other errors are thrown. */
+export const lstatOrNull = (path: string) =>
+  lstat(path).catch((error) => {
+    if (errnoCode(error) === "ENOENT") return null;
+    throw error;
+  });
+
+/** The file's bytes, or null when it does not exist. Other errors are thrown. */
+export const readOrNull = async (path: string): Promise<Buffer | null> => {
+  try {
+    return await readFile(path);
+  } catch (error) {
+    if (errnoCode(error) === "ENOENT") return null;
+    throw error;
+  }
+};
+
+/** A path with "/" instead of the platform separator. */
+export const slashed = (path: string): string => path.split(sep).join("/");
+
+/** `path` relative to `from`, with "/". */
+export const relativeSlashed = (from: string, path: string): string =>
+  slashed(relative(from, path));
+
+/** Comparison key of a path: resolved, case-insensitive on Windows. */
+export const pathKey = (path: string): string =>
+  process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path);
+
+/** True if both paths name the same place (pathKey). */
+export const samePath = (a: string, b: string): boolean =>
+  pathKey(a) === pathKey(b);

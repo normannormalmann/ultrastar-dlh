@@ -6,8 +6,8 @@
 // from there (restoreVideoGapFix). usdbSource.json stays as it is: it holds the USDB text, which
 // the update run compares without the shift.
 
-import { lstat, readFile, rm } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { codedMessage } from "../codedError.ts";
 import {
   decodeSongBytes,
@@ -15,6 +15,7 @@ import {
   songFileName,
 } from "../edit/songFile.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
+import { isFile, relativeSlashed } from "../storage/fsUtil.ts";
 import { safeSongFile } from "./inspect.ts";
 import {
   listTrash,
@@ -69,7 +70,7 @@ export const fixVideoGap = async (
 
     const ts = (req.now?.() ?? new Date()).getTime();
     const copyPath = join(songDir, `${name}.${ts}.old`);
-    const relDir = relative(root, songDir).split(sep).join("/");
+    const relDir = relativeSlashed(root, songDir);
     await atomicWrite(copyPath, oldBytes);
     try {
       await atomicWrite(songPath, newBytes);
@@ -121,11 +122,7 @@ export const restoreVideoGapFix = async (
     return restoreTrash(root, opId, fs);
   const songPath = join(root, ...item.from.split("/"));
   return serializeFile(songPath, async () => {
-    const present = await lstat(songPath).then(
-      (info) => info.isFile(),
-      () => false,
-    );
-    if (!present) return restoreTrash(root, opId, fs);
+    if (!(await isFile(songPath))) return restoreTrash(root, opId, fs);
     const current = await moveToTrash(root, { reason: "videoGapFix", song: op.song }, [
       songPath,
     ]);

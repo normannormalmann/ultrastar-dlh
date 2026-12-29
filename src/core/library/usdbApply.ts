@@ -28,7 +28,7 @@ import {
   rename,
   rm,
 } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import type { ParsedLyrics } from "../api/usdb/lyrics.ts";
 import { codedError, codedMessage } from "../codedError.ts";
 import {
@@ -46,9 +46,17 @@ import {
   type SongTxt,
 } from "../edit/songTxt.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
+import {
+  errnoCode,
+  isFile,
+  isLockError,
+  readOrNull,
+  relativeSlashed,
+  samePath,
+  slashed,
+} from "../storage/fsUtil.ts";
 import { isWithin } from "../storage/paths.ts";
 import {
-  isLockError,
   listTrash,
   moveToTrash,
   restoreTrash,
@@ -194,33 +202,6 @@ class RollbackIncomplete extends Error {
   }
 }
 
-const errnoCode = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
-
-const isFile = (path: string): Promise<boolean> =>
-  lstat(path).then(
-    (info) => info.isFile(),
-    () => false,
-  );
-
-const readOrNull = async (path: string): Promise<Buffer | null> => {
-  try {
-    return await readFile(path);
-  } catch (error) {
-    if (errnoCode(error) === "ENOENT") return null;
-    throw error;
-  }
-};
-
-const slashed = (path: string) => path.split(sep).join("/");
-
-const relDirOf = (root: string, songDir: string) =>
-  slashed(relative(root, songDir));
-
-const sameFile = (a: string, b: string) =>
-  process.platform === "win32"
-    ? resolve(a).toLowerCase() === resolve(b).toLowerCase()
-    : resolve(a) === resolve(b);
-
 /**
  * Existing regular files behind the header keys, inside the song folder,
  * without the song file and without the paths in `skip`.
@@ -235,8 +216,8 @@ const filesBehind = async (
   const found: string[] = [];
   for (const key of keys) {
     const path = mediaInside(songDir, headerValue(song, key));
-    if (!path || sameFile(path, join(songDir, songFile))) continue;
-    if ([...skip, ...found].some((p) => sameFile(p, path))) continue;
+    if (!path || samePath(path, join(songDir, songFile))) continue;
+    if ([...skip, ...found].some((p) => samePath(p, path))) continue;
     if (await isFile(path)) found.push(path);
   }
   return found;
@@ -256,7 +237,7 @@ const filesOfOtherSongs = async (
   for (const entry of entries) {
     const name = entry.name;
     if (!entry.isFile() || !name.toLowerCase().endsWith(".txt")) continue;
-    if (sameFile(join(songDir, name), join(songDir, songFile))) continue;
+    if (samePath(join(songDir, name), join(songDir, songFile))) continue;
     let bytes: Buffer;
     try {
       bytes = await readFile(join(songDir, name));
@@ -340,7 +321,7 @@ const readJournal = async (file: string): Promise<ApplyJournalEntry[]> => {
 };
 
 const sameEntry = (a: ApplyJournalEntry, b: ApplyJournalEntry) =>
-  sameFile(a.songDir, b.songDir) && a.oldCopy === b.oldCopy;
+  samePath(a.songDir, b.songDir) && a.oldCopy === b.oldCopy;
 
 /** Read-modify-write; never calls writeJson inside, which would wait on itself. */
 const changeJournal = (
@@ -479,13 +460,13 @@ const applyLocked = async (
     media = await filesBehind(songDir, songFile, local, MEDIA_KEYS);
     // A stray video.mp4 would be replaced by the new one: it goes too.
     const stray = join(songDir, VIDEO_FILE);
-    if (!media.some((p) => sameFile(p, stray)) && (await isFile(stray)))
+    if (!media.some((p) => samePath(p, stray)) && (await isFile(stray)))
       media.push(stray);
     stems = await filesBehind(songDir, songFile, local, STEM_KEYS, media);
     // Another song file of the folder still plays these: trashing them would
     // break it. The user decides (text only, or tidy the folder first).
     const shared = await filesOfOtherSongs(songDir, songFile);
-    if ([...media, ...stems].some((p) => shared.some((s) => sameFile(s, p))))
+    if ([...media, ...stems].some((p) => shared.some((s) => samePath(s, p))))
       throw codedError("usdbMediaShared");
     const free = await deps.freeBytes(songDir);
     if (free !== null) {
@@ -505,7 +486,7 @@ const applyLocked = async (
     (await readOrNull(baselinePath))?.toString("utf8") ?? null;
   const ctx: Moved = {
     root,
-    song: { artist: req.artist, title: req.title, relDir: relDirOf(root, songDir) },
+    song: { artist: req.artist, title: req.title, relDir: relativeSlashed(root, songDir) },
     songFile,
     trashFs: deps.trashFs,
   };
@@ -611,7 +592,7 @@ const journalFiles = async (songDir: string, songFile: string, names: string[]) 
   const found: string[] = [];
   for (const name of names) {
     const path = mediaInside(songDir, name);
-    if (path && !sameFile(path, join(songDir, songFile)) && (await isFile(path)))
+    if (path && !samePath(path, join(songDir, songFile)) && (await isFile(path)))
       found.push(path);
   }
   return found;
@@ -645,7 +626,7 @@ const rollBackStarted = async (root: string, entry: ApplyJournalEntry) => {
             song: {
               artist: entry.artist,
               title: entry.title,
-              relDir: relDirOf(root, songDir),
+              relDir: relativeSlashed(root, songDir),
             },
             songFile,
           },
@@ -709,7 +690,7 @@ const finishWritten = async (
   persist: (trashOpIds: string[]) => Promise<void>,
 ): Promise<{ outcome: "finished" | "conflict"; trashOpIds: string[] }> => {
   const { songDir } = entry;
-  const relDir = relDirOf(root, songDir);
+  const relDir = relativeSlashed(root, songDir);
   const trashOpIds = [...(entry.trashOpIds ?? [])];
   const songFile = entry.songFile;
   const ctx: Moved = {
@@ -735,7 +716,7 @@ const finishWritten = async (
     const shared =
       !started &&
       (await filesOfOtherSongs(songDir, songFile)).some((s) =>
-        [...media, ...stems, videoPath].some((p) => sameFile(s, p)),
+        [...media, ...stems, videoPath].some((p) => samePath(s, p)),
       );
     if (shared) {
       // Only the new video arrives, and only into a free name; else it goes.
@@ -743,7 +724,7 @@ const finishWritten = async (
       else if (entry.tempVideo) await removeTempVideo(songDir, entry.tempVideo);
     } else if (!conflict || started) {
       const stray = join(songDir, VIDEO_FILE);
-      if (!media.some((p) => sameFile(p, stray)) && (await isFile(stray)))
+      if (!media.some((p) => samePath(p, stray)) && (await isFile(stray)))
         media.push(stray);
       const prior = [...trashOpIds];
       trashOpIds.push(
@@ -880,7 +861,7 @@ export const undoUsdbApply = (
     // Without the old text the folder would end up without its song file.
     if (!ops.some((o) => o.reason === "usdbText"))
       throw new Error(`The old song file of this update is not in the trash: ${songDir}`);
-    const song = { ...ops[0]!.song, relDir: relDirOf(root, songDir) };
+    const song = { ...ops[0]!.song, relDir: relativeSlashed(root, songDir) };
 
     const inTheWay: string[] = [];
     if (ops.some((o) => o.reason === "usdbMedia")) {
@@ -897,8 +878,8 @@ export const undoUsdbApply = (
       for (const item of op.items) {
         const origin = join(root, ...item.from.split("/"));
         // The old text goes back where the current one is moved away from.
-        if (op.reason === "usdbText" || sameFile(origin, songPath)) continue;
-        if (!inTheWay.some((p) => sameFile(p, origin)) && (await isFile(origin)))
+        if (op.reason === "usdbText" || samePath(origin, songPath)) continue;
+        if (!inTheWay.some((p) => samePath(p, origin)) && (await isFile(origin)))
           inTheWay.push(origin);
       }
 
