@@ -374,3 +374,20 @@ Reihenfolge: nach Task 15, vor Task 11.
 **Tests:** Ordner mit nur „Interpret - Titel.txt“ wird gefunden, geprüft, im Editor geladen/gespeichert, per USDB aktualisiert und rückgängig gemacht, ohne dass der Name sich ändert; `song.txt` neben anderer `.txt` gewinnt; zwei gültige `.txt` → `songFileAmbiguous`; `readme.txt` ohne Kopf zählt nicht.
 
 **Commit:** `feat(library): find song files by content, not only song.txt (#56)`
+
+---
+
+## Nachtrag 3 (29.12.): Panel nach Handlungsbedarf (Task 17)
+
+Spec: `docs/superpowers/specs/2026-12-29-usdb-panel-redesign-design.md` (User-Freigabe 29.12., vor dem Release).
+
+### Task 17: USDB-Panel nach Handlungsbedarf
+
+**Files:** `src/desktop/renderer/components/UsdbUpdatesPanel.tsx`, `usdbUpdatesView.ts` (+test), new pure module `usdbUpdateText.ts` (+test) next to it, the settings view that holds other library options, `src/desktop/main/usdbUpdates.ts` (grid-only settled during the check), `i18n/de.ts`/`en.ts`/`es.ts`, `docs/TUTORIAL*.md` chapter 11, README* if they name the old categories.
+
+- [ ] Test first: `groupOf(result)` maps each result to `takeable | review | ownEdits | failed` as in the spec's table; grid-only never reaches the panel (main settles it like identical, regardless of auto-apply), with a main test.
+- [ ] Test first: the sentence builder turns facts into one plain sentence per row (header names in words, timing as "Gesangseinsatz um X s früher/später" or "an N Stellen", syllables, pitches, max 3 items + "und N weitere"), self-edited rows split into "Bei dir" / "Auf USDB", header conflicts as "bei dir X, auf USDB Y"; all three languages via `t`.
+- [ ] Panel: summary line, empty state, three groups + collapsed failed / recently applied, two buttons per row, confirmation for "USDB-Fassung nehmen", Details toggle holding facts, proposal and the media-reload checkbox, plain error sentences in the row; remove filter chips, select-all and the pending notice.
+- [ ] Settings: auto-apply toggle moved there (same stored key, default off); panel shows a quiet line when it is on. "Neu prüfen" becomes the checkbox "Auch kürzlich geprüfte Songs".
+- [ ] Docs de/en/es; screenshots if the docs show the panel.
+- [ ] `bun run test`, `bun x tsc --noEmit -p .`, `bun run desktop:build`; commit(s) `feat(usdb): panel sorted by what to do`.
