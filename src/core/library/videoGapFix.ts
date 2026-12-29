@@ -16,7 +16,7 @@ import {
   safeSongFile,
 } from "../edit/songFile.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
-import { isFile, relativeSlashed } from "../storage/fsUtil.ts";
+import { isFile, readOrNull, relativeSlashed } from "../storage/fsUtil.ts";
 import {
   copyToTrash,
   deleteTrash,
@@ -130,15 +130,21 @@ export const restoreVideoGapFix = async (
   const songPath = join(root, ...item.from.split("/"));
   return serializeFile(songPath, async () => {
     if (!(await isFile(songPath))) return restoreTrash(root, opId, fs);
+    const before = await readFile(songPath);
     const current = await copyToTrash(
       root,
       { reason: "videoGapFix", song: op.song },
       songPath,
     );
-    const dropCopy = () => deleteTrash(root, [current.id]).catch(() => {});
+    // The copy goes again only while the song file still holds exactly what
+    // was copied; once anything replaced it, the copy is all that is left.
+    const dropCopy = async () => {
+      const now = await readOrNull(songPath).catch(() => null);
+      if (now?.equals(before)) await deleteTrash(root, [current.id]).catch(() => {});
+    };
     let result: { restored: number; blocked: string[] };
     try {
-      result = await restoreTrashOver(root, opId, fs);
+      result = await restoreTrashOver(root, opId, songPath, fs);
     } catch (error) {
       await dropCopy();
       throw error;

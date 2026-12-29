@@ -41,6 +41,7 @@ import {
   codeFsError,
   lstatOrNull,
   relativeSlashed,
+  samePath,
 } from "../storage/fsUtil.ts";
 import { isWithin } from "../storage/paths.ts";
 
@@ -80,6 +81,8 @@ export type TrashFs = {
   rename: (from: string, to: string) => Promise<void>;
   place?: (from: string, to: string) => Promise<void>;
   replace?: (from: string, to: string) => Promise<void>;
+  /** Removes an operation folder after restoreTrashOver (default: rm -r). */
+  removeDir?: (path: string) => Promise<void>;
 };
 
 /** Removes a folder with its content; injectable for tests. */
@@ -530,15 +533,19 @@ export const copyToTrash = async (
 
 /**
  * The second half of a song file swap: the single file of an operation goes
- * back over the file now at its origin (a regular file inside the root, else
- * `blocked`). It is copied over the origin in one rename, and only then does
- * the operation leave the trash: a crash in between leaves the restored text
- * in the folder and a duplicate in the trash, never a folder without its
- * song file. `restored: 0` when the stored file is gone; nothing changes.
+ * back over the file now at its origin. The origin must be `target` (the
+ * song file the caller means; another origin is `blocked` and nothing is
+ * touched) and a regular file inside the root. The stored file is copied
+ * over it in one rename, and only then does the operation leave the trash:
+ * a crash in between leaves the restored text in the folder and a duplicate
+ * in the trash, never a folder without its song file. Once the copy is in
+ * place the restore counts: a failing cleanup only leaves the duplicate
+ * listed. `restored: 0` when the stored file is gone; nothing changes.
  */
 export const restoreTrashOver = (
   root: string,
   opId: string,
+  target: string,
   fs: TrashFs = { rename: fsRename },
 ): Promise<{ restored: number; blocked: string[] }> =>
   updateIndex(root, async (ops, foreign) => {
@@ -549,7 +556,11 @@ export const restoreTrashOver = (
     if (op.items.length !== 1 || !item)
       throw new Error(`Not a single-file trash operation: ${opId}`);
     const origin = abs(root, item.from);
-    if (!(await isFile(origin)) || !(await isInside(root, origin)))
+    if (
+      !samePath(origin, target) ||
+      !(await isFile(origin)) ||
+      !(await isInside(root, origin))
+    )
       return { ops, result: { restored: 0, blocked: [item.from] } };
     const stored = abs(root, item.stored);
     if (!(await isFile(stored))) return { ops, result: { restored: 0, blocked: [] } };
@@ -558,11 +569,17 @@ export const restoreTrashOver = (
     } catch (error) {
       throw codeFsError(error);
     }
-    await removeOpFiles(root, op, foreign, removeTree);
-    return {
-      ops: ops.filter((o) => o.id !== opId),
-      result: { restored: 1, blocked: [] },
-    };
+    const result = { restored: 1, blocked: [] };
+    try {
+      await removeOpFiles(root, op, foreign, fs.removeDir ?? removeTree);
+    } catch {
+      const rest = await leftover(root, op).catch(() => op);
+      return {
+        ops: ops.flatMap((o) => (o.id !== opId ? [o] : rest ? [rest] : [])),
+        result,
+      };
+    }
+    return { ops: ops.filter((o) => o.id !== opId), result };
   });
 
 /** What is left of an operation after a failed removal, or null if nothing. */

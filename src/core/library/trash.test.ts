@@ -664,7 +664,7 @@ test("copyToTrash keeps the file; restoreTrashOver copies the old text over it",
   expect(old.items.map((i) => i.from)).toEqual(["A - T/song.txt"]);
 
   await writeFile(songPath, "NEWER");
-  expect(await restoreTrashOver(root, old.id)).toEqual({ restored: 1, blocked: [] });
+  expect(await restoreTrashOver(root, old.id, songPath)).toEqual({ restored: 1, blocked: [] });
   expect(await readFile(songPath, "utf8")).toBe("#ARTIST:A\n#TITLE:T\n");
   expect(await listTrash(root)).toEqual([]);
   expect((await readdir(dir)).sort()).toEqual(["audio.mp3", "song.txt", "video.mp4"]);
@@ -681,12 +681,12 @@ test("restoreTrashOver is blocked when the origin is not a file, and a failed co
       throw Object.assign(new Error("busy"), { code: "EBUSY" });
     },
   };
-  await expect(restoreTrashOver(root, op.id, failing)).rejects.toThrow("US_ERR:fileLocked");
+  await expect(restoreTrashOver(root, op.id, songPath, failing)).rejects.toThrow("US_ERR:fileLocked");
   expect(await readFile(songPath, "utf8")).toBe("NEWER");
   expect((await listTrash(root)).map((o) => o.id)).toEqual([op.id]);
 
   await rm(songPath);
-  expect(await restoreTrashOver(root, op.id)).toEqual({ restored: 0, blocked: ["A - T/song.txt"] });
+  expect(await restoreTrashOver(root, op.id, songPath)).toEqual({ restored: 0, blocked: ["A - T/song.txt"] });
   expect((await listTrash(root)).map((o) => o.id)).toEqual([op.id]);
 });
 
@@ -702,4 +702,34 @@ test("a denied access on restore and on delete is reported the same way", async 
   await expect(deleteTrash(root, [op.id], { removeDir: denied })).rejects.toThrow(
     "US_ERR:trashAccessDenied",
   );
+});
+
+test("restoreTrashOver refuses an operation whose origin is not the expected file", async () => {
+  const { root, dir } = await library();
+  const op = await copyToTrash(root, { reason: "usdbText", song }, join(dir, "audio.mp3"));
+  await writeFile(join(dir, "audio.mp3"), "NEWER");
+  expect(await restoreTrashOver(root, op.id, join(dir, "song.txt"))).toEqual({
+    restored: 0,
+    blocked: ["A - T/audio.mp3"],
+  });
+  expect(await readFile(join(dir, "audio.mp3"), "utf8")).toBe("NEWER");
+  expect(await readFile(join(dir, "song.txt"), "utf8")).toBe("#ARTIST:A\n#TITLE:T\n");
+  expect((await listTrash(root)).map((o) => o.id)).toEqual([op.id]);
+});
+
+test("restoreTrashOver reports the restore when only the cleanup after the copy fails", async () => {
+  const { root, dir } = await library();
+  const songPath = join(dir, "song.txt");
+  const op = await copyToTrash(root, { reason: "usdbText", song }, songPath);
+  await writeFile(songPath, "NEWER");
+  const fs = {
+    rename: async () => {},
+    removeDir: async () => {
+      throw Object.assign(new Error("busy"), { code: "EBUSY" });
+    },
+  };
+  expect(await restoreTrashOver(root, op.id, songPath, fs)).toEqual({ restored: 1, blocked: [] });
+  expect(await readFile(songPath, "utf8")).toBe("#ARTIST:A\n#TITLE:T\n");
+  // The stored copy that could not be removed stays listed: a duplicate, never a loss.
+  expect((await listTrash(root)).map((o) => o.id)).toEqual([op.id]);
 });

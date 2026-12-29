@@ -187,6 +187,27 @@ test("a failed restore leaves the current song.txt in place", async () => {
   expect((await listTrash(root)).map((o) => o.id)).toEqual([op.id]);
 });
 
+test("a restore that fails after overwriting keeps the copy of the replaced text", async () => {
+  await writeFile(songFile(), song("1000", "2.5"));
+  await fixVideoGap({ root, songDir, now });
+  const fixed = await readFile(songFile(), "utf8");
+  const op = await fixOp();
+  const fs = {
+    rename: fsRename,
+    replace: async (from: string, to: string) => {
+      await replaceWithCopy(from, to);
+      throw new Error("failed after the overwrite");
+    },
+  };
+
+  await expect(restoreVideoGapFix(root, op.id, fs)).rejects.toThrow("failed after the overwrite");
+
+  expect(await readFile(songFile(), "utf8")).toBe(song("1000", "2.5"));
+  const kept: string[] = [];
+  for (const o of await listTrash(root)) kept.push(await storedText(o.items[0]?.stored ?? ""));
+  expect(kept).toContain(fixed);
+});
+
 test("a BOM in front of a Windows-1252 body is kept", async () => {
   const bytes = Buffer.concat([
     Buffer.from([0xef, 0xbb, 0xbf]),

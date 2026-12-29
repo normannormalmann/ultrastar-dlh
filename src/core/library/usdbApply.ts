@@ -860,7 +860,11 @@ export const undoUsdbApply = (
     const putClearedBack = async () => {
       for (const id of [...cleared].reverse())
         await restoreTrash(root, id, fs).catch(() => {});
-      if (textCopy) await deleteTrash(root, [textCopy]).catch(() => {});
+      // Only while the song file still holds the copied text; once anything
+      // replaced it, the copy is all that is left of it.
+      const still = await readOrNull(songPath).catch(() => null);
+      if (textCopy && still?.equals(current))
+        await deleteTrash(root, [textCopy]).catch(() => {});
     };
     try {
       textCopy = (await copyToTrash(root, { reason: "usdbText", song }, songPath, fs)).id;
@@ -879,7 +883,7 @@ export const undoUsdbApply = (
       for (const op of textLast) {
         const text = op.reason === "usdbText";
         const { blocked, restored: count } = text
-          ? await restoreTrashOver(root, op.id, fs)
+          ? await restoreTrashOver(root, op.id, songPath, fs)
           : await restoreTrash(root, op.id, fs);
         if (blocked.length > 0)
           throw new Error(`Cannot restore, taken: ${blocked.join(", ")}`);

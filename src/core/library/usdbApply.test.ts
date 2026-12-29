@@ -1043,6 +1043,26 @@ describe("undoUsdbApply", () => {
     expect((await readdir(songDir)).sort()).toEqual(["song.mp3", "song.txt"]);
   });
 
+  test("an undo that fails after overwriting the song file keeps the copy of the written text", async () => {
+    const rev = await writeSong(ARCHIVE_SONG);
+    const result = await applyUsdbUpdate(request(rev), deps());
+    const written = await readFile(join(songDir, "song.txt"), "utf8");
+    const trashFs: TrashFs = {
+      rename: fsRename,
+      replace: async (from, to) => {
+        await replaceWithCopy(from, to);
+        throw new Error("failed after the overwrite");
+      },
+    };
+    await expect(undoUsdbApply(root, songDir, appliedEntry(result), trashFs)).rejects.toThrow(
+      "failed after the overwrite",
+    );
+    const stored: string[] = [];
+    for (const op of await listTrash(root))
+      for (const item of op.items) stored.push(await readFile(join(root, item.stored), "utf8"));
+    expect([await readFile(join(songDir, "song.txt"), "utf8"), ...stored]).toContain(written);
+  });
+
   test("a file changed since is left alone", async () => {
     const rev = await writeSong(ARCHIVE_SONG, { "song.mp3": "OLD AUDIO" });
     const result = await applyUsdbUpdate(
