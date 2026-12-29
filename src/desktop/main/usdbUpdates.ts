@@ -692,6 +692,13 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       changedThrottled({ phase: "changed" });
     };
 
+    /** An error row, unless the song already has a classified or resolved result. */
+    const recordError = async (key: UsdbResultKey, e: ResolvedEntry, errorCode: string) => {
+      const old = results.get(key);
+      if (!old || old.outcome === "error")
+        await record({ ...resultBase(key, e), outcome: "error", errorCode });
+    };
+
     let loginLost = false;
     for (; state.position < state.keys.length; ) {
       if (signal.aborted) break;
@@ -712,9 +719,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
           if (error instanceof Cancelled) break;
           // A song checked before keeps that result: a request that did not
           // get through says nothing new about it.
-          const old = results.get(key);
-          if (!old || old.outcome === "error")
-            await record({ ...resultBase(key, e), outcome: "error", errorCode: codeOf(error) });
+          await recordError(key, e, codeOf(error));
           progress.errors += 1;
           if (failures === 0) failureStart = state.position;
           failures += 1;
@@ -728,7 +733,8 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         }
         if (remote !== undefined) failures = 0;
         if (remote === null) {
-          await record({ ...resultBase(key, e), outcome: "error", errorCode: "usdbNoSong" });
+          // Likewise: "not found" may be a lost login, found out only below.
+          await recordError(key, e, "usdbNoSong");
           progress.errors += 1;
           if (notFound === 0) streakStart = state.position;
           notFound += 1;

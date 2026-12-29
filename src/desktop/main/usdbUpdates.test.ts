@@ -1064,6 +1064,21 @@ describe("usdbUpdates pre-release fixes", () => {
     expect(await savedPosition()).toBe(0);
   });
 
+  test("'not found' before a lost login keeps earlier results", async () => {
+    const songs = await Promise.all([1, 2, 3, 4, 5].map((id) => addSong(id)));
+    const remotes = new Map<number, ParsedLyrics | Error>(
+      songs.map((s) => [s.apiId, remoteOf({ genre: "Rock" })]),
+    );
+    const u = make(songs, remotes);
+    await u.start({ scope: "all", autoApply: false });
+    for (const s of songs) remotes.set(s.apiId, null);
+    events = [];
+    await u.start({ scope: "all", autoApply: false, recheck: true });
+    expect(events.some((e) => e.channel === "event:error")).toBe(true);
+    for (const s of songs)
+      expect(await resultOf(s)).toMatchObject({ outcome: "classified", category: "metadataOnly" });
+  });
+
   test("a failed request of a never checked song is recorded as an error", async () => {
     const a = await addSong(1);
     const u = make([a], new Map([[1, new Error("offline")]]));
