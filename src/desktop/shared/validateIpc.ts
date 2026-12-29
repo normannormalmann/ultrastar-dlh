@@ -155,6 +155,7 @@ export const validateIpcPayload = (
         (value.recheck === undefined || typeof value.recheck === "boolean");
       break;
     case "usdbUpdates:apply":
+    case "usdbUpdates:applyWithMedia":
     case "usdbUpdates:keepLocal":
       valid = nonEmptyList(value);
       break;

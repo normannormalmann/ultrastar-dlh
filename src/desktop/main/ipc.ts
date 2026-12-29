@@ -104,9 +104,11 @@ import {
 import {
   downloadSingle,
   fetchAllIntoQueue,
+  isBulkFetchRunning,
   processQueue,
   requestQueueCancel,
 } from "./downloads.ts";
+import { createWorkExclusion } from "./workExclusion.ts";
 import {
   addRoot,
   listRoots,
@@ -328,6 +330,27 @@ const freeBytes = async (dir: string): Promise<number | null> => {
  * Built on first use: index.ts sets the userData path only after this
  * module has been loaded.
  */
+/** USDB run versus downloads and the video repair, see workExclusion.ts. */
+const work = createWorkExclusion({
+  usdbBusy: () => usdbUpdates().isBusy(),
+  downloadsBusy: () =>
+    state.queueRunning ||
+    isBulkFetchRunning() ||
+    state.activeDownloads.some((d) => d.status === "downloading"),
+  repairBusy: () => repairRunning,
+});
+
+/**
+ * Refuses a download or the video repair while the USDB run or a batch is
+ * busy: the error goes to the renderer, the caller returns.
+ */
+const refusedForUsdb = (context: string): boolean => {
+  const code = work.blockerForDownloads();
+  if (!code) return false;
+  broadcast("event:error", { context, code, message: code });
+  return true;
+};
+
 const wireUsdbUpdates = () =>
   createUsdbUpdates({
     entries: () => state.downloaded,
@@ -370,6 +393,7 @@ const wireUsdbUpdates = () =>
     },
     files: usdbFiles(),
     stemsRunning: () => stems.isRunning(),
+    otherWork: () => work.blockerForUsdb(),
     editorOpen: isEditorOpen,
     onEntryChanged: async (songDir, change) => {
       const key = pathKey(songDir);
@@ -620,6 +644,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     },
 
     "download:single": async (song: Song) => {
+      if (refusedForUsdb("download")) return;
       if (repairRunning || archiveImportRunning || genreEnrichRunning) {
         broadcast("event:error", {
           context: "download",
@@ -697,6 +722,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     },
 
     "queue:start": async () => {
+      if (refusedForUsdb("queue")) return;
       if (repairRunning || archiveImportRunning || genreEnrichRunning) {
         broadcast("event:error", {
           context: "queue",
@@ -713,15 +739,18 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     },
 
     "queue:fetchAllPages": async (req: BulkQueueRequest) => {
+      if (refusedForUsdb("bulk-fetch")) return;
       void fetchAllIntoQueue(req);
     },
 
     "queue:entireDatabase": async () => {
+      if (refusedForUsdb("bulk-fetch")) return;
       void fetchAllIntoQueue({ artist: "", title: "" });
     },
 
     "repair:start": async () => {
       if (repairRunning) return;
+      if (refusedForUsdb("repair")) return;
       if (
         archiveImportRunning ||
         genreEnrichRunning ||
@@ -966,6 +995,10 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     "usdbUpdates:apply": async (keys: string[]) => {
       await usdbStartup;
       return usdbUpdates().apply(keys);
+    },
+    "usdbUpdates:applyWithMedia": async (keys: string[]) => {
+      await usdbStartup;
+      return usdbUpdates().apply(keys, { reloadMedia: true });
     },
     "usdbUpdates:keepLocal": async (keys: string[]) => {
       await usdbStartup;

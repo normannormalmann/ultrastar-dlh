@@ -1011,6 +1011,10 @@ export const es: Katalog = {
         "La canción ha cambiado desde la actualización, así que deshacer la deja como está.",
       editorOpen: "La canción está abierta en el editor. Cierra primero el editor.",
       stemsRunning: "Termina o cancela primero la separación de pistas.",
+      usdbRequestsFailing:
+        "La búsqueda de actualizaciones de USDB se ha detenido: cinco solicitudes seguidas fallaron (sin conexión o USDB no disponible). Los resultados anteriores se conservan; «Continuar» vuelve a comprobar las canciones afectadas.",
+      downloadsRunning: "Termina o cancela primero las descargas.",
+      videoRepairRunning: "Deja que termine primero la reparación de vídeos.",
       usdbUpdatesRunning: "Termina o cancela primero la búsqueda de actualizaciones de USDB.",
       libraryRootOffline: "Esta carpeta de la biblioteca no está accesible en este momento.",
       trashRestoreFailed: "No se pudieron recuperar estos archivos de la papelera.",

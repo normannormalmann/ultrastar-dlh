@@ -367,6 +367,7 @@ export const INVOKE_CHANNELS = [
   "usdbUpdates:applied",
   "usdbUpdates:detail",
   "usdbUpdates:apply",
+  "usdbUpdates:applyWithMedia",
   "usdbUpdates:keepLocal",
   "usdbUpdates:undo",
   "trash:list",
@@ -558,8 +559,13 @@ export type UltrastarApi = {
   usdbUpdatesApplied: () => Promise<UsdbAppliedEntry[]>;
   /** Base, local and proposed text of one result key. */
   usdbUpdatesDetail: (key: string) => Promise<UsdbUpdateDetail>;
-  /** Takes the listed updates over (result keys). */
+  /** Takes the listed updates over (result keys), as text only. */
   usdbUpdatesApply: (keys: string[]) => Promise<UsdbBatchResult>;
+  /**
+   * Like usdbUpdatesApply, but a timing update also loads video and sound
+   * again from the USDB link (the user's per-song choice).
+   */
+  usdbUpdatesApplyWithMedia: (keys: string[]) => Promise<UsdbBatchResult>;
   /** Keeps the local files and stores USDB's version as the new baseline. */
   usdbUpdatesKeepLocal: (keys: string[]) => Promise<UsdbBatchResult>;
   /** Undoes the last apply of one result key, or of every song. */

@@ -700,7 +700,7 @@ describe("usdbUpdates manual actions", () => {
     expect((await resultOf(a))?.remoteRevision).toBe(remoteRevision(remoteOf({ genre: "Jazz" })));
   });
 
-  test("timing with a GAP shift reloads the media from the first link", async () => {
+  test("timing with a GAP shift reloads the media from the first link when chosen", async () => {
     const links: YoutubeLink[] = [
       { createdAt: new Date(), link: "https://youtu.be/abc", videoGap: "1.5" },
       { createdAt: new Date(), link: "https://youtu.be/second" },
@@ -709,7 +709,7 @@ describe("usdbUpdates manual actions", () => {
       fetchLinks: async () => links,
     });
     expect((await resultOf(a))?.category).toBe("timing");
-    const r = await u.apply([keyOf(a)]);
+    const r = await u.apply([keyOf(a)], { reloadMedia: true });
     expect(r).toEqual({ done: 1, reclassified: 0, failed: [] });
     expect(applies[0]!.media).toEqual({ link: "https://youtu.be/abc", videoGap: "1.5" });
     expect((await loadApplied(files().applied))[0]).toMatchObject({ auto: false, category: "timing" });
@@ -734,7 +734,7 @@ describe("usdbUpdates manual actions", () => {
   test("timing without a video link fails with usdbNoVideoLink and leaves the file", async () => {
     const { a, u } = await checked(remoteOf({ gap: 1065 }));
     const before = await readFile(join(a.songDir, "song.txt"), "utf8");
-    const r = await u.apply([keyOf(a)]);
+    const r = await u.apply([keyOf(a)], { reloadMedia: true });
     expect(r.failed).toEqual([{ key: keyOf(a), code: "usdbNoVideoLink" }]);
     expect(applies).toEqual([]);
     expect(await readFile(join(a.songDir, "song.txt"), "utf8")).toBe(before);
@@ -953,5 +953,113 @@ describe("usdbUpdates manual actions", () => {
       },
     ]);
     expect((await loadApplied(files().applied)).map((l) => l.key)).toEqual([keyOf(a)]);
+  });
+});
+
+describe("usdbUpdates pre-release fixes", () => {
+  /** The same song on a grid twice as fine. */
+  const finerRemote = (o: { genre?: string } = {}): NonNullable<ParsedLyrics> => ({
+    ...remoteOf(o),
+    headers: { ...songHeaders(o), BPM: "656" } as NonNullable<ParsedLyrics>["headers"],
+    lyrics: lyricsOf(NOTES.map(([t, b, l, p, s]): Note => [t, b * 2, l * 2, p, s])),
+  });
+
+  test("a gridOnly update stores the baseline and leaves the file alone", async () => {
+    const a = await addSong(1);
+    const before = await readFile(join(a.songDir, "song.txt"), "utf8");
+    const u = make([a], new Map([[1, finerRemote()]]));
+    await u.start({ scope: "all", autoApply: true });
+    expect(applies).toEqual([]);
+    expect(await readFile(join(a.songDir, "song.txt"), "utf8")).toBe(before);
+    expect(await loadApplied(files().applied)).toEqual([]);
+    expect(await resultOf(a)).toMatchObject({ outcome: "resolved", category: "gridOnly" });
+    const base = JSON.parse(await readFile(join(a.songDir, "usdbSource.json"), "utf8"));
+    expect(base.remoteRevision).toBe(remoteRevision(finerRemote()));
+  });
+
+  test("after a gridOnly baseline a later USDB change is applied, not 'edited by you'", async () => {
+    const a = await addSong(1);
+    const remotes = new Map<number, ParsedLyrics>([[1, finerRemote()]]);
+    const u = make([a], remotes);
+    await u.start({ scope: "all", autoApply: true });
+    remotes.set(1, finerRemote({ genre: "Rock" }));
+    clock += 40 * DAY;
+    await u.start({ scope: "all", autoApply: true });
+    expect(await resultOf(a)).toMatchObject({ outcome: "resolved", category: "metadataOnly" });
+    expect(applies.length).toBe(1);
+  });
+
+  test("a manual apply of a gridOnly row stores the baseline only", async () => {
+    const a = await addSong(1);
+    const u = make([a], new Map([[1, finerRemote()]]));
+    await u.start({ scope: "all", autoApply: false });
+    expect(await resultOf(a)).toMatchObject({ outcome: "classified", category: "gridOnly", unambiguous: true });
+    const r = await u.apply([keyOf(a)]);
+    expect(r).toEqual({ done: 1, reclassified: 0, failed: [] });
+    expect(applies).toEqual([]);
+    expect((await resultOf(a))?.outcome).toBe("resolved");
+  });
+
+  test("timing applies the text only unless the media reload was chosen", async () => {
+    let linkCalls = 0;
+    const a = await addSong(1);
+    const u = make([a], new Map([[1, remoteOf({ gap: 1065 })]]), {
+      fetchLinks: async () => {
+        linkCalls += 1;
+        return [{ createdAt: new Date(), link: "https://youtu.be/abc", videoGap: "1.5" }];
+      },
+    });
+    await u.start({ scope: "all", autoApply: false });
+    const r = await u.apply([keyOf(a)]);
+    expect(r.done).toBe(1);
+    expect(linkCalls).toBe(0);
+    expect(applies[0]!.media).toBeUndefined();
+  });
+
+  test("5 failed requests in a row stop the run; old results stay", async () => {
+    const songs = await Promise.all([1, 2, 3, 4, 5, 6, 7].map((id) => addSong(id)));
+    const remotes = new Map<number, ParsedLyrics | Error>(
+      songs.map((s) => [s.apiId, remoteOf({ genre: "Rock" })]),
+    );
+    const u = make(songs, remotes);
+    await u.start({ scope: "all", autoApply: false });
+    for (const s of songs) remotes.set(s.apiId, new Error("getaddrinfo ENOTFOUND usdb.animux.de"));
+    fetches = [];
+    events = [];
+    await u.start({ scope: "all", autoApply: false, recheck: true });
+    expect(fetches.length).toBe(5);
+    for (const s of songs)
+      expect(await resultOf(s)).toMatchObject({ outcome: "classified", category: "metadataOnly" });
+    expect(events).toContainEqual({
+      channel: "event:error",
+      payload: { context: "usdbUpdates", code: "usdbRequestsFailing", message: "usdbRequestsFailing" },
+    });
+    // Resumed later, the failed songs are checked again.
+    expect(await savedPosition()).toBe(0);
+  });
+
+  test("a failed request of a never checked song is recorded as an error", async () => {
+    const a = await addSong(1);
+    const u = make([a], new Map([[1, new Error("offline")]]));
+    await u.start({ scope: "all", autoApply: true });
+    expect(await resultOf(a)).toMatchObject({ outcome: "error" });
+  });
+
+  test("start, apply, keep and undo refuse while downloads or the video repair run", async () => {
+    const a = await addSong(1);
+    let other: "downloadsRunning" | "videoRepairRunning" | null = "downloadsRunning";
+    const u = make([a], new Map([[1, remoteOf({ genre: "Rock" })]]), {
+      otherWork: () => other,
+    });
+    expect(errorCodeOf(await u.start({ scope: "all", autoApply: false }).catch((e) => e))).toBe(
+      "downloadsRunning",
+    );
+    other = "videoRepairRunning";
+    for (const call of [() => u.apply([keyOf(a)]), () => u.keepLocal([keyOf(a)]), () => u.undo("all")])
+      expect(errorCodeOf(await call().catch((e) => e))).toBe("videoRepairRunning");
+    expect(fetches).toEqual([]);
+    other = null;
+    await u.start({ scope: "all", autoApply: false });
+    expect(fetches.length).toBe(1);
   });
 });

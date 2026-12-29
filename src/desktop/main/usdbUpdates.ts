@@ -79,6 +79,11 @@ const RATE_LIMIT_PAUSE_MS = 60_000;
 const MAX_INTERVAL_MS = 64_000;
 /** This many "song not found" in a row look like an expired login. */
 const NOT_FOUND_LIMIT = 5;
+/**
+ * This many failed requests in a row (offline, DNS, server error; never a
+ * 429/503, which the throttle waits out) stop the run.
+ */
+const FAILURE_LIMIT = 5;
 /** Progress and list-changed events: at most this often. */
 const EVENT_INTERVAL_MS = 150;
 
@@ -106,6 +111,11 @@ export type UsdbUpdatesDeps = {
    */
   files: { results: string; applied: string; run: string; runPosition: string };
   stemsRunning: () => boolean;
+  /**
+   * Downloads or the video repair at work: they fetch from USDB outside this
+   * module's clock and write into song folders. The code to refuse with.
+   */
+  otherWork?: () => AppErrorCode | null;
   /** True while the song editor has this songDir open. */
   editorOpen: (songDir: string) => boolean;
   /** An applied update changed ARTIST or TITLE: the library entry follows. */
@@ -248,6 +258,12 @@ const defaultSleep = (ms: number): Promise<void> =>
 
 export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   const sleep = deps.sleep ?? defaultSleep;
+  /** Throws the code of whatever else is writing song files or asking USDB. */
+  const refuseWhileOthersWork = (): void => {
+    if (deps.stemsRunning()) throw new CodedError("stemsRunning");
+    const other = deps.otherWork?.() ?? null;
+    if (other) throw new CodedError(other);
+  };
   const now = (): Date => deps.now?.() ?? new Date();
   const nowMs = (): number => now().getTime();
 
@@ -479,6 +495,12 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
    * Takes one classified update over: video link for a media reload, the
    * apply itself, the applied log and the library entry. Throws on failure;
    * the song folder is then as before.
+   *
+   * A gridOnly update leaves the file on its grid and only stores USDB's
+   * version as the baseline (nothing to log or undo). Video and sound are
+   * reloaded only when `reloadMedia` is set (the user chose it for this
+   * song); otherwise the text alone is taken over and keeps the offset of
+   * the media in the folder.
    */
   const applyChecked = async (
     key: UsdbResultKey,
@@ -487,10 +509,22 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     checked: Checked,
     cookie: string,
     auto: boolean,
+    reloadMedia: boolean,
     signal?: AbortSignal,
   ): Promise<void> => {
+    if (checked.classification.category === "gridOnly") {
+      const stored = await writeBaseline(
+        where.songDir,
+        e.apiId,
+        checked.remote,
+        checked.localRevision,
+        checked.songFile,
+      );
+      if (!stored) throw new SongFailure("usdbLocalChanged");
+      return;
+    }
     let media: ApplyRequest["media"];
-    if (needsMediaReload(checked.classification)) {
+    if (reloadMedia && needsMediaReload(checked.classification)) {
       const links = await throttled(
         () => deps.fetchLinks(e.apiId, cookie),
         signal,
@@ -662,6 +696,9 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       }
     let notFound = 0;
     let streakStart = state.position;
+    let failures = 0;
+    let failureStart = state.position;
+    let requestsFailing = false;
 
     const record = async (result: UsdbResult) => {
       await appendResult(deps.files.results, result);
@@ -686,9 +723,23 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
           remote = await throttled(() => deps.fetchLyrics(e.apiId, cookie), signal);
         } catch (error) {
           if (error instanceof Cancelled) break;
-          await record({ ...resultBase(key, e), outcome: "error", errorCode: codeOf(error) });
+          // A song checked before keeps that result: a request that did not
+          // get through says nothing new about it.
+          const old = results.get(key);
+          if (!old || old.outcome === "error")
+            await record({ ...resultBase(key, e), outcome: "error", errorCode: codeOf(error) });
           progress.errors += 1;
+          if (failures === 0) failureStart = state.position;
+          failures += 1;
+          if (failures >= FAILURE_LIMIT) {
+            // Offline or USDB down: the rest would fail the same way. The
+            // failed songs are checked again when the run resumes.
+            requestsFailing = true;
+            state.position = failureStart;
+            break;
+          }
         }
+        if (remote !== undefined) failures = 0;
         if (remote === null) {
           await record({ ...resultBase(key, e), outcome: "error", errorCode: "usdbNoSong" });
           progress.errors += 1;
@@ -730,13 +781,10 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     // Unthrottled: the final counts must not be swallowed before the null.
     progress.current = null;
     deps.broadcast("event:usdbUpdatesProgress", { ...progress });
-    if (loginLost) {
+    if (loginLost || requestsFailing) {
       await savePosition(state);
-      deps.broadcast("event:error", {
-        context: "usdbUpdates",
-        code: "usdbLoginRequired",
-        message: "usdbLoginRequired",
-      });
+      const code = loginLost ? "usdbLoginRequired" : "usdbRequestsFailing";
+      deps.broadcast("event:error", { context: "usdbUpdates", code, message: code });
     } else if (state.position >= state.keys.length) {
       await rm(deps.files.run, { force: true });
       await rm(deps.files.runPosition, { force: true });
@@ -783,7 +831,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     }
     if (c.unambiguous && autoApply && !isEditorOpen(e, where.songDir)) {
       try {
-        await applyChecked(key, e, where, checked, cookie, true, signal);
+        await applyChecked(key, e, where, checked, cookie, true, false, signal);
       } catch (error) {
         await record(classifiedResult(key, e, checked, "error", codeOf(error)));
         progress.errors += 1;
@@ -804,7 +852,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
    */
   const start = async (req: UsdbStartRequest): Promise<void> => {
     if (active) return;
-    if (deps.stemsRunning()) throw new CodedError("stemsRunning");
+    refuseWhileOthersWork();
     const cookie = deps.cookie();
     if (!cookie) throw new CodedError("usdbLoginRequired");
     const controller = new AbortController();
@@ -940,14 +988,30 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     return "reclassified" as const;
   };
 
-  const apply = async (keys: string[]): Promise<UsdbBatchResult> => {
-    if (deps.stemsRunning()) throw new CodedError("stemsRunning");
+  /**
+   * Applies the listed songs. `reloadMedia`: video and sound of a timing
+   * update are loaded again (the per-song choice in the panel); without it
+   * every update is taken over as text.
+   */
+  const apply = async (
+    keys: string[],
+    options: { reloadMedia?: boolean } = {},
+  ): Promise<UsdbBatchResult> => {
+    refuseWhileOthersWork();
     return asBatch(() => batch(keys, async (key, stored, byKey) => {
       const p = await prepare(key, stored, byKey);
       if (p.stale) return reclassify(key, p);
       if (isEditorOpen(p.e, p.where.songDir)) throw new SongFailure("editorOpen");
       try {
-        await applyChecked(key, p.e, p.where, p.checked, p.cookie, false);
+        await applyChecked(
+          key,
+          p.e,
+          p.where,
+          p.checked,
+          p.cookie,
+          false,
+          options.reloadMedia === true,
+        );
       } catch (error) {
         await appendResult(
           deps.files.results,
@@ -964,8 +1028,9 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   };
 
   /** Keeps the local file and remembers this USDB version as the baseline. */
-  const keepLocal = (keys: string[]): Promise<UsdbBatchResult> =>
-    asBatch(() => batch(keys, async (key, stored, byKey) => {
+  const keepLocal = async (keys: string[]): Promise<UsdbBatchResult> => {
+    refuseWhileOthersWork();
+    return asBatch(() => batch(keys, async (key, stored, byKey) => {
       const p = await prepare(key, stored, byKey);
       if (stored?.remoteRevision !== p.checked.remoteRevision)
         return reclassify(key, p);
@@ -983,6 +1048,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       );
       return "done";
     }));
+  };
 
   /** The three texts of the comparison, with USDB fetched fresh. */
   const detail = async (
@@ -1019,8 +1085,8 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
    * Undoes the last apply of a song (`target` is its result key) or of every
    * song. The result row is dated back, so the next run checks it again.
    */
-  const undo = (target: string | "all"): Promise<UsdbBatchResult> => {
-    if (deps.stemsRunning()) return Promise.reject(new CodedError("stemsRunning"));
+  const undo = async (target: string | "all"): Promise<UsdbBatchResult> => {
+    refuseWhileOthersWork();
     return asBatch(() => undoBatch(target));
   };
 

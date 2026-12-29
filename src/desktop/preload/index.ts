@@ -34,6 +34,8 @@ const api: UltrastarApi = {
   usdbUpdatesApplied: () => ipcRenderer.invoke("usdbUpdates:applied"),
   usdbUpdatesDetail: (key) => ipcRenderer.invoke("usdbUpdates:detail", key),
   usdbUpdatesApply: (keys) => ipcRenderer.invoke("usdbUpdates:apply", keys),
+  usdbUpdatesApplyWithMedia: (keys) =>
+    ipcRenderer.invoke("usdbUpdates:applyWithMedia", keys),
   usdbUpdatesKeepLocal: (keys) =>
     ipcRenderer.invoke("usdbUpdates:keepLocal", keys),
   usdbUpdatesUndo: (key) => ipcRenderer.invoke("usdbUpdates:undo", key),

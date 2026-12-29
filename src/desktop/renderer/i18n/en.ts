@@ -1002,6 +1002,10 @@ export const en: Katalog = {
         "The song has changed since the update, so undo leaves it as it is.",
       editorOpen: "The song is open in the editor. Please close the editor first.",
       stemsRunning: "Please finish or cancel the track separation first.",
+      usdbRequestsFailing:
+        "The USDB update check was paused: five requests in a row failed (no connection or USDB unreachable). Earlier results stay; “Resume” checks the affected songs again.",
+      downloadsRunning: "Please finish or cancel the downloads first.",
+      videoRepairRunning: "Please let the video repair finish first.",
       usdbUpdatesRunning: "Please finish or cancel the USDB update check first.",
       libraryRootOffline: "This library folder is not reachable right now.",
       trashRestoreFailed: "These files could not be restored from the trash.",

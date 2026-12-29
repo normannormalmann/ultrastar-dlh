@@ -229,6 +229,9 @@ export const processQueue = async (): Promise<void> => {
 
 let bulkFetchRunning = false;
 
+/** True while a search (or the entire database) is fetched into the queue. */
+export const isBulkFetchRunning = (): boolean => bulkFetchRunning;
+
 /**
  * Load all pages of a search (or, with empty fields, the entire database)
  * into the queue page by page. totalPages is tracked dynamically.

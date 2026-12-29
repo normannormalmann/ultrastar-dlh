@@ -125,7 +125,11 @@ test("usdbUpdates:detail takes one result key", () => {
 });
 
 test("usdbUpdates apply and keepLocal take a list of result keys", () => {
-  for (const channel of ["usdbUpdates:apply", "usdbUpdates:keepLocal"] as const) {
+  for (const channel of [
+    "usdbUpdates:apply",
+    "usdbUpdates:applyWithMedia",
+    "usdbUpdates:keepLocal",
+  ] as const) {
     expect(() => validateIpcPayload(channel, ["k1", "k2"])).not.toThrow();
     expect(() => validateIpcPayload(channel, [])).not.toThrow();
     expect(() => validateIpcPayload(channel, "k1")).toThrow();

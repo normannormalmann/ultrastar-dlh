@@ -1039,6 +1039,10 @@ export const de = {
       editorOpen: "Der Song ist im Editor geöffnet. Bitte den Editor zuerst schließen.",
       stemsRunning: "Bitte zuerst das Trennen der Spuren abschließen oder abbrechen.",
       usdbUpdatesRunning: "Bitte zuerst die Suche nach USDB-Updates abschließen oder abbrechen.",
+      usdbRequestsFailing:
+        "Die Suche nach USDB-Updates wurde angehalten: fünf Anfragen hintereinander sind fehlgeschlagen (keine Verbindung oder USDB nicht erreichbar). Bisherige Ergebnisse bleiben; „Fortsetzen“ prüft die betroffenen Songs erneut.",
+      downloadsRunning: "Bitte zuerst die Downloads abschließen oder abbrechen.",
+      videoRepairRunning: "Bitte zuerst die Video-Reparatur abschließen.",
       libraryRootOffline: "Dieser Bibliotheksordner ist gerade nicht erreichbar.",
       trashRestoreFailed: "Diese Dateien ließen sich nicht aus dem Papierkorb zurückholen.",
       trashAccessDenied: "Zugriff verweigert: Für diese Dateien fehlen die Berechtigungen.",

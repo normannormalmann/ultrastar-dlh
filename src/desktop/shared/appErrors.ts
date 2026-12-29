@@ -44,6 +44,9 @@ export const APP_ERROR_CODES = [
   "editorOpen",
   "stemsRunning",
   "usdbUpdatesRunning",
+  "usdbRequestsFailing",
+  "downloadsRunning",
+  "videoRepairRunning",
   // App trash (trashIpc.ts).
   "libraryRootOffline",
   "trashRestoreFailed",
