@@ -1,21 +1,26 @@
 import { randomUUID } from "node:crypto";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
-import { errnoCode } from "./fsUtil.ts";
+import { errnoCode, pathKey } from "./fsUtil.ts";
 
 const pending = new Map<string, Promise<unknown>>();
 
-/** Serialize read/modify/write transactions by path; a failure never poisons the next write. */
+/**
+ * Serialize read/modify/write transactions by path; a failure never poisons
+ * the next write. Two spellings of one file (pathKey: resolved, any case on
+ * Windows) share one queue.
+ */
 export const serializeFile = <T>(
   path: string,
   operation: () => Promise<T>,
 ): Promise<T> => {
-  const next = (pending.get(path) ?? Promise.resolve())
+  const key = pathKey(path);
+  const next = (pending.get(key) ?? Promise.resolve())
     .catch(() => {})
     .then(operation);
-  pending.set(path, next);
+  pending.set(key, next);
   void next
     .finally(() => {
-      if (pending.get(path) === next) pending.delete(path);
+      if (pending.get(key) === next) pending.delete(key);
     })
     .catch(() => {});
   return next;
