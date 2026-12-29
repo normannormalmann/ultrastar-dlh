@@ -795,6 +795,7 @@ export const en: Katalog = {
       usdbNoSong: "USDB does not return a song version.",
       usdbLocalChanged:
         "The song was edited in the meantime. Please check for updates again.",
+      fileLocked: "The file is currently open in another program.",
       archiveImportBusy:
         "Import is not possible while downloads, a repair or genre enrichment are running. Please wait and try again.",
       repairBusy:

@@ -812,6 +812,7 @@ export const de = {
       usdbNoSong: "USDB liefert keine Songfassung.",
       usdbLocalChanged:
         "Der Song wurde zwischenzeitlich bearbeitet. Bitte erneut nach Updates suchen.",
+      fileLocked: "Die Datei ist gerade von einem anderen Programm geöffnet.",
       archiveImportBusy:
         "Import nicht möglich, während Downloads, eine Reparatur oder Genre-Anreicherung laufen. Bitte warten und erneut versuchen.",
       repairBusy:

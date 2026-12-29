@@ -3,6 +3,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { Effect } from "effect";
 import { decodeSongBytes, mediaInside } from "../edit/songFile.ts";
 import { headerValue, parseSongTxt, type SongTxt } from "../edit/songTxt.ts";
+import { isTrashDir } from "./trash.ts";
 
 /**
  * What is wrong, as a code: core does not know the UI language, the
@@ -73,8 +74,9 @@ export const scanSongFiles = async (
     const entries = await readdir(dir, { withFileTypes: true });
     for (const entry of entries) {
       const path = join(dir, entry.name);
-      if (entry.isDirectory()) await visit(path);
-      else if (entry.isFile() && entry.name.toLowerCase() === "song.txt") {
+      if (entry.isDirectory()) {
+        if (!isTrashDir(entry.name)) await visit(path);
+      } else if (entry.isFile() && entry.name.toLowerCase() === "song.txt") {
         files.push(path);
         onSong?.();
       }

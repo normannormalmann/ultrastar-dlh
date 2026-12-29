@@ -800,6 +800,7 @@ export const es: Katalog = {
       usdbNoSong: "USDB no devuelve ninguna versión de la canción.",
       usdbLocalChanged:
         "La canción se editó entretanto. Vuelve a buscar actualizaciones.",
+      fileLocked: "Otro programa tiene el archivo abierto en este momento.",
       archiveImportBusy:
         "No se puede importar mientras haya descargas, una reparación o la búsqueda de géneros en curso. Espera e inténtalo de nuevo.",
       repairBusy:

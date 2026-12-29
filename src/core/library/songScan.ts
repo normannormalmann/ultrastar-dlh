@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import { decodeSongBytes } from "../edit/songFile.ts";
 import { headerValue, parseSongTxt } from "../edit/songTxt.ts";
 import { safeSongFile } from "./inspect.ts";
+import { isTrashDir } from "./trash.ts";
 
 export type ScannedSong = {
   file: string;
@@ -45,8 +46,9 @@ const listTxtFiles = async (
     onFolder?.(++folders);
     for (const entry of entries) {
       const path = join(dir, entry.name);
-      if (entry.isDirectory()) await visit(path);
-      else if (entry.isFile() && entry.name.toLowerCase().endsWith(".txt"))
+      if (entry.isDirectory()) {
+        if (!isTrashDir(entry.name)) await visit(path);
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".txt"))
         files.push(path);
     }
   };
