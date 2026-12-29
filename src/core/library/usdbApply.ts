@@ -27,7 +27,7 @@ import {
   rename,
   rm,
 } from "node:fs/promises";
-import { isAbsolute, join, relative } from "node:path";
+import { isAbsolute, join } from "node:path";
 import type { ParsedLyrics } from "../api/usdb/lyrics.ts";
 import { codedError, codedMessage } from "../codedError.ts";
 import {
@@ -55,7 +55,6 @@ import {
   readOrNull,
   relativeSlashed,
   samePath,
-  slashed,
 } from "../storage/fsUtil.ts";
 import { locateSongDir } from "../storage/paths.ts";
 import {
@@ -172,7 +171,11 @@ export type RecoveredEntry = {
   apiId: number;
   /** The song file the update wrote. */
   songFile: string;
-  /** finished: the update is complete; rolledBack: the old state is back; conflict: the song file changed since, only the temporary video was removed. */
+  /**
+   * finished: the update is complete; rolledBack: the old state is back;
+   * conflict: the song file changed since, only the temporary video was
+   * removed.
+   */
   outcome: "finished" | "rolledBack" | "conflict";
   trashOpIds: string[];
   writtenRevision: string;
@@ -256,6 +259,14 @@ const filesOfOtherSongs = async (
     }
   }
   return found;
+};
+
+/** `media` plus a stray video.mp4: the new video would replace it, so it goes too. */
+const withStrayVideo = async (songDir: string, media: string[]): Promise<string[]> => {
+  const stray = join(songDir, VIDEO_FILE);
+  return !media.some((p) => samePath(p, stray)) && (await isFile(stray))
+    ? [...media, stray]
+    : media;
 };
 
 /** Seconds the media must last: end of the last note and #END, whichever is later. */
@@ -344,7 +355,8 @@ type Moved = {
 /**
  * Step 4 without the text copy: old media and stems out, new video in.
  * `record` gets every trash op id made so far as soon as a new one exists,
- * so a crash in between still leaves all of them in the journal. Returns the trash op ids.
+ * so a crash in between still leaves all of them in the journal. Returns
+ * the trash op ids.
  */
 const replaceMedia = async (
   ctx: Moved,
@@ -440,11 +452,10 @@ const applyLocked = async (
   let stems: string[] = [];
   if (req.media) {
     const local = parseSongTxt(localText);
-    media = await filesBehind(songDir, songFile, local, MEDIA_HEADERS);
-    // A stray video.mp4 would be replaced by the new one: it goes too.
-    const stray = join(songDir, VIDEO_FILE);
-    if (!media.some((p) => samePath(p, stray)) && (await isFile(stray)))
-      media.push(stray);
+    media = await withStrayVideo(
+      songDir,
+      await filesBehind(songDir, songFile, local, MEDIA_HEADERS),
+    );
     stems = await filesBehind(songDir, songFile, local, STEM_HEADERS, media);
     // Another song file of the folder still plays these: trashing them would
     // break it. The user decides (text only, or tidy the folder first).
@@ -483,32 +494,19 @@ const applyLocked = async (
     newRevision,
     oldCopy,
     ...(tempVideo ? { tempVideo } : {}),
-    oldMedia: media.map((p) => slashed(relative(songDir, p))),
-    oldStems: stems.map((p) => slashed(relative(songDir, p))),
+    oldMedia: media.map((p) => relativeSlashed(songDir, p)),
+    oldStems: stems.map((p) => relativeSlashed(songDir, p)),
     snapshot: sourceSnapshot(req.apiId, req.remote),
     baselineBefore,
   };
   await putEntry(deps.journalFile, entry);
 
-  /** Back to the state before the apply; the journal entry goes last. */
-  const rollBack = async () => {
-    const current = await readOrNull(songPath);
-    const currentRevision = current ? revisionOf(current) : null;
-    if (currentRevision === newRevision) await atomicWrite(songPath, localBytes);
-    if (tempVideo) await removeTempVideo(songDir, tempVideo);
-    // Only our own copy of the old text is touched. It is deleted only while
-    // the song file holds the same text; after a foreign edit it goes to the trash.
-    const copy = await readOrNull(copyPath);
-    if (copy && revisionOf(copy) === entry.oldRevision) {
-      if (currentRevision === newRevision || currentRevision === entry.oldRevision)
-        await rm(copyPath, { force: true });
-      else await trashOldCopy(ctx, copyPath);
-    }
-    await dropEntry(deps.journalFile, entry);
-  };
   const failWith = async (error: unknown): Promise<never> => {
-    // If the rollback fails too, the entry stays and recoverJournal finishes it.
-    await rollBack().catch(() => {});
+    // Back to the state before the apply, the journal entry last. If the
+    // rollback fails too, the entry stays and recoverJournal finishes it.
+    await rollBackStarted(root, entry, deps.trashFs, localBytes)
+      .then(() => dropEntry(deps.journalFile, entry))
+      .catch(() => {});
     throw error;
   };
 
@@ -582,45 +580,51 @@ const journalFiles = async (songDir: string, songFile: string, names: string[]) 
 };
 
 /**
- * Crash before the new state was complete: the old one comes back. As in
- * the in-process rollback, a complete old-text copy is deleted only while
- * the song file holds the written or the old text; after a foreign edit it
- * goes to the trash.
+ * An apply that did not reach its commit point is undone: the old text
+ * comes back where the written one stands, from a complete copy or from
+ * `oldBytes` (the in-process rollback still holds them; a crash leaves only
+ * the copy). Only our own copy of the old text is touched: it is deleted
+ * while the song file holds the written or the old text; after a foreign
+ * edit it goes to the trash. A torn copy is only removed while the song
+ * file is not the written one. The journal entry is the caller's.
  */
-const rollBackStarted = async (root: string, entry: ApplyJournalEntry) => {
-  const { songDir } = entry;
-  const songFile = entry.songFile;
+const rollBackStarted = async (
+  root: string,
+  entry: ApplyJournalEntry,
+  trashFs?: TrashFs,
+  oldBytes?: Uint8Array,
+) => {
+  const { songDir, songFile } = entry;
   const songPath = join(songDir, songFile);
   const copyPath = join(songDir, entry.oldCopy);
   const copy = await readOrNull(copyPath);
-  if (copy) {
-    const current = await readOrNull(songPath);
-    const currentRevision = current ? revisionOf(current) : null;
-    const written = currentRevision === entry.newRevision;
-    const complete = revisionOf(copy) === entry.oldRevision;
-    if (written && complete) await atomicWrite(songPath, copy);
-    if (complete) {
-      if (written || currentRevision === entry.oldRevision)
-        await rm(copyPath, { force: true });
-      else
-        await trashOldCopy(
-          {
-            root,
-            song: {
-              artist: entry.artist,
-              title: entry.title,
-              relDir: relativeSlashed(root, songDir),
-            },
-            songFile,
-          },
-          copyPath,
-        );
-    } else if (!written) {
-      // A torn copy is only removed while the song file is still the old one.
-      await rm(copyPath, { force: true });
-    }
-  }
+  const current = await readOrNull(songPath);
+  const currentRevision = current ? revisionOf(current) : null;
+  const written = currentRevision === entry.newRevision;
+  const complete = copy !== null && revisionOf(copy) === entry.oldRevision;
+  const old = complete ? copy : oldBytes;
+  if (written && old) await atomicWrite(songPath, old);
   if (entry.tempVideo) await removeTempVideo(songDir, entry.tempVideo);
+  if (complete) {
+    if (written || currentRevision === entry.oldRevision)
+      await rm(copyPath, { force: true });
+    else
+      await trashOldCopy(
+        {
+          root,
+          song: {
+            artist: entry.artist,
+            title: entry.title,
+            relDir: relativeSlashed(root, songDir),
+          },
+          songFile,
+          trashFs,
+        },
+        copyPath,
+      );
+  } else if (copy && !written) {
+    await rm(copyPath, { force: true });
+  }
 };
 
 /**
@@ -659,13 +663,14 @@ const needsNewVideo = async (songDir: string, current: Buffer): Promise<boolean>
 /**
  * Crash after the new text was written: steps 4 and 5 are finished.
  *
- * If the song file is no longer the written text, someone edited it ("conflict").
- * The edit is never touched. A media swap that had started (an old file has
- * left the folder or a trash op was recorded) is finished, because the old
- * files are in the trash and the text points at video.mp4. If it had not
- * started, the new video only takes its name when the edit names a missing
- * video.mp4 (old media stay); otherwise the temporary video goes. The old text copy goes to the trash either way;
- * the baseline is left alone.
+ * If the song file is no longer the written text, someone edited it
+ * ("conflict"). The edit is never touched. A media swap that had started
+ * (an old file has left the folder or a trash op was recorded) is finished,
+ * because the old files are in the trash and the text points at video.mp4.
+ * If it had not started, the new video only takes its name when the edit
+ * names a missing video.mp4 (old media stay); otherwise the temporary video
+ * goes. The old text copy goes to the trash either way; the baseline is left
+ * alone.
  */
 const finishWritten = async (
   root: string,
@@ -706,12 +711,10 @@ const finishWritten = async (
       if (!(await isFile(videoPath))) await rename(tempPath, videoPath);
       else if (entry.tempVideo) await removeTempVideo(songDir, entry.tempVideo);
     } else if (!conflict || started) {
-      const stray = join(songDir, VIDEO_FILE);
-      if (!media.some((p) => samePath(p, stray)) && (await isFile(stray)))
-        media.push(stray);
       const prior = [...trashOpIds];
+      const swapped = await withStrayVideo(songDir, media);
       trashOpIds.push(
-        ...(await replaceMedia(ctx, songDir, media, stems, tempPath, (ids) =>
+        ...(await replaceMedia(ctx, songDir, swapped, stems, tempPath, (ids) =>
           persist([...prior, ...ids]),
         )),
       );

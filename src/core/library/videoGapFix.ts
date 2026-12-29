@@ -1,10 +1,10 @@
 // src/core/library/videoGapFix.ts
 // The library repair for songs downloaded before the video offset was folded
 // in on download: the song file (any name, resolveSongFile) gets the offset
-// in its timeline (videoGapShift.ts)
-// and the old text goes to the app trash, so the change can be taken back
-// from there (restoreVideoGapFix). usdbSource.json stays as it is: it holds the USDB text, which
-// the update run compares without the shift.
+// in its timeline (videoGapShift.ts) and the old text goes to the app trash,
+// so the change can be taken back from there (restoreVideoGapFix).
+// usdbSource.json stays as it is: it holds the USDB text, which the update
+// run compares without the shift.
 
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
