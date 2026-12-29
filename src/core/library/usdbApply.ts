@@ -546,6 +546,8 @@ const applyLocked = async (
       trashOpIds.push(
         ...(await replaceMedia(ctx, songDir, media, stems, tempPath, record)),
       );
+      // The video has its name; what yt-dlp left beside it goes.
+      if (tempVideo) await removeTempVideo(songDir, tempVideo).catch(() => {});
     } catch (error) {
       if (!(error instanceof RollbackIncomplete)) return failWith(error);
       // Old files are stuck in the trash: the old text would point at
@@ -729,6 +731,9 @@ const finishWritten = async (
       await removeTempVideo(songDir, entry.tempVideo);
     }
   }
+  // Whichever way the video went (or if it had its name before the crash),
+  // the yt-dlp leftovers beside it go.
+  if (entry.tempVideo) await removeTempVideo(songDir, entry.tempVideo);
   const copyPath = join(songDir, entry.oldCopy);
   if (await isFile(copyPath)) trashOpIds.push(await trashOldCopy(ctx, copyPath));
   else if (!trashOpIds.length || !(await hasTextOp(root, trashOpIds))) {

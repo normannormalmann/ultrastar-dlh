@@ -334,6 +334,22 @@ describe("applyUsdbUpdate", () => {
     expect(await snapshotDir()).toEqual(before);
   });
 
+  test("a successful reload removes every yt-dlp leftover next to the new video", async () => {
+    const rev = await writeSong(ARCHIVE_SONG, { "song.mp3": "OLD AUDIO" });
+    await applyUsdbUpdate(
+      request(rev, { media: { link: "https://youtu.be/x" } }),
+      deps({
+        downloadVideo: async (_l, t) => {
+          await writeFile(t.replace(/mp4$/, "f137.mp4"), "FORMAT");
+          await writeFile(`${t}.part`, "PART");
+          await writeFile(`${t}.ytdl`, "STATE");
+          await writeFile(t, "NEW VIDEO");
+        },
+      }),
+    );
+    expect((await readdir(songDir)).sort()).toEqual(["song.txt", USDB_SOURCE_FILE, "video.mp4"]);
+  });
+
   test.skipIf(process.platform !== "win32")(
     "a song file that cannot be replaced reports fileLocked and changes nothing",
     async () => {
@@ -860,6 +876,44 @@ describe("recoverJournal", () => {
     const stored = ops[0]!.items[0]!.stored;
     expect(await readFile(join(root, ...stored.split("/")), "utf8")).toBe(ARCHIVE_SONG);
     expect(await readJournal()).toEqual([]);
+  });
+
+  test("finishing a written entry removes the yt-dlp leftovers, on every path", async () => {
+    const leftovers = {
+      "video.1.part.f137.mp4": "FORMAT",
+      "video.1.part.mp4.part": "PART",
+      "video.1.part.mp4.ytdl": "STATE",
+    };
+    // Swap finished by recovery.
+    await writeSong("NEW TEXT", {
+      "song.txt.1.old": ARCHIVE_SONG,
+      "video.1.part.mp4": "NEW VIDEO",
+      "song.mp3": "OLD AUDIO",
+      ...leftovers,
+    });
+    await writeFile(journalFile, JSON.stringify([journalEntry({})]));
+    await recoverJournal(journalFile, [root]);
+    expect((await readdir(songDir)).sort()).toEqual(["song.txt", USDB_SOURCE_FILE, "video.mp4"]);
+
+    // An edit names the missing video.mp4 (needsNewVideo): only the video arrives.
+    await rm(songDir, { recursive: true, force: true });
+    await mkdir(songDir);
+    await writeSong("#MP3:video.mp4\n#VIDEO:video.mp4\n#BPM:120\n: 0 4 1 x\nE\n", {
+      "song.txt.1.old": ARCHIVE_SONG,
+      "video.1.part.mp4": "NEW VIDEO",
+      ...leftovers,
+    });
+    await writeFile(journalFile, JSON.stringify([journalEntry({ oldMedia: [] })]));
+    expect((await recoverJournal(journalFile, [root])).map((r) => r.outcome)).toEqual(["conflict"]);
+    expect((await readdir(songDir)).sort()).toEqual(["song.txt", "video.mp4"]);
+
+    // The temporary video already took its name before the crash.
+    await rm(songDir, { recursive: true, force: true });
+    await mkdir(songDir);
+    await writeSong("NEW TEXT", { "song.txt.1.old": ARCHIVE_SONG, "video.mp4": "NEW VIDEO", ...leftovers });
+    await writeFile(journalFile, JSON.stringify([journalEntry({ oldMedia: [] })]));
+    await recoverJournal(journalFile, [root]);
+    expect((await readdir(songDir)).sort()).toEqual(["song.txt", USDB_SOURCE_FILE, "video.mp4"]);
   });
 
   test("an interrupted reload removes every yt-dlp leftover of its temporary video", async () => {
