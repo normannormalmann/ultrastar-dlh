@@ -322,3 +322,34 @@ Spec Punkt 8 verlangt das vor dem Bauen.
 ### Task 12: Version 1.10.0
 
 - [ ] `package.json` und User-Agent in `src/core/api/genres/musicbrainz.ts` auf 1.10.0; `bun run test`, `tsc`. Commit `chore(release): 1.10.0`.
+
+---
+
+## Nachtrag 29.12.: VIDEOGAP-Versatz (User-Entscheidung nach Test)
+
+Ein Test mit „Havana“ hat gezeigt: `#GAP` auf USDB bezieht sich auf die MP3 des Erstellers, `#VIDEOGAP` auf die Verschiebung des YouTube-Videos dagegen. Weil die App Ton **und** Bild aus derselben `video.mp4` nimmt, laufen heute Noten und Gesang um `#VIDEOGAP` versetzt (295 Songs in der Bibliothek). **User: Versatz in die Zeitachse einrechnen und in der Datei vermerken, damit es rückgängig zu machen ist; kein zusätzlicher Speicher.**
+
+Regel:
+- Vermerk-Kopfzeile `#DLHVIDEOGAP:<Sekunden>` (Wert wie der USDB-`#VIDEOGAP`, Punkt als Dezimaltrenner).
+- Einrechnen von v Sekunden: `#GAP` += v·1000; `#START` (s) += v; `#END` (ms) += v·1000; `#PREVIEWSTART` (s) += v; `#VIDEOGAP` entfernt; `#DLHVIDEOGAP:v` gesetzt. Beat-Kopfzeilen (MEDLEY…) bleiben. Fehlende Kopfzeilen bleiben fehlend. Würde `#GAP` < 0, wird nicht eingerechnet (Fehler `usdbVideoStartsLate`).
+- Herausrechnen ist die exakte Umkehrung und stellt `#VIDEOGAP:v` wieder her.
+- Ein Song mit Vermerk wird **vor jedem Vergleich mit USDB herausgerechnet**; nach jeder Übernahme wird der Versatz wieder eingerechnet (beim Neudownload der des neuen Links).
+
+### Task 13: Versatz-Modul (`videoGapShift.ts`)
+**Files:** Create `src/core/library/videoGapShift.ts` + Test; Modify `src/core/library/songHeaders.ts` (`DLHVIDEOGAP` in `LOCAL_HEADERS`).
+**Interfaces:**
+```ts
+export const SHIFT_HEADER = "DLHVIDEOGAP";
+export const applyVideoGapShift = (text: string, seconds: number) => string; // wirft codedError("usdbVideoStartsLate") bei GAP < 0
+export const removeVideoGapShift = (text: string) => { text: string; seconds: number | null };
+export const pendingVideoGap = (text: string) => number | null; // #VIDEOGAP != 0, MP3 == VIDEO, kein Vermerk
+```
+Tests: Havana-Kopfzeilen (GAP 9800, VIDEOGAP 148.2 → GAP 158000, Vermerk 148.2, kein VIDEOGAP); START/END/PREVIEWSTART verschoben; negativer Versatz; GAP < 0 → Fehler; Hin und zurück ergibt den Ausgangstext byte-gleich (auch CRLF); `pendingVideoGap` null bei getrennten Dateien, bei 0 und bei vorhandenem Vermerk.
+
+### Task 14: Einordnung und Übernahme kennen den Vermerk
+**Files:** Modify `usdbClassify.ts` (lokal und Basis vor dem Vergleich mit `removeVideoGapShift`), `usdbMerge.ts`/Task-6-Übernahme (nach dem Zusammenführen Versatz wieder einrechnen; beim Neudownload den des neuen Links). Tests: verschobener lokaler Song gegen unveränderte USDB-Fassung → `identical`; Übernahme einer Metadaten-Änderung behält den Versatz.
+Reihenfolge: Task 13 und 14 kommen **vor** Task 5 (Task 6 baut darauf auf).
+
+### Task 15: Download und Reparatur
+**Files:** Modify `src/core/download/downloadSong.ts` (Versatz des Links einrechnen statt `#VIDEOGAP` zu schreiben; Test anpassen), `src/core/library/inspect.ts` (neuer Hinweis `videoGapUnshifted`, Schweregrad `warning`, wenn `pendingVideoGap` ≠ null), neuer IPC-Kanal `library:fixVideoGap(songDirs)` (pro Song: alte `song.txt` in den Papierkorb mit Grund `videoGapFix`, neuen Text atomar schreiben; `usdbSource.json` bleibt), Knopf „Versatz korrigieren“ bzw. „alle korrigieren“ in der gruppierten Hinweisliste, i18n de/en/es, Tutorial-Absatz in allen Sprachen.
+Reihenfolge: nach Task 10, vor Task 11.
