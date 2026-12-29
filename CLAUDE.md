@@ -18,6 +18,7 @@
 - `src/core/` uses [Effect](https://effect.website) for all I/O (`Effect.gen`, `Effect.tryPromise`, `Effect.catchAll`, etc.) — this is the shared business-logic layer.
 - `src/desktop/main/` and `src/tui/` are plain-async consumers: they call into `core/` via `Effect.runPromise(...)` and are otherwise ordinary `async`/`await` code. This is intentional — Effect's benefits (typed errors, composability) apply to the business-logic layer, not to UI/process glue code.
 - Avoid calling `Effect.runPromise` on a sub-Effect from *inside* another `Effect.tryPromise`/`Effect.gen` — use `yield*` to compose Effects directly instead.
+- Exception, on purpose: the file-transaction modules in `core/` (trash, the USDB journal/apply, the USDB logs and stores, videoGapFix, song-file resolution) are plain `async` with coded errors (`core/codedError.ts`). Their crash-safety ordering (journal before the first change, revision checks, rollback) is easier to read and verify as straight-line code.
 
 ## Dependencies
 - Use Bun (`bun install`, `bun run <script>`, `bun test`) — see `.cursor/rules/use-bun-instead-of-node-vite-npm-pnpm.mdc`.
