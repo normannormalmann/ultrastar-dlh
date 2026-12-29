@@ -1,7 +1,7 @@
 // src/core/edit/songFile.test.ts
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Either } from "effect";
@@ -17,6 +17,7 @@ import {
   mediaInside,
   openSongFile,
   resolveSongFile,
+  resolveSongFileIn,
   SONG_FILE,
   saveEditedSong,
 } from "./songFile.ts";
@@ -269,6 +270,53 @@ describe("resolveSongFile (#56)", () => {
     expect(await readFile(join(dir, `${NAMED}.bak`), "utf8")).toBe(TXT);
     expect(existsSync(join(dir, SONG_FILE))).toBe(false);
     expect(existsSync(join(dir, BACKUP))).toBe(false);
+  });
+});
+
+const canLinkFiles = await (async () => {
+  const probe = await mkdtemp(join(tmpdir(), "songfile-link-"));
+  try {
+    await writeFile(join(probe, "t"), "x");
+    await symlink(join(probe, "t"), join(probe, "l"), "file");
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await rm(probe, { recursive: true, force: true });
+  }
+})();
+
+describe("resolveSongFile picks deterministically and takes inner links", () => {
+  it("exact song.txt wins over other spellings, whatever the listing order", async () => {
+    for (const names of [["Song.txt", "song.txt"], ["song.txt", "Song.txt", "SONG.TXT"]])
+      expect(await resolveSongFileIn(dir, names)).toEqual({ kind: "found", name: "song.txt" });
+    for (const names of [["Song.txt", "SONG.TXT"], ["SONG.TXT", "Song.txt"]])
+      expect(await resolveSongFileIn(dir, names)).toEqual({ kind: "found", name: "SONG.TXT" });
+  });
+
+  it("a file named just .txt is no song file", async () => {
+    await rm(join(dir, SONG_FILE));
+    await writeFile(join(dir, ".txt"), TXT, "utf8");
+    expect(await resolveSongFile(dir)).toEqual({ kind: "none" });
+  });
+
+  // Windows without developer mode may not create file links.
+  it.skipIf(!canLinkFiles)("a linked .txt counts when its target is a file inside the folder, not outside", async () => {
+    await rm(join(dir, SONG_FILE));
+    await mkdir(join(dir, "data"));
+    await writeFile(join(dir, "data", "song.dat"), TXT, "utf8");
+    await symlink(join(dir, "data", "song.dat"), join(dir, "Abba.txt"), "file");
+    expect(await resolveSongFile(dir)).toEqual({ kind: "found", name: "Abba.txt" });
+
+    const outside = await mkdtemp(join(tmpdir(), "songfile-outside-"));
+    try {
+      await writeFile(join(outside, "x.txt"), TXT, "utf8");
+      await rm(join(dir, "Abba.txt"));
+      await symlink(join(outside, "x.txt"), join(dir, "Abba.txt"), "file");
+      expect(await resolveSongFile(dir)).toEqual({ kind: "none" });
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
   });
 });
 

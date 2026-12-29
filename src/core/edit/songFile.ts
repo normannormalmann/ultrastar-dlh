@@ -6,6 +6,7 @@
 // Also home of resolveSongFile and openSongFile: a folder's song file may
 // have any name.
 import { createHash } from "node:crypto";
+import type { Dirent } from "node:fs";
 import {
   access,
   copyFile,
@@ -219,6 +220,41 @@ const HEAD_BYTES = 16 * 1024;
 const isSongTxtName = (name: string): boolean =>
   name.toLowerCase() === SONG_FILE;
 
+/** "*.txt" with a name before the extension (a file called just ".txt" is not a song). */
+const isTxtName = (name: string): boolean =>
+  name.length > ".txt".length && name.toLowerCase().endsWith(".txt");
+
+/**
+ * The names of a folder listing that may be song files: plain files, and
+ * links whose target is a regular file inside the folder (the same
+ * containment safeSongFile demands of every writer). A link leading out of
+ * the folder, to a folder or to nothing is left out.
+ */
+export const songFileCandidates = async (
+  dir: string,
+  entries: readonly Dirent[],
+): Promise<string[]> => {
+  const names: string[] = [];
+  let realDir: string | null | undefined;
+  for (const entry of entries) {
+    if (entry.isFile()) {
+      names.push(entry.name);
+      continue;
+    }
+    if (!entry.isSymbolicLink() || !isTxtName(entry.name)) continue;
+    realDir ??= await realpath(dir).catch(() => null);
+    if (!realDir) continue;
+    try {
+      const target = await realpath(join(dir, entry.name));
+      if (isWithin(realDir, target, { strict: true }) && (await stat(target)).isFile())
+        names.push(entry.name);
+    } catch {
+      // A dangling link is no song file.
+    }
+  }
+  return names;
+};
+
 /**
  * True if the start of a file looks like an UltraStar song: #TITLE and
  * #ARTIST in the header block and at least one note line after it. The
@@ -259,8 +295,8 @@ const readHead = async (path: string): Promise<Uint8Array | null> => {
 };
 
 /**
- * The song file among the given entries of `dir` (plain files only, as
- * readdir lists them). song.txt, in any case, always wins without reading
+ * The song file among the given entries of `dir` (plain files and inner
+ * links, songFileCandidates). song.txt, in any case, always wins without reading
  * anything. Otherwise every *.txt with a valid UltraStar head counts: one
  * is the song, several are ambiguous, none means no song. Backups and work
  * files (*.bak, *.old, *.tmp, *.trashed) never end in .txt, so they never
@@ -270,11 +306,14 @@ export const resolveSongFileIn = async (
   dir: string,
   names: readonly string[],
 ): Promise<SongFileResolution> => {
-  const songTxt = names.find(isSongTxtName);
+  // Two spellings of song.txt (a case-sensitive file system): the exact
+  // one, else the first in code point order, never the listing order.
+  const songTxts = names.filter(isSongTxtName).sort();
+  const songTxt = songTxts.includes(SONG_FILE) ? SONG_FILE : songTxts[0];
   if (songTxt !== undefined) return { kind: "found", name: songTxt };
   const valid: string[] = [];
   for (const name of [...names].sort()) {
-    if (!name.toLowerCase().endsWith(".txt")) continue;
+    if (!isTxtName(name)) continue;
     const head = await readHead(join(dir, name));
     if (head && looksLikeSongHead(head)) valid.push(name);
   }
@@ -288,8 +327,8 @@ export const resolveSongFileIn = async (
 /**
  * Which file of a song folder is the song, whatever it is called (issue
  * #56): see resolveSongFileIn. The name is returned exactly as it is on
- * disk. Links are never taken (safeSongFile guards the reads anyway). An
- * unreadable folder has no song.
+ * disk. A link counts only when it leads to a file inside the folder
+ * (songFileCandidates). An unreadable folder has no song.
  */
 export const resolveSongFile = async (
   dir: string,
@@ -299,9 +338,7 @@ export const resolveSongFile = async (
   // spelling would rename the user's file.
   let names: string[];
   try {
-    names = (await readdir(dir, { withFileTypes: true }))
-      .filter((entry) => entry.isFile())
-      .map((entry) => entry.name);
+    names = await songFileCandidates(dir, await readdir(dir, { withFileTypes: true }));
   } catch {
     return { kind: "none" };
   }

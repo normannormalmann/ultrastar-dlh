@@ -5,6 +5,7 @@ import {
   decodeSongBytes,
   mediaInside,
   resolveSongFileIn,
+  songFileCandidates,
 } from "../edit/songFile.ts";
 import { headerValue, parseSongTxt, type SongTxt } from "../edit/songTxt.ts";
 import { pathKey } from "../storage/fsUtil.ts";
@@ -90,13 +91,9 @@ export const scanSongFiles = async (
   const files: string[] = [];
   const visit = async (dir: string): Promise<void> => {
     const entries = await readdir(dir, { withFileTypes: true });
-    const plain: string[] = [];
-    for (const entry of entries) {
-      if (entry.isDirectory()) {
-        if (!isTrashDir(entry.name)) await visit(join(dir, entry.name));
-      } else if (entry.isFile()) plain.push(entry.name);
-    }
-    const found = await resolveSongFileIn(dir, plain);
+    for (const entry of entries)
+      if (entry.isDirectory() && !isTrashDir(entry.name)) await visit(join(dir, entry.name));
+    const found = await resolveSongFileIn(dir, await songFileCandidates(dir, entries));
     if (found.kind === "found") {
       files.push(join(dir, found.name));
       onSong?.();
