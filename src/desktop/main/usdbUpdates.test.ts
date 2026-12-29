@@ -1000,6 +1000,32 @@ describe("usdbUpdates pre-release fixes", () => {
     expect((await resultOf(a))?.outcome).toBe("resolved");
   });
 
+  test("gridOnly never rewrites the song file: auto, bulk and manual apply with media", async () => {
+    // A local-only beat header that a rewrite would have to regrid.
+    const text = localText().replace("#MP3:video.mp4", "#MEDLEYSTARTBEAT:12\n#MP3:video.mp4");
+    const songs = await Promise.all([1, 2, 3].map((id) => addSong(id, text)));
+    const bytes = await Promise.all(songs.map((s) => readFile(join(s.songDir, "song.txt"))));
+    const remotes = new Map<number, ParsedLyrics>(songs.map((s) => [s.apiId, finerRemote()]));
+    let reads = 0;
+    const u = make(songs, remotes, {
+      // Checked before the run reaches song 2 and 3: they stay classified.
+      entries: () => (reads++ === 0 ? [songs[0]!] : songs),
+    });
+    await u.start({ scope: "all", autoApply: true });
+    await u.start({ scope: "all", autoApply: false });
+    expect(await resultOf(songs[1]!)).toMatchObject({ outcome: "classified", category: "gridOnly" });
+    expect((await u.apply([keyOf(songs[1]!)])).done).toBe(1);
+    expect((await u.apply([keyOf(songs[2]!)], { reloadMedia: true })).done).toBe(1);
+    expect(applies).toEqual([]);
+    expect(await loadApplied(files().applied)).toEqual([]);
+    for (const [i, s] of songs.entries()) {
+      expect([...(await readFile(join(s.songDir, "song.txt")))]).toEqual([...bytes[i]!]);
+      const base = JSON.parse(await readFile(join(s.songDir, "usdbSource.json"), "utf8"));
+      expect(base.remoteRevision).toBe(remoteRevision(finerRemote()));
+      expect((await resultOf(s))?.outcome).toBe("resolved");
+    }
+  });
+
   test("timing applies the text only unless the media reload was chosen", async () => {
     let linkCalls = 0;
     const a = await addSong(1);
