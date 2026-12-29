@@ -19,6 +19,7 @@ import {
 } from "../edit/songTxt.ts";
 import { inspectSongText, type LibraryIssueCode } from "./inspect.ts";
 import { LOCAL_HEADERS } from "./songHeaders.ts";
+import { removeVideoGapShift } from "./videoGapShift.ts";
 
 export type UsdbCategory =
   | "identical"
@@ -397,7 +398,8 @@ const editedSinceBase = (
 /**
  * Sorts a USDB update into the first category that applies, from identical
  * down to content. remoteText is what remoteTextOf produces; baseText is the
- * USDB version stored at the last download or update, if any.
+ * USDB version stored at the last download or update, if any. A video offset
+ * folded into localText or baseText is taken out before comparing.
  * Throws SongTxtError if remoteText does not parse.
  */
 export const classifyUsdbUpdate = (input: {
@@ -405,9 +407,14 @@ export const classifyUsdbUpdate = (input: {
   remoteText: string;
   baseText?: string;
 }): UsdbClassification => {
+  let localText: string;
+  let baseText: string | undefined;
   let local: SongTxt;
   try {
-    local = parseSongTxt(input.localText);
+    localText = removeVideoGapShift(input.localText).text;
+    if (input.baseText !== undefined)
+      baseText = removeVideoGapShift(input.baseText).text;
+    local = parseSongTxt(localText);
   } catch {
     return {
       category: "content",
@@ -416,13 +423,10 @@ export const classifyUsdbUpdate = (input: {
     };
   }
   const remote = parseSongTxt(input.remoteText);
-  const c = compare(input.localText, local, input.remoteText, remote);
+  const c = compare(localText, local, input.remoteText, remote);
   if (c.unchanged)
     return { category: "identical", unambiguous: false, facts: c.facts };
-  if (
-    input.baseText !== undefined &&
-    editedSinceBase(input.baseText, input.localText, local)
-  )
+  if (baseText !== undefined && editedSinceBase(baseText, localText, local))
     return { category: "localEdited", unambiguous: false, facts: c.facts };
 
   const category: UsdbCategory = c.content

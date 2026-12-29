@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { classifyUsdbUpdate, type UsdbFact } from "./usdbClassify.ts";
+import { applyVideoGapShift } from "./videoGapShift.ts";
 
 type Note = [type: string, beat: number, length: number, pitch: number, syllable: string];
 
@@ -357,5 +358,52 @@ describe("classifyUsdbUpdate", () => {
     });
     expect(r.category).toBe("timing");
     expect(r.facts).toContainEqual({ code: "timingHeader", key: "GAP", from: "1000", to: "1200" });
+  });
+});
+
+describe("classifyUsdbUpdate with a folded video offset", () => {
+  const usdb = song({ gap: 9800 });
+  const shifted = applyVideoGapShift(
+    song({ gap: 9800, headers: [...HEADERS, "#VIDEOGAP:148.2"] }),
+    148.2,
+  );
+
+  test("a shifted song equals the unchanged USDB version", () => {
+    expect(shifted).toContain("#GAP:158000");
+    const result = classifyUsdbUpdate({ localText: shifted, remoteText: usdb });
+    expect(result.category).toBe("identical");
+    expect(result.facts).toEqual([]);
+  });
+
+  test("a genre change on USDB stays metadata only", () => {
+    const result = classifyUsdbUpdate({
+      localText: shifted,
+      remoteText: usdb.replace("#GENRE:Pop", "#GENRE:Rock"),
+      baseText: usdb,
+    });
+    expect(result.category).toBe("metadataOnly");
+    expect(result.unambiguous).toBe(true);
+  });
+
+  test("a shifted base is compared unshifted", () => {
+    const result = classifyUsdbUpdate({
+      localText: usdb,
+      remoteText: usdb.replace("#GENRE:Pop", "#GENRE:Rock"),
+      baseText: shifted,
+    });
+    expect(result.category).toBe("metadataOnly");
+  });
+
+  test("a marker that cannot be removed is unreadable", () => {
+    const broken = shifted.replace("#DLHVIDEOGAP:148.2", "#DLHVIDEOGAP:x");
+    for (const input of [
+      { localText: broken, remoteText: usdb },
+      { localText: shifted, remoteText: usdb, baseText: broken },
+    ])
+      expect(classifyUsdbUpdate(input)).toEqual({
+        category: "content",
+        unambiguous: false,
+        facts: [{ code: "localUnreadable" }],
+      });
   });
 });

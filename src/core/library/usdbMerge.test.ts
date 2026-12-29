@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { headerValue, parseSongTxt } from "../edit/songTxt.ts";
+import { applyVideoGapShift } from "./videoGapShift.ts";
 import { mergeUsdbUpdate } from "./usdbMerge.ts";
 
 const lines = (...l: string[]) => `${l.join("\n")}\n`;
@@ -86,13 +87,15 @@ describe("mergeUsdbUpdate", () => {
     expect(headerValue(song, "COVER")).toBe("cover.jpg");
   });
 
-  test("new media replaces the audio headers and sets VIDEOGAP", () => {
+  test("new media replaces the audio headers and folds its VIDEOGAP in", () => {
     const song = parseSongTxt(
       mergeUsdbUpdate(local, remote, { file: "new.mp4", videoGap: "3" }).text,
     );
     expect(headerValue(song, "MP3")).toBe("new.mp4");
     expect(headerValue(song, "VIDEO")).toBe("new.mp4");
-    expect(headerValue(song, "VIDEOGAP")).toBe("3");
+    expect(headerValue(song, "DLHVIDEOGAP")).toBe("3");
+    expect(headerValue(song, "GAP")).toBe("3700");
+    expect(headerValue(song, "VIDEOGAP")).toBeUndefined();
     for (const key of ["AUDIO", "VOCALS", "INSTRUMENTAL"])
       expect(headerValue(song, key)).toBeUndefined();
   });
@@ -136,5 +139,81 @@ describe("mergeUsdbUpdate", () => {
       lines("#BPM:100", "#GENRE:", ": 0 1 1 a", "E"),
     );
     expect(removedLocalHeaders).toEqual(["GENRE"]);
+  });
+});
+
+describe("mergeUsdbUpdate with a folded video offset", () => {
+  const base = lines(
+    "#TITLE:Title",
+    "#ARTIST:Artist",
+    "#GENRE:Pop",
+    "#MP3:song.mp4",
+    "#VIDEO:song.mp4",
+    "#VIDEOGAP:148,2",
+    "#BPM:200",
+    "#GAP:9800",
+    ": 0 4 1 a",
+    "E",
+  );
+  const shifted = applyVideoGapShift(base, 148.2);
+  const usdb = lines(
+    "#TITLE:Title",
+    "#ARTIST:Artist",
+    "#GENRE:Rock",
+    "#BPM:200",
+    "#GAP:9800",
+    ": 0 4 1 a",
+    "E",
+  );
+  const head = (text: string, key: string) =>
+    headerValue(parseSongTxt(text), key);
+
+  test("keeps the shift on a metadata update", () => {
+    const { text } = mergeUsdbUpdate(shifted, usdb);
+    expect(head(text, "GENRE")).toBe("Rock");
+    expect(head(text, "GAP")).toBe("158000");
+    expect(head(text, "DLHVIDEOGAP")).toBe("148,2");
+    expect(head(text, "VIDEOGAP")).toBeUndefined();
+  });
+
+  test("folds the offset of new media into the timeline", () => {
+    const { text } = mergeUsdbUpdate(shifted, usdb, {
+      file: "new.mp4",
+      videoGap: "10",
+    });
+    expect(head(text, "DLHVIDEOGAP")).toBe("10");
+    expect(head(text, "GAP")).toBe("19800");
+    expect(head(text, "VIDEOGAP")).toBeUndefined();
+  });
+
+  test("new media without offset leaves the USDB timeline", () => {
+    const { text } = mergeUsdbUpdate(shifted, usdb, { file: "new.mp4" });
+    expect(head(text, "GAP")).toBe("9800");
+    expect(head(text, "DLHVIDEOGAP")).toBeUndefined();
+    expect(head(text, "VIDEOGAP")).toBeUndefined();
+  });
+
+  test("folds a new offset into a song that had none", () => {
+    const { text } = mergeUsdbUpdate(
+      base.replace("#VIDEOGAP:148,2\n", "#VideoGap:3\n"),
+      usdb,
+      { file: "new.mp4", videoGap: "148,2" },
+    );
+    expect(head(text, "DLHVIDEOGAP")).toBe("148,2");
+    expect(head(text, "GAP")).toBe("158000");
+    expect(head(text, "VIDEOGAP")).toBeUndefined();
+  });
+
+  test("refuses new media whose video starts too late", () => {
+    expect(() =>
+      mergeUsdbUpdate(shifted, usdb, { file: "new.mp4", videoGap: "-10" }),
+    ).toThrow("usdbVideoStartsLate");
+  });
+
+  test("leaves a pending offset of an unshifted song alone", () => {
+    const { text } = mergeUsdbUpdate(base, usdb);
+    expect(head(text, "GAP")).toBe("9800");
+    expect(head(text, "VIDEOGAP")).toBe("148,2");
+    expect(head(text, "DLHVIDEOGAP")).toBeUndefined();
   });
 });
