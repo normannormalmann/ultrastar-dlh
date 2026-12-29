@@ -12,6 +12,7 @@ export const es: Katalog = {
     create: "Crear",
     queue: "Cola",
     downloaded: "Descargadas",
+    library: "Revisar biblioteca",
     repair: "Reparación",
     settings: "Ajustes",
     usdbLogin: "Sesión en USDB",
@@ -615,8 +616,11 @@ export const es: Katalog = {
     stopCheck: "Detener la comprobación",
     usdbProgress: (current, total, running) =>
       `USDB: ${current} / ${total}${running ? " …" : " comprobadas"}`,
+    intro:
+      "Encuentra archivos de canciones dañados, medios que faltan y entradas duplicadas, y ofrece lo que se puede corregir automáticamente.",
+    usdbFilterPlaceholder: "Limitar la comprobación de USDB (artista, título)…",
     scope:
-      "La comprobación de archivos abarca toda la biblioteca. USDB comprueba las canciones filtradas actualmente que tienen un ID de USDB conocido.",
+      "La comprobación de archivos abarca toda la biblioteca. USDB comprueba las canciones con un ID de USDB conocido que coinciden con el campo de búsqueda; vacío significa todas.",
     summary: (scanned, issues, duplicates) =>
       `${scanned} ${scanned === 1 ? "canción revisada" : "canciones revisadas"} · ${issues} ${issues === 1 ? "aviso" : "avisos"} · ${duplicates} ${duplicates === 1 ? "posible grupo de duplicados" : "posibles grupos de duplicados"}`,
     noIssues: "No se encontraron errores en los archivos revisados.",

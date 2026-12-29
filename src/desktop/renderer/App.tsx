@@ -20,6 +20,7 @@ import CreateView from "./views/CreateView.tsx";
 import { type Entwurf, leererEntwurf } from "./views/createDraft.ts";
 import DownloadedView from "./views/DownloadedView.tsx";
 import EditorView from "./views/EditorView.tsx";
+import LibraryCheckView from "./views/LibraryCheckView.tsx";
 import QueueView from "./views/QueueView.tsx";
 import RepairView from "./views/RepairView.tsx";
 import SearchView from "./views/SearchView.tsx";
@@ -130,6 +131,11 @@ const Shell: FC<{
             <QueueView queue={queue} creations={creations} />
           )}
           {view === "downloaded" && <DownloadedView entries={downloaded} />}
+          {/* Stays mounted: the report and a running USDB check survive a
+              trip to another view. */}
+          <div hidden={view !== "library"}>
+            <LibraryCheckView entries={downloaded} />
+          </div>
           {view === "repair" && <RepairView status={status} />}
           {view === "settings" && (
             <SettingsView

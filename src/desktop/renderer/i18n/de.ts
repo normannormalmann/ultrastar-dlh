@@ -22,6 +22,7 @@ export const de = {
     create: "Erstellen",
     queue: "Queue",
     downloaded: "Heruntergeladen",
+    library: "Bibliothek prüfen",
     repair: "Reparatur",
     settings: "Einstellungen",
     usdbLogin: "USDB-Login",
@@ -624,8 +625,11 @@ export const de = {
     stopCheck: "Prüfung stoppen",
     usdbProgress: (current: number, total: number, running: boolean) =>
       `USDB: ${current} / ${total}${running ? " …" : " geprüft"}`,
+    intro:
+      "Findet kaputte Songdateien, fehlende Medien und doppelte Einträge und bietet an, was sich automatisch beheben lässt.",
+    usdbFilterPlaceholder: "USDB-Prüfung eingrenzen (Interpret, Titel) …",
     scope:
-      "Die Dateiprüfung umfasst die gesamte Bibliothek. USDB prüft die aktuell gefilterten Songs mit bekannter USDB-ID.",
+      "Die Dateiprüfung umfasst die gesamte Bibliothek. USDB prüft die Songs mit bekannter USDB-ID, die zum Suchfeld passen; leer heißt alle.",
     summary: (scanned: number, issues: number, duplicates: number) =>
       `${scanned} ${scanned === 1 ? "Song" : "Songs"} geprüft · ${issues} ${issues === 1 ? "Hinweis" : "Hinweise"} · ${duplicates} ${duplicates === 1 ? "mögliche Duplikatgruppe" : "mögliche Duplikatgruppen"}`,
     noIssues: "Keine Fehler in den geprüften Dateien gefunden.",

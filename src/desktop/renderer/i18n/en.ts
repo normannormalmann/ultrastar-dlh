@@ -12,6 +12,7 @@ export const en: Katalog = {
     create: "Create",
     queue: "Queue",
     downloaded: "Downloaded",
+    library: "Library check",
     repair: "Repair",
     settings: "Settings",
     usdbLogin: "USDB login",
@@ -610,8 +611,11 @@ export const en: Katalog = {
     stopCheck: "Stop checking",
     usdbProgress: (current, total, running) =>
       `USDB: ${current} / ${total}${running ? " …" : " checked"}`,
+    intro:
+      "Finds broken song files, missing media and duplicate entries, and offers what can be fixed automatically.",
+    usdbFilterPlaceholder: "Narrow the USDB check (artist, title)…",
     scope:
-      "The file check covers the whole library. The USDB check covers the currently filtered songs with a known USDB ID.",
+      "The file check covers the whole library. The USDB check covers the songs with a known USDB ID that match the search field; empty means all.",
     summary: (scanned, issues, duplicates) =>
       `${scanned} ${scanned === 1 ? "song" : "songs"} checked · ${issues} ${issues === 1 ? "finding" : "findings"} · ${duplicates} ${duplicates === 1 ? "possible duplicate group" : "possible duplicate groups"}`,
     noIssues: "No errors found in the checked files.",

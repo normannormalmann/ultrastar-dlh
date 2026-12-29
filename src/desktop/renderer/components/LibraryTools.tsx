@@ -390,7 +390,14 @@ const SongDuplicates = ({
   );
 };
 
-export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
+export const LibraryTools = ({
+  entries,
+  usdbFilter,
+}: {
+  entries: ResolvedEntry[];
+  /** Narrows the songs the USDB update check covers. */
+  usdbFilter?: ReactNode;
+}) => {
   const t = useT();
   const [report, setReport] = useState<LibraryReport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -612,6 +619,9 @@ export const LibraryTools = ({ entries }: { entries: ResolvedEntry[] }) => {
           {busy || inspecting ? t.library.inspecting : t.library.inspect}
         </button>
         <InspectStatus />
+      </div>
+      <div className="row">
+        {usdbFilter}
         <button
           type="button"
           className="btn"

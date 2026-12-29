@@ -1,4 +1,3 @@
-import { LibraryTools } from "../components/LibraryTools.tsx";
 import {
   FolderOpen,
   FolderSearch,
@@ -213,7 +212,6 @@ export const DownloadedView: FC<{ entries: ResolvedEntry[] }> = ({
   return (
     <div>
       <h2>{t.downloaded.heading(loading ? "…" : zahl(entries.length))}</h2>
-      <LibraryTools entries={rows} />
       <div className="row" style={{ marginBottom: 14 }}>
         <input
           className="input"
