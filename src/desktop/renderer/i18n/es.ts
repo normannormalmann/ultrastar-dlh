@@ -848,7 +848,7 @@ export const es: Katalog = {
     apply: "Aplicar",
     keepLocal: "Conservar la versión local",
     applyHint:
-      "Sustituye las notas y las cabeceras que tiene USDB; las líneas locales adicionales se conservan. Si la actualización cambia la sincronización, la aplicación vuelve a descargar vídeo y audio. El archivo de la canción antiguo y los medios sustituidos van a la papelera de la aplicación.",
+      "Sustituye las notas y las cabeceras que tiene USDB; las líneas locales adicionales y las cabeceras que solo tú cambiaste se conservan. Si la actualización cambia la sincronización, la aplicación vuelve a descargar vídeo y audio. El archivo de la canción antiguo y los medios sustituidos van a la papelera de la aplicación.",
     keepLocalHint:
       "Deja los archivos como están y guarda la versión de USDB como referencia. Solo un cambio posterior en USDB vuelve a aparecer.",
     working: "En curso …",

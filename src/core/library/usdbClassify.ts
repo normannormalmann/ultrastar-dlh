@@ -198,12 +198,50 @@ type Comparison = {
   blocked: boolean;
 };
 
-/** What changes when `before` is replaced by `after`. */
+/** Headers that carry no notes or timing and are not local (upper case). */
+const isMetadataHeader = (key: string): boolean =>
+  !LOCAL_HEADERS.has(key) && !MUSICAL_HEADERS.has(key);
+
+/**
+ * Three-way view of the metadata headers (GENRE, YEAR, TITLE, ...) against
+ * the USDB version stored at the last download or update. `kept`: changed
+ * (or added, or deleted) locally while USDB kept the stored value; the local
+ * value stays. `conflicts`: changed on both sides to different values; the
+ * user decides. Musical headers are left out: a local edit of one makes the
+ * song localEdited anyway.
+ */
+export const metadataEditsSinceBase = (
+  local: SongTxt,
+  remote: SongTxt,
+  base: SongTxt,
+): { kept: Set<string>; conflicts: Set<string> } => {
+  const l = headerMap(local);
+  const r = headerMap(remote);
+  const b = headerMap(base);
+  const kept = new Set<string>();
+  const conflicts = new Set<string>();
+  for (const key of new Set([...l.keys(), ...r.keys(), ...b.keys()])) {
+    if (!isMetadataHeader(key)) continue;
+    const lv = l.get(key);
+    const rv = r.get(key);
+    const bv = b.get(key);
+    if (lv === rv || lv === bv) continue;
+    if (rv === bv) kept.add(key);
+    else conflicts.add(key);
+  }
+  return { kept, conflicts };
+};
+
+/**
+ * What changes when `before` is replaced by `after`. Headers in `skip`
+ * (upper case) are not compared.
+ */
 const compare = (
   beforeText: string,
   before: SongTxt,
   afterText: string,
   after: SongTxt,
+  skip: ReadonlySet<string> = new Set(),
 ): Comparison => {
   const facts: UsdbFact[] = [];
   let content = false;
@@ -322,7 +360,8 @@ const compare = (
   // Headers.
   const keys = new Set([...beforeHeaders.keys(), ...afterHeaders.keys()]);
   for (const key of keys) {
-    if (LOCAL_HEADERS.has(key) || TIMELINE_HEADERS.has(key)) continue;
+    if (LOCAL_HEADERS.has(key) || TIMELINE_HEADERS.has(key) || skip.has(key))
+      continue;
     const from = beforeHeaders.get(key);
     const to = afterHeaders.get(key);
     const musical = MUSICAL_HEADERS.has(key);
@@ -376,23 +415,26 @@ const compare = (
 /**
  * The user changed the file musically since the last USDB version was
  * stored: notes, line breaks, the timeline or a musical header. Metadata
- * edits (GENRE, a fixed typo in TITLE) do not count; the update shows them
- * as facts anyway.
+ * edits (GENRE, a fixed typo in TITLE) do not count: metadataEditsSinceBase
+ * keeps them or hands them to the user.
  */
 const editedSinceBase = (
   baseText: string,
+  base: SongTxt,
   localText: string,
   local: SongTxt,
 ): boolean => {
-  let base: SongTxt;
-  try {
-    base = parseSongTxt(baseText);
-  } catch {
-    // A base that cannot be read proves nothing; assume the worst.
-    return true;
-  }
   const c = compare(baseText, base, localText, local);
   return c.content || c.timing || c.grid;
+};
+
+/** The parsed base; null if it cannot be read. */
+const parseBase = (baseText: string): SongTxt | null => {
+  try {
+    return parseSongTxt(baseText);
+  } catch {
+    return null;
+  }
 };
 
 /**
@@ -400,6 +442,12 @@ const editedSinceBase = (
  * down to content. remoteText is what remoteTextOf produces; baseText is the
  * USDB version stored at the last download or update, if any. A video offset
  * folded into localText or baseText is taken out before comparing.
+ *
+ * With a base, USDB is the only side that can bring anything new: a remote
+ * text equal to the base is identical whatever the local file holds (the
+ * user kept or edited their version), and a metadata header only the user
+ * changed is not compared (mergeUsdbUpdate keeps it). A metadata header
+ * both sides changed differently makes the song localEdited.
  * Throws SongTxtError if remoteText does not parse.
  */
 export const classifyUsdbUpdate = (input: {
@@ -407,6 +455,9 @@ export const classifyUsdbUpdate = (input: {
   remoteText: string;
   baseText?: string;
 }): UsdbClassification => {
+  // Nothing new on USDB since the stored version (e.g. "keep local").
+  if (input.baseText !== undefined && input.baseText === input.remoteText)
+    return { category: "identical", unambiguous: false, facts: [] };
   let localText: string;
   let baseText: string | undefined;
   let local: SongTxt;
@@ -423,10 +474,21 @@ export const classifyUsdbUpdate = (input: {
     };
   }
   const remote = parseSongTxt(input.remoteText);
-  const c = compare(localText, local, input.remoteText, remote);
+  // A base that cannot be read proves nothing; assume the worst.
+  const base = baseText === undefined ? undefined : parseBase(baseText);
+  const edits = base
+    ? metadataEditsSinceBase(local, remote, base)
+    : { kept: new Set<string>(), conflicts: new Set<string>() };
+  const c = compare(localText, local, input.remoteText, remote, edits.kept);
   if (c.unchanged)
     return { category: "identical", unambiguous: false, facts: c.facts };
-  if (baseText !== undefined && editedSinceBase(baseText, localText, local))
+  if (
+    base === null ||
+    (base !== undefined &&
+      baseText !== undefined &&
+      (edits.conflicts.size > 0 ||
+        editedSinceBase(baseText, base, localText, local)))
+  )
     return { category: "localEdited", unambiguous: false, facts: c.facts };
 
   const category: UsdbCategory = c.content

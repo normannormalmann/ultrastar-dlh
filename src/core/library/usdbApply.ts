@@ -104,6 +104,11 @@ export type ApplyRequest = {
   title: string;
   expectedLocalRevision: string;
   remote: NonNullable<ParsedLyrics>;
+  /**
+   * The stored USDB text the update was classified against: metadata the
+   * user changed since then stays (mergeUsdbUpdate).
+   */
+  baseText?: string;
   /** Only for timing updates with a USDB video link. */
   media?: { link: string; videoGap?: string };
   signal?: AbortSignal;
@@ -408,6 +413,7 @@ const applyLocked = async (
     localText,
     remoteTextOf(req.remote),
     req.media ? { file: VIDEO_FILE, videoGap: req.media.videoGap } : undefined,
+    req.baseText,
   ).text;
   const newRevision = revisionOf(newText);
 

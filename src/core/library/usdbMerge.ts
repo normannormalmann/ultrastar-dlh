@@ -9,7 +9,16 @@ import {
   type SongTxt,
 } from "../edit/songTxt.ts";
 import { LOCAL_HEADERS } from "./songHeaders.ts";
+import { metadataEditsSinceBase } from "./usdbClassify.ts";
 import { applyVideoGapShift, removeVideoGapShift } from "./videoGapShift.ts";
+
+const parseBase = (text: string): SongTxt | null => {
+  try {
+    return parseSongTxt(removeVideoGapShift(text).text);
+  } catch {
+    return null;
+  }
+};
 
 /** Freshly downloaded media the merged file has to point to. */
 export type MergeMedia = { file: string; videoGap?: string };
@@ -48,20 +57,38 @@ const mediaOffset = (media: MergeMedia): number => {
  * A video offset folded into the local timeline (#DLHVIDEOGAP) is taken out
  * before merging and folded in again afterwards; new `media` brings its own
  * offset instead. An offset still pending in the local file stays pending.
+ *
+ * `baseText` is the USDB version stored at the last download or update: a
+ * metadata header the user changed (or added, or deleted) since then while
+ * USDB kept it keeps its local value, in place (metadataEditsSinceBase).
+ * Without it, or if it does not parse, USDB's headers win as before.
  * Throws the coded errors of applyVideoGapShift.
  */
 export const mergeUsdbUpdate = (
   localText: string,
   remoteText: string,
   media?: MergeMedia,
+  baseText?: string,
 ): UsdbMergeResult => {
   const unshifted = removeVideoGapShift(localText);
   const local = parseSongTxt(unshifted.text);
   const remote = parseSongTxt(remoteText);
-  const fromRemote = remote.headers.filter(
+  const base = baseText === undefined ? null : parseBase(baseText);
+  const kept = base
+    ? metadataEditsSinceBase(local, remote, base).kept
+    : new Set<string>();
+  const remoteOnly = remote.headers.filter(
     ({ key }) => !LOCAL_HEADERS.has(key.toUpperCase()),
   );
-  const remoteKeys = new Set(fromRemote.map(({ key }) => key.toUpperCase()));
+  const remoteKeys = new Set(remoteOnly.map(({ key }) => key.toUpperCase()));
+  // A kept header takes USDB's place with the local line, or goes if the
+  // user deleted it; the local copy below is then skipped via remoteKeys.
+  const fromRemote = remoteOnly.flatMap((header) => {
+    const upper = header.key.toUpperCase();
+    if (!kept.has(upper)) return [header];
+    const own = local.headers.find(({ key }) => key.toUpperCase() === upper);
+    return own ? [own] : [];
+  });
   const removedLocalHeaders = fromRemote
     .filter(
       ({ key, value }) =>

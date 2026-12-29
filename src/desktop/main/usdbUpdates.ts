@@ -494,6 +494,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       title: e.title,
       expectedLocalRevision: checked.localRevision,
       remote: checked.remote,
+      ...(checked.baseText !== undefined ? { baseText: checked.baseText } : {}),
       media,
       signal,
     });
@@ -945,6 +946,8 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       proposedText: mergeUsdbUpdate(
         p.checked.localText,
         remoteTextOf(p.checked.remote),
+        undefined,
+        p.checked.baseText,
       ).text,
     };
   };

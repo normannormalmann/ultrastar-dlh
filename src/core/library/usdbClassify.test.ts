@@ -361,6 +361,107 @@ describe("classifyUsdbUpdate", () => {
   });
 });
 
+describe("classifyUsdbUpdate against the stored USDB version", () => {
+  const withGenre = (genre: string, extra: string[] = ["#MP3:song.mp3"]) => [
+    "#ARTIST:Artist",
+    "#TITLE:Title",
+    `#GENRE:${genre}`,
+    ...extra,
+  ];
+  const edited = NOTES.map((n, i): Note => (i === 2 ? [n[0], n[1], n[2], 11, n[4]] : n));
+
+  test("USDB unchanged since the base is identical, whatever the local metadata", () => {
+    // "Keep local version": the base is the USDB version the user turned down.
+    const usdb = song({ headers: withGenre("Rock", []) });
+    const r = classifyUsdbUpdate({ localText: song(), remoteText: usdb, baseText: usdb });
+    expect(r).toEqual({ category: "identical", unambiguous: false, facts: [] });
+  });
+
+  test("USDB unchanged since the base is identical, whatever the local notes", () => {
+    const usdb = song({ headers: withGenre("Pop", []) });
+    const r = classifyUsdbUpdate({
+      localText: song({ notes: edited }),
+      remoteText: usdb,
+      baseText: usdb,
+    });
+    expect(r).toEqual({ category: "identical", unambiguous: false, facts: [] });
+  });
+
+  test("a GENRE edited locally stays out when USDB changed only the grid", () => {
+    const r = classifyUsdbUpdate({
+      baseText: song({ headers: withGenre("Pop", []) }),
+      localText: song({ headers: withGenre("Schlager") }),
+      remoteText: song({ bpm: 492, factor: 1.5, headers: withGenre("Pop", []) }),
+    });
+    expect(r.category).toBe("gridOnly");
+    expect(r.unambiguous).toBe(true);
+    expect(r.facts.some((f) => f.code === "metadata")).toBe(false);
+  });
+
+  test("a GENRE edited locally alone against an unchanged USDB GENRE is identical", () => {
+    const r = classifyUsdbUpdate({
+      baseText: song({ headers: withGenre("Pop", []) }),
+      localText: song({ headers: withGenre("Schlager") }),
+      // Not the base text, but nothing in it differs: no shortcut.
+      remoteText: song({ headers: withGenre("Pop ", []) }),
+    });
+    expect(r.category).toBe("identical");
+  });
+
+  test("a GENRE deleted locally is not offered back", () => {
+    const r = classifyUsdbUpdate({
+      baseText: song({ headers: withGenre("Pop", []) }),
+      localText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#MP3:song.mp3"] }),
+      remoteText: song({ bpm: 492, factor: 1.5, headers: withGenre("Pop", []) }),
+    });
+    expect(r.category).toBe("gridOnly");
+    expect(r.unambiguous).toBe(true);
+    expect(r.facts.some((f) => f.code === "metadata")).toBe(false);
+  });
+
+  test("a YEAR added locally is not a local header USDB removes", () => {
+    const r = classifyUsdbUpdate({
+      baseText: song({ headers: withGenre("Pop", []) }),
+      localText: song({ headers: withGenre("Pop", ["#YEAR:1999", "#MP3:song.mp3"]) }),
+      remoteText: song({ bpm: 492, factor: 1.5, headers: withGenre("Pop", []) }),
+    });
+    expect(r.category).toBe("gridOnly");
+    expect(r.unambiguous).toBe(true);
+  });
+
+  test("GENRE changed differently on both sides is for the user to decide", () => {
+    const r = classifyUsdbUpdate({
+      baseText: song({ headers: withGenre("Pop", []) }),
+      localText: song({ headers: withGenre("Schlager") }),
+      remoteText: song({ headers: withGenre("Rock", []) }),
+    });
+    expect(r.category).toBe("localEdited");
+    expect(r.unambiguous).toBe(false);
+    expect(r.facts).toContainEqual({ code: "metadata", key: "GENRE", from: "Schlager", to: "Rock" });
+  });
+
+  test("a GENRE changed on USDB only is still metadataOnly and unambiguous", () => {
+    const r = classifyUsdbUpdate({
+      baseText: song({ headers: withGenre("Pop", []) }),
+      localText: song(),
+      remoteText: song({ headers: withGenre("Rock", []) }),
+    });
+    expect(r.category).toBe("metadataOnly");
+    expect(r.unambiguous).toBe(true);
+    expect(r.facts).toEqual([{ code: "metadata", key: "GENRE", from: "Pop", to: "Rock" }]);
+  });
+
+  test("without a base a local GENRE is offered for replacement, as before", () => {
+    const r = classifyUsdbUpdate({
+      localText: song({ headers: withGenre("Schlager") }),
+      remoteText: song({ headers: withGenre("Rock", []) }),
+    });
+    expect(r.category).toBe("metadataOnly");
+    expect(r.unambiguous).toBe(true);
+    expect(r.facts).toEqual([{ code: "metadata", key: "GENRE", from: "Schlager", to: "Rock" }]);
+  });
+});
+
 describe("classifyUsdbUpdate with a folded video offset", () => {
   const usdb = song({ gap: 9800 });
   const shifted = applyVideoGapShift(

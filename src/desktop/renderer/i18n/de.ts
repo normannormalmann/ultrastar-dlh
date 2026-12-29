@@ -871,7 +871,7 @@ export const de = {
     apply: "Übernehmen",
     keepLocal: "Lokale Fassung behalten",
     applyHint:
-      "Ersetzt die Noten und die Kopfzeilen, die USDB hat; lokale Zusatzzeilen bleiben. Ändert das Update das Timing, lädt die App Video und Ton neu. Die alte Songdatei und ersetzte Medien kommen in den Papierkorb der App.",
+      "Ersetzt die Noten und die Kopfzeilen, die USDB hat; lokale Zusatzzeilen und Kopfzeilen, die nur du geändert hast, bleiben. Ändert das Update das Timing, lädt die App Video und Ton neu. Die alte Songdatei und ersetzte Medien kommen in den Papierkorb der App.",
     keepLocalHint:
       "Lässt die Dateien unverändert und merkt sich die USDB-Fassung als Ausgangsstand. Erst eine spätere Änderung auf USDB erscheint wieder.",
     working: "Wird ausgeführt …",

@@ -840,7 +840,7 @@ export const en: Katalog = {
     apply: "Apply",
     keepLocal: "Keep local version",
     applyHint:
-      "Replaces the notes and the headers USDB has; local extra lines stay. If the update changes the timing, the app downloads video and audio again. The old song file and replaced media go to the app's trash.",
+      "Replaces the notes and the headers USDB has; local extra lines and headers only you changed stay. If the update changes the timing, the app downloads video and audio again. The old song file and replaced media go to the app's trash.",
     keepLocalHint:
       "Leaves the files as they are and remembers the USDB version as the baseline. Only a later change on USDB shows up again.",
     working: "Working …",

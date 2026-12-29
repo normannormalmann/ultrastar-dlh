@@ -18,7 +18,11 @@ import {
   resultKey,
   type UsdbResult,
 } from "../../core/library/usdbStore.ts";
-import { remoteRevision } from "../../core/library/usdbUpdates.ts";
+import {
+  remoteRevision,
+  remoteTextOf,
+  sourceSnapshot,
+} from "../../core/library/usdbUpdates.ts";
 import { errorCodeOf } from "../shared/appErrors.ts";
 import { createUsdbUpdates, type UsdbUpdatesDeps } from "./usdbUpdates.ts";
 
@@ -698,6 +702,58 @@ describe("usdbUpdates manual actions", () => {
     const base = JSON.parse(await readFile(join(a.songDir, "usdbSource.json"), "utf8"));
     expect(base.remoteRevision).toBe(remoteRevision(remoteOf({ genre: "Rock" })));
     expect(await u.list()).toEqual([]);
+  });
+
+  test("a kept version is never applied by a later auto run", async () => {
+    const { a, u } = await checked(remoteOf({ genre: "Rock" }));
+    await u.keepLocal([keyOf(a)]);
+    fetches = [];
+    clock += 40 * DAY;
+    await u.start({ scope: "all", autoApply: true, recheck: true });
+    expect(fetches.map((f) => f.apiId)).toEqual([1]);
+    expect(applies).toEqual([]);
+    expect(await resultOf(a)).toMatchObject({ outcome: "resolved", category: "identical" });
+    expect(await u.list()).toEqual([]);
+  });
+
+  test("a kept musical edit is not listed again", async () => {
+    const { a, u } = await checked(remoteOf(), {}, localText({ notes: longer }));
+    await u.keepLocal([keyOf(a)]);
+    await u.start({ scope: "all", autoApply: true, recheck: true });
+    expect(applies).toEqual([]);
+    expect(await resultOf(a)).toMatchObject({ outcome: "resolved", category: "identical" });
+  });
+
+  test("GENRE changed differently locally and on USDB is never auto-applied", async () => {
+    const a = await addSong(1, localText({ genre: "Schlager" }));
+    await writeFile(
+      join(a.songDir, "usdbSource.json"),
+      JSON.stringify(sourceSnapshot(1, remoteOf())),
+    );
+    const u = make([a], new Map([[1, remoteOf({ genre: "Rock" })]]));
+    await u.start({ scope: "all", autoApply: true });
+    expect(applies).toEqual([]);
+    expect(await resultOf(a)).toMatchObject({ outcome: "classified", category: "localEdited", unambiguous: false });
+  });
+
+  test("a GENRE edited locally travels to the apply as the base, and no rename", async () => {
+    const changes: unknown[] = [];
+    const a = await addSong(1, localText({ genre: "Schlager", artist: "My Artist" }));
+    await writeFile(
+      join(a.songDir, "usdbSource.json"),
+      JSON.stringify(sourceSnapshot(1, remoteOf())),
+    );
+    const u = make([a], new Map([[1, remoteOf({ notes: longer })]]), {
+      onEntryChanged: (songDir, change) => {
+        changes.push({ songDir, change });
+      },
+    });
+    await u.start({ scope: "all", autoApply: true });
+    expect(await resultOf(a)).toMatchObject({ category: "timing", outcome: "classified" });
+    const r = await u.apply([keyOf(a)]);
+    expect(r.done).toBe(1);
+    expect(applies[0]!.baseText).toBe(remoteTextOf(remoteOf()));
+    expect(changes).toEqual([]);
   });
 
   test("a manual batch stops after 5 x not found with usdbLoginRequired", async () => {

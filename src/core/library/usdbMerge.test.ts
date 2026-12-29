@@ -142,6 +142,54 @@ describe("mergeUsdbUpdate", () => {
   });
 });
 
+describe("mergeUsdbUpdate against the stored USDB version", () => {
+  const usdbBase = lines("#TITLE:Title", "#ARTIST:Artist", "#GENRE:Pop", "#YEAR:1999", "#BPM:100", ": 0 4 1 a", "E");
+  const edited = lines("#TITLE:Title", "#ARTIST:Artist", "#GENRE:Schlager", "#YEAR:1999", "#MP3:a.mp3", "#BPM:100", ": 0 4 1 a", "E");
+  const head = (text: string, key: string) => headerValue(parseSongTxt(text), key);
+
+  test("keeps a GENRE the user changed when USDB changed only notes", () => {
+    const usdb = usdbBase.replace(": 0 4 1 a", ": 0 4 3 b");
+    const { text } = mergeUsdbUpdate(edited, usdb, undefined, usdbBase);
+    expect(head(text, "GENRE")).toBe("Schlager");
+    expect(parseSongTxt(text).tracks[0]?.notes[0]?.syllable).toBe("b");
+    // In place, not moved behind the USDB headers.
+    expect(parseSongTxt(text).headers.map((h) => h.key).slice(0, 4)).toEqual(["TITLE", "ARTIST", "GENRE", "YEAR"]);
+  });
+
+  test("takes a header USDB changed when the user did not", () => {
+    const usdb = usdbBase.replace("#YEAR:1999", "#YEAR:2001");
+    const { text } = mergeUsdbUpdate(edited, usdb, undefined, usdbBase);
+    expect(head(text, "YEAR")).toBe("2001");
+    expect(head(text, "GENRE")).toBe("Schlager");
+  });
+
+  test("keeps a GENRE the user deleted and does not report it as removed", () => {
+    const deleted = edited.replace("#GENRE:Schlager\n", "");
+    const usdb = usdbBase.replace(": 0 4 1 a", ": 0 4 3 b");
+    const { text, removedLocalHeaders } = mergeUsdbUpdate(deleted, usdb, undefined, usdbBase);
+    expect(head(text, "GENRE")).toBeUndefined();
+    expect(removedLocalHeaders).toEqual([]);
+  });
+
+  test("a header both sides changed takes USDB's value: the user chose to apply", () => {
+    const usdb = usdbBase.replace("#GENRE:Pop", "#GENRE:Rock");
+    const { text } = mergeUsdbUpdate(edited, usdb, undefined, usdbBase);
+    expect(head(text, "GENRE")).toBe("Rock");
+  });
+
+  test("without a base USDB's metadata wins, as before", () => {
+    const usdb = usdbBase.replace(": 0 4 1 a", ": 0 4 3 b");
+    const { text } = mergeUsdbUpdate(edited, usdb);
+    expect(head(text, "GENRE")).toBe("Pop");
+  });
+
+  test("musical headers still come from USDB", () => {
+    const local = edited.replace("#BPM:100", "#BPM:150");
+    const { text } = mergeUsdbUpdate(local, usdbBase, undefined, usdbBase);
+    expect(head(text, "BPM")).toBe("100");
+  });
+});
+
 describe("mergeUsdbUpdate with a folded video offset", () => {
   const base = lines(
     "#TITLE:Title",
@@ -174,6 +222,15 @@ describe("mergeUsdbUpdate with a folded video offset", () => {
     expect(head(text, "GAP")).toBe("158000");
     expect(head(text, "DLHVIDEOGAP")).toBe("148,2");
     expect(head(text, "VIDEOGAP")).toBeUndefined();
+  });
+
+  test("keeps the shift and a GENRE edited since the base", () => {
+    const local = applyVideoGapShift(base.replace("#GENRE:Pop", "#GENRE:Schlager"), 148.2);
+    const stored = usdb.replace("#GENRE:Rock", "#GENRE:Pop");
+    const { text } = mergeUsdbUpdate(local, stored.replace(": 0 4 1 a", ": 0 4 2 b"), undefined, stored);
+    expect(head(text, "GENRE")).toBe("Schlager");
+    expect(head(text, "GAP")).toBe("158000");
+    expect(head(text, "DLHVIDEOGAP")).toBe("148,2");
   });
 
   test("folds the offset of new media into the timeline", () => {
