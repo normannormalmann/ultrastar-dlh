@@ -618,3 +618,37 @@ test("moveToTrash refuses a file reached through a linked folder", async () => {
   ).rejects.toThrow();
   expect(await readFile(join(outside, "keep.mp3"), "utf8")).toBe("outside");
 });
+
+test.each([
+  ["EBUSY", "US_ERR:fileLocked"],
+  ["EACCES", "EACCES"],
+])("a delete failing with %s keeps the index in step with the disk", async (code, message) => {
+  const { root, dir } = await library();
+  const first = await moveToTrash(root, { reason: "usdbText", song }, [
+    join(dir, "song.txt"),
+  ]);
+  const second = await moveToTrash(root, { reason: "usdbMedia", song }, [
+    join(dir, "audio.mp3"),
+    join(dir, "video.mp4"),
+  ]);
+  const third = await moveToTrash(root, { reason: "usdbText", song }, [
+    await writeExtra(dir),
+  ]);
+  const failing = async (path: string) => {
+    if (!path.endsWith(second.id)) return rm(path, { recursive: true, force: true });
+    await rm(join(path, "audio.mp3"));
+    throw Object.assign(new Error(`${code}: nope`), { code });
+  };
+  await expect(deleteTrash(root, "all", { removeDir: failing })).rejects.toThrow(message);
+  const left = await listTrash(root);
+  expect(left.map((op) => op.id)).toEqual([second.id]);
+  expect(left[0]?.items.map((item) => item.from)).toEqual(["A - T/video.mp4"]);
+  expect(await exists(join(root, TRASH_DIR, first.id))).toBe(false);
+  expect(await exists(join(root, TRASH_DIR, third.id))).toBe(false);
+});
+
+const writeExtra = async (dir: string) => {
+  const path = join(dir, "extra.txt");
+  await writeFile(path, "x");
+  return path;
+};

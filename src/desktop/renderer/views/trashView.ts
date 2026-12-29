@@ -2,6 +2,7 @@
 import type { TrashOp } from "../../../core/library/trash.ts";
 import { errorCodeOf } from "../../shared/appErrors.ts";
 import type { TrashRootList } from "../../shared/ipcContract.ts";
+import type { Katalog } from "../i18n/index.tsx";
 
 /** One trash operation as a table row; `key` is unique across roots. */
 export type TrashRow = {
@@ -63,13 +64,20 @@ export const formatBytes = (bytes: number, locale: string): string => {
   }).format(value);
 };
 
+/** trash:restore reports a bare code; anything unknown is shown as it came. */
+export const restoreErrorText = (code: string, t: Katalog): string =>
+  Object.hasOwn(t.errors.code, code)
+    ? t.errors.code[code as keyof Katalog["errors"]["code"]]
+    : code;
+
 /**
- * Error code of a failed trash call. Deleting throws the raw OS error, so a
- * locked or protected file is recognised by its errno.
+ * Error code of a failed trash call. A raw OS error (not coded by core) is
+ * recognised by its errno.
  */
 export const trashErrorCode = (error: unknown) => {
   const code = errorCodeOf(error);
   if (code) return code;
   const message = error instanceof Error ? error.message : String(error);
-  return /\b(EBUSY|EPERM|EACCES)\b/.test(message) ? "fileLocked" : null;
+  if (/\bEACCES\b/.test(message)) return "trashAccessDenied";
+  return /\b(EBUSY|EPERM)\b/.test(message) ? "fileLocked" : null;
 };

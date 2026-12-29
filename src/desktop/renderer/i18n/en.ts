@@ -753,6 +753,8 @@ export const en: Katalog = {
     restoreSelected: "Restore selection",
     deleteSelected: "Delete permanently",
     emptyTrash: "Empty trash",
+    offlineUntouched:
+      "Unreachable library folders are not affected.",
     confirmDelete: (n, text, size) =>
       `Permanently delete ${text} ${n === 1 ? "entry" : "entries"} (${size})? This cannot be undone.`,
     restored: (n, text) => `${text} ${n === 1 ? "file" : "files"} restored.`,
@@ -971,6 +973,7 @@ export const en: Katalog = {
       usdbUpdatesRunning: "Please finish or cancel the USDB update check first.",
       libraryRootOffline: "This library folder is not reachable right now.",
       trashRestoreFailed: "These files could not be restored from the trash.",
+      trashAccessDenied: "Access denied: you do not have permission for these files.",
       archiveImportBusy:
         "Import is not possible while downloads, a repair or genre enrichment are running. Please wait and try again.",
       repairBusy:

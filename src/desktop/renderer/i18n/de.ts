@@ -775,6 +775,8 @@ export const de = {
     restoreSelected: "Auswahl wiederherstellen",
     deleteSelected: "Endgültig löschen",
     emptyTrash: "Papierkorb leeren",
+    offlineUntouched:
+      "Nicht erreichbare Bibliotheksordner bleiben unberührt.",
     confirmDelete: (n: number, text: string, size: string) =>
       `${text} ${n === 1 ? "Eintrag" : "Einträge"} (${size}) endgültig löschen? Das lässt sich nicht rückgängig machen.`,
     restored: (n: number, text: string) =>
@@ -1007,6 +1009,7 @@ export const de = {
       usdbUpdatesRunning: "Bitte zuerst die Suche nach USDB-Updates abschließen oder abbrechen.",
       libraryRootOffline: "Dieser Bibliotheksordner ist gerade nicht erreichbar.",
       trashRestoreFailed: "Diese Dateien ließen sich nicht aus dem Papierkorb zurückholen.",
+      trashAccessDenied: "Zugriff verweigert: Für diese Dateien fehlen die Berechtigungen.",
       archiveImportBusy:
         "Import nicht möglich, während Downloads, eine Reparatur oder Genre-Anreicherung laufen. Bitte warten und erneut versuchen.",
       repairBusy:

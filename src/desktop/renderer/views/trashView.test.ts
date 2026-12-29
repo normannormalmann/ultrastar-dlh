@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { TrashOp } from "../../../core/library/trash.ts";
+import { de } from "../i18n/de.ts";
 import {
   fileNames,
   formatBytes,
+  restoreErrorText,
   toggleAll,
   toTrashRows,
   totalSize,
@@ -66,7 +68,16 @@ test("trashErrorCode recognises coded errors and lock errnos", () => {
     "fileLocked",
   );
   expect(trashErrorCode(new Error("EACCES: permission denied"))).toBe(
-    "fileLocked",
+    "trashAccessDenied",
   );
   expect(trashErrorCode(new Error("boom"))).toBeNull();
+});
+
+test("restoreErrorText translates known codes and keeps the rest", () => {
+  expect(restoreErrorText("fileLocked", de)).toBe(de.errors.code.fileLocked);
+  expect(restoreErrorText("libraryRootOffline", de)).toBe(
+    de.errors.code.libraryRootOffline,
+  );
+  expect(restoreErrorText("toString", de)).toBe("toString");
+  expect(restoreErrorText("something odd", de)).toBe("something odd");
 });

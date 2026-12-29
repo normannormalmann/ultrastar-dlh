@@ -758,6 +758,8 @@ export const es: Katalog = {
     restoreSelected: "Restaurar selección",
     deleteSelected: "Eliminar definitivamente",
     emptyTrash: "Vaciar papelera",
+    offlineUntouched:
+      "Las carpetas de la biblioteca no accesibles no se ven afectadas.",
     confirmDelete: (n, text, size) =>
       `¿Eliminar definitivamente ${text} ${n === 1 ? "entrada" : "entradas"} (${size})? No se puede deshacer.`,
     restored: (n, text) =>
@@ -980,6 +982,7 @@ export const es: Katalog = {
       usdbUpdatesRunning: "Termina o cancela primero la búsqueda de actualizaciones de USDB.",
       libraryRootOffline: "Esta carpeta de la biblioteca no está accesible en este momento.",
       trashRestoreFailed: "No se pudieron recuperar estos archivos de la papelera.",
+      trashAccessDenied: "Acceso denegado: faltan permisos para estos archivos.",
       archiveImportBusy:
         "No se puede importar mientras haya descargas, una reparación o la búsqueda de géneros en curso. Espera e inténtalo de nuevo.",
       repairBusy:

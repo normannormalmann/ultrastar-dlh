@@ -11,6 +11,7 @@ import {
   fileNames,
   formatBytes,
   idsByRoot,
+  restoreErrorText,
   type TrashRow,
   toggleAll,
   totalSize,
@@ -30,14 +31,19 @@ export const TrashView: FC = () => {
   const [roots, setRoots] = useState<LibraryRootInfo[]>([]);
   const [listErrors, setListErrors] = useState<string[]>([]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  /** The rows a delete was asked for: exactly these go after "yes". */
-  const [confirming, setConfirming] = useState<TrashRow[] | null>(null);
+  /** The delete asked for: exactly these rows go after "yes". */
+  const [confirming, setConfirming] = useState<{
+    rows: TrashRow[];
+    everything: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   /** Why a restore or delete left an operation in the trash, by row key. */
   const [problems, setProblems] = useState<ReadonlyMap<string, string>>(
     new Map(),
   );
   const [restored, setRestored] = useState<number | null>(null);
+  /** Messages of failed calls; their rows may be gone from the list. */
+  const [failures, setFailures] = useState<string[]>([]);
   const loadSeq = useRef(0);
 
   const errorText = useCallback(
@@ -79,6 +85,7 @@ export const TrashView: FC = () => {
 
   const all = rows ?? [];
   const chosen = all.filter((row) => selected.has(row.key));
+  const unhandled = all.filter((row) => problems.has(row.key)).length;
   const offline = roots.filter((r) => !r.online).map((r) => r.path);
   const count = (n: number): string => n.toLocaleString(t.locale);
   const size = (bytes: number): string => formatBytes(bytes, t.locale);
@@ -100,6 +107,7 @@ export const TrashView: FC = () => {
     setConfirming(null);
     setRestored(null);
     setProblems(new Map());
+    setFailures([]);
     const found = new Map<string, string>();
     try {
       await action(found);
@@ -123,12 +131,13 @@ export const TrashView: FC = () => {
             files += result.restored;
             const key = `${rootId}\n${result.opId}`;
             if (result.error)
-              found.set(key, errorText(new Error(result.error)));
+              found.set(key, restoreErrorText(result.error, t));
             else if (result.blocked.length > 0)
               found.set(key, s.blocked(result.blocked.join(", ")));
           }
         } catch (e) {
           for (const row of group) found.set(row.key, errorText(e));
+          setFailures((old) => [...new Set([...old, errorText(e)])]);
         }
       }
       setRestored(files);
@@ -142,16 +151,11 @@ export const TrashView: FC = () => {
             rootId,
             group.map((row) => row.op.id),
           );
-        } catch {
-          // The call stops at the first failure; one by one, every
-          // operation reports its own and the others still go.
-          for (const row of group) {
-            try {
-              await window.ultrastar.trashDelete(rootId, [row.op.id]);
-            } catch (e) {
-              found.set(row.key, errorText(e));
-            }
-          }
+        } catch (e) {
+          // Core deletes what it can: the rows still listed are the failed
+          // ones.
+          for (const row of group) found.set(row.key, errorText(e));
+          setFailures((old) => [...new Set([...old, errorText(e)])]);
         }
       }
     });
@@ -177,9 +181,14 @@ export const TrashView: FC = () => {
       {restored !== null && (
         <p role="status">{s.restored(restored, count(restored))}</p>
       )}
-      {problems.size > 0 && (
+      {failures.map((message) => (
+        <p key={message} role="alert" className="editor-error">
+          {message}
+        </p>
+      ))}
+      {unhandled > 0 && (
         <p role="alert" className="editor-error">
-          {s.problems(problems.size, count(problems.size))}
+          {s.problems(unhandled, count(unhandled))}
         </p>
       )}
 
@@ -206,16 +215,19 @@ export const TrashView: FC = () => {
               <>
                 <span>
                   {s.confirmDelete(
-                    confirming.length,
-                    count(confirming.length),
-                    size(totalSize(confirming)),
+                    confirming.rows.length,
+                    count(confirming.rows.length),
+                    size(totalSize(confirming.rows)),
                   )}
+                  {confirming.everything &&
+                    offline.length > 0 &&
+                    ` ${s.offlineUntouched}`}
                 </span>
                 <button
                   type="button"
                   className="btn danger"
                   disabled={busy}
-                  onClick={() => void remove(confirming)}
+                  onClick={() => void remove(confirming.rows)}
                 >
                   {t.library.confirmYes}
                 </button>
@@ -242,7 +254,7 @@ export const TrashView: FC = () => {
                   type="button"
                   className="btn"
                   disabled={busy || chosen.length === 0}
-                  onClick={() => setConfirming(chosen)}
+                  onClick={() => setConfirming({ rows: chosen, everything: false })}
                 >
                   <Trash2 size={14} aria-hidden />
                   {s.deleteSelected}
@@ -251,7 +263,7 @@ export const TrashView: FC = () => {
                   type="button"
                   className="btn"
                   disabled={busy}
-                  onClick={() => setConfirming(rows)}
+                  onClick={() => setConfirming({ rows, everything: true })}
                 >
                   {s.emptyTrash}
                 </button>

@@ -64,6 +64,11 @@ export type TrashFs = {
   place?: (from: string, to: string) => Promise<void>;
 };
 
+/** Removes a folder with its content; injectable for tests. */
+type RemoveDir = (path: string) => Promise<void>;
+
+const removeTree: RemoveDir = (path) => rm(path, { recursive: true, force: true });
+
 /** "pending" is written before the first rename, "done" after the last. */
 type StoredOp = TrashOp & { status: "pending" | "done" };
 
@@ -307,9 +312,14 @@ const dropEmptyOpDir = (root: string, id: string) =>
  * Removes an operation's files. A folder that a quarantined entry also
  * names loses only the files this entry lists; otherwise it goes as a whole.
  */
-const removeOpFiles = async (root: string, op: StoredOp, foreign: Set<string>) => {
+const removeOpFiles = async (
+  root: string,
+  op: StoredOp,
+  foreign: Set<string>,
+  removeDir: RemoveDir,
+) => {
   if (!foreign.has(op.id)) {
-    await rm(opDir(root, op.id), { recursive: true, force: true });
+    await removeDir(opDir(root, op.id));
     return;
   }
   for (const item of op.items)
@@ -510,24 +520,61 @@ export const restoreTrash = (
         throw isLock(error) ? codedError("fileLocked") : error;
       }
     }
-    await removeOpFiles(root, op, foreign);
+    await removeOpFiles(root, op, foreign, removeTree);
     return {
       ops: ops.filter((o) => o.id !== opId),
       result: { restored: back.length, blocked: [] },
     };
   });
 
+/** What is left of an operation after a failed removal, or null if nothing. */
+const leftover = async (root: string, op: StoredOp): Promise<StoredOp | null> => {
+  const items: TrashItem[] = [];
+  for (const item of op.items)
+    if (!(await isFree(abs(root, item.stored)))) items.push(item);
+  if (items.length > 0) return { ...op, items };
+  await dropEmptyOpDir(root, op.id);
+  return null;
+};
+
 /**
  * Deletes the chosen finished operations for good, or all of them. Crash
  * leftovers are settled first, so their files go back instead of away.
+ * A failing operation does not stop the others: the index is written for
+ * what really happened, then the first failure is thrown (`fileLocked` for
+ * a busy file; a denied access stays as it is, to be told apart).
  */
-export const deleteTrash = (root: string, opIds: string[] | "all"): Promise<void> =>
-  updateIndex(root, async (ops, foreign) => {
+export const deleteTrash = async (
+  root: string,
+  opIds: string[] | "all",
+  fs: { removeDir: RemoveDir } = { removeDir: removeTree },
+): Promise<void> => {
+  const failure = await updateIndex(root, async (ops, foreign) => {
     const settled = await settlePending(root, ops);
     const chosen = (o: StoredOp) =>
       o.status === "done" &&
       !inFlight.has(o.id) &&
       (opIds === "all" || opIds.includes(o.id));
-    for (const op of settled.filter(chosen)) await removeOpFiles(root, op, foreign);
-    return { ops: settled.filter((o) => !chosen(o)), result: undefined };
+    const kept: StoredOp[] = [];
+    let first: { error: unknown } | null = null;
+    for (const op of settled) {
+      if (!chosen(op)) {
+        kept.push(op);
+        continue;
+      }
+      try {
+        await removeOpFiles(root, op, foreign, fs.removeDir);
+      } catch (error) {
+        first ??= { error };
+        const rest = await leftover(root, op);
+        if (rest) kept.push(rest);
+      }
+    }
+    return { ops: kept, result: first };
   });
+  if (!failure) return;
+  const { error } = failure;
+  throw isLock(error) && errnoCode(error) !== "EACCES"
+    ? codedError("fileLocked")
+    : error;
+};
