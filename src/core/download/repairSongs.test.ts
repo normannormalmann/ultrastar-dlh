@@ -1,5 +1,6 @@
 import { describe, expect, it, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { serializeFile } from "../storage/atomicFile.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -172,6 +173,11 @@ describe("withLinkVideoGap", () => {
     );
   });
 
+  it("leaves a marked song alone when the link offset is not a number", () => {
+    const marked = head("3000", "#DLHVIDEOGAP:2\n");
+    expect(withLinkVideoGap(marked, "abc")).toBe(marked);
+  });
+
   it("keeps an unshifted #VIDEOGAP when the video starts too late", () => {
     expect(withLinkVideoGap(head("1000", ""), "-2")).toBe(
       head("1000", "").replace("#ARTIST:A\n", "#ARTIST:A\n#VIDEOGAP:-2\n"),
@@ -190,11 +196,38 @@ test("writeLinkVideoGap keeps a Windows-1252 file in Windows-1252", async () => 
       `#ARTIST:A\r\n#TITLE:T\u00e4\r\n#BPM:300\r\n#GAP:${gap}\r\n${offset}#MP3:video.mp4\r\n#VIDEO:video.mp4\r\nE\r\n`;
     await writeFile(file, Buffer.from(text("1000", "#VIDEOGAP:1\r\n"), "latin1"));
 
-    await writeLinkVideoGap(file, "2");
+    await writeLinkVideoGap(dir, "2");
 
     expect(
       (await readFile(file)).equals(Buffer.from(text("3000", "#DLHVIDEOGAP:2\r\n"), "latin1")),
     ).toBe(true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("writeLinkVideoGap waits for another song.txt writer and keeps its text", async () => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), "repair-videogap-lock-")));
+  try {
+    const file = join(dir, "song.txt");
+    const text = (gap: string, offset: string) =>
+      `#ARTIST:A\n#TITLE:T\n#BPM:300\n#GAP:${gap}\n${offset}#MP3:video.mp4\n#VIDEO:video.mp4\nE\n`;
+    await writeFile(file, text("1000", "#VIDEOGAP:1\n"));
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // Another writer (an editor save, say) holds the lock and changes GAP.
+    const other = serializeFile(file, async () => {
+      await held;
+      await writeFile(file, text("5000", "#VIDEOGAP:1\n"));
+    });
+    const repair = writeLinkVideoGap(dir, "2");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    release();
+    await Promise.all([other, repair]);
+
+    expect(await readFile(file, "utf8")).toBe(text("7000", "#DLHVIDEOGAP:2\n"));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

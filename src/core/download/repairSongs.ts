@@ -1,11 +1,13 @@
 import { scanSongFiles, safeSongFile, pathKey } from "../library/inspect.ts";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
 import { decodeSongBytes } from "../edit/songFile.ts";
 import { encodeSongLike } from "../library/videoGapFix.ts";
 import {
   applyVideoGapShift,
   pendingVideoGap,
   removeVideoGapShift,
+  SHIFT_HEADER,
 } from "../library/videoGapShift.ts";
 import { join, dirname, relative, basename } from "node:path";
 import { Effect } from "effect";
@@ -143,7 +145,11 @@ export const applyVideoGap = (txt: string, gap: string): string =>
  */
 export const withLinkVideoGap = (text: string, gap: string): string => {
   const trimmed = gap.trim();
-  if (!/^-?\d+([.,]\d+)?$/.test(trimmed)) return applyVideoGap(text, gap);
+  if (!/^-?\d+([.,]\d+)?$/.test(trimmed)) {
+    // Not a number: a plain #VIDEOGAP next to the marker would count twice.
+    const marked = new RegExp(`^\uFEFF?#\\s*${SHIFT_HEADER}\\s*:`, "im");
+    return marked.test(text) ? text : applyVideoGap(text, gap);
+  }
   const seconds = Number(trimmed.replace(",", "."));
   let base = text;
   try {
@@ -166,15 +172,22 @@ export const withLinkVideoGap = (text: string, gap: string): string => {
   }
 };
 
-/** withLinkVideoGap on a song file, keeping its encoding and BOM. */
+/**
+ * withLinkVideoGap on the song.txt of a folder, keeping its encoding and BOM.
+ * Read, change and write happen under the lock every song.txt writer takes
+ * (serializeFile on the real path), and the write is atomic.
+ */
 export const writeLinkVideoGap = async (
-  path: string,
+  songDir: string,
   gap: string,
 ): Promise<void> => {
-  const bytes = await readFile(path);
-  const text = decodeSongBytes(bytes).text;
-  const next = withLinkVideoGap(text, gap);
-  if (next !== text) await writeFile(path, encodeSongLike(bytes, next));
+  const path = join(await realpath(songDir), "song.txt");
+  await serializeFile(path, async () => {
+    const bytes = await readFile(path);
+    const text = decodeSongBytes(bytes).text;
+    const next = withLinkVideoGap(text, gap);
+    if (next !== text) await atomicWrite(path, encodeSongLike(bytes, next));
+  });
 };
 
 /** Stable negative hash so songs without a USDB apiId get a unique tracking id. */
@@ -323,7 +336,7 @@ const repairSingleSong = (
     if (videoGap) {
       yield* Effect.tryPromise({
         try: async () => {
-          await writeLinkVideoGap(join(songDir, "song.txt"), videoGap);
+          await writeLinkVideoGap(songDir, videoGap);
         },
         catch: (e) =>
           e instanceof Error ? e : new Error("videogap patch failed"),
