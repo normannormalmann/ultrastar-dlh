@@ -290,3 +290,16 @@ test("finds a song file by any name and reports ambiguous folders (#56)", async 
     },
   ]);
 });
+
+test("folders and media whose names start with two dots are inside", async () => {
+  const one = await mkdtemp(join(tmpdir(), "ultrastar-inspect-dots-"));
+  roots.push(one);
+  const dir = join(one, "...And You Will Know Us");
+  await writeSong(dir);
+  await writeFile(join(dir, "...Intro.mp3"), "audio");
+  expect(await safeSongFile(dir, "...Intro.mp3")).toBe(join(dir, "...Intro.mp3"));
+  const report = await Effect.runPromise(
+    inspectLibrary([one], [join(one, "...Gone")]),
+  );
+  expect(report.issues.map((issue) => issue.code)).toContain("trackedMissing");
+});

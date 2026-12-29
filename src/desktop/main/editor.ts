@@ -4,7 +4,7 @@
 // message string, and the renderer needs the code to say it in its language.
 import { existsSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
-import { isAbsolute, relative, resolve, join } from "node:path";
+import { relative, resolve, join } from "node:path";
 import { Effect, Either } from "effect";
 import {
   loadSongForEdit,
@@ -26,6 +26,7 @@ import {
   parseOriginalPitch,
 } from "../../core/edit/originalVocal.ts";
 import { serializeFile } from "../../core/storage/atomicFile.ts";
+import { isWithin } from "../../core/storage/paths.ts";
 import { registerMedia } from "./editorMedia.ts";
 
 /**
@@ -39,8 +40,7 @@ export const insideLibrary = (
   if (typeof songDir !== "string" || songDir.trim() === "" || !libraryDir) {
     return false;
   }
-  const rel = relative(resolve(libraryDir), resolve(songDir));
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+  return isWithin(libraryDir, songDir, { strict: true });
 };
 
 /**

@@ -1,4 +1,5 @@
 import { atomicWrite } from "../storage/atomicFile.ts";
+import { isWithin } from "../storage/paths.ts";
 // src/core/edit/songFile.ts
 // Disk side of the editor: read a song file for editing, write it back.
 // Two promises are kept here. A file someone changed meanwhile (a repair, a
@@ -16,7 +17,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { Effect } from "effect";
 import {
   headerValue,
@@ -332,9 +333,7 @@ export const mediaInside = (
   const sauber = name?.trim();
   if (!sauber) return null;
   const ziel = resolve(songDir, sauber);
-  const rel = relative(resolve(songDir), ziel);
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return null;
-  return ziel;
+  return isWithin(songDir, ziel, { strict: true }) ? ziel : null;
 };
 
 /**

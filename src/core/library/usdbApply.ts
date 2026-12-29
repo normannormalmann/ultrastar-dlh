@@ -45,6 +45,7 @@ import {
   type SongTxt,
 } from "../edit/songTxt.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
+import { isWithin } from "../storage/paths.ts";
 import {
   isLockError,
   listTrash,
@@ -212,12 +213,6 @@ const slashed = (path: string) => path.split(sep).join("/");
 
 const relDirOf = (root: string, songDir: string) =>
   slashed(relative(root, songDir));
-
-/** True if `inner` is `outer` or lies below it. */
-const within = (outer: string, inner: string): boolean => {
-  const back = relative(outer, inner);
-  return back !== ".." && !back.startsWith(`..${sep}`) && !isAbsolute(back);
-};
 
 const sameFile = (a: string, b: string) =>
   process.platform === "win32"
@@ -746,7 +741,7 @@ const rootOf = async (
   for (const root of roots) {
     try {
       const realRoot = await realpath(root);
-      if (within(realRoot, real) && relative(realRoot, real) !== "")
+      if (isWithin(realRoot, real, { strict: true }))
         return { root: realRoot, songDir: real };
     } catch {
       // Offline root.

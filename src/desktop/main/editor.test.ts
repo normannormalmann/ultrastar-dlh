@@ -37,6 +37,7 @@ afterAll(async () => {
 describe("insideLibrary", () => {
   it("laesst nur Unterordner der Bibliothek zu", () => {
     expect(insideLibrary(bibliothek, join(bibliothek, "Song"))).toBe(true);
+    expect(insideLibrary(bibliothek, join(bibliothek, "...And You Will Know Us"))).toBe(true);
     expect(insideLibrary(bibliothek, bibliothek)).toBe(false);
     expect(insideLibrary(bibliothek, join(bibliothek, "..", "draussen"))).toBe(false);
     expect(insideLibrary(bibliothek, draussen)).toBe(false);

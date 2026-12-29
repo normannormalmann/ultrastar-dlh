@@ -190,6 +190,11 @@ describe("mediaInside", () => {
     expect(mediaInside(dir, "  ")).toBeNull();
     expect(mediaInside(dir, undefined)).toBeNull();
   });
+
+  it("laesst Namen zu, die mit zwei Punkten beginnen", () => {
+    expect(mediaInside(dir, "...Intro.mp3")).toBe(join(dir, "...Intro.mp3"));
+    expect(mediaInside(dir, "..")).toBeNull();
+  });
 });
 
 describe("resolveSongFile (#56)", () => {

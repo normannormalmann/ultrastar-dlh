@@ -1,5 +1,5 @@
 import { mkdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Effect } from "effect";
 import envPaths from "env-paths";
 
@@ -41,6 +41,22 @@ export const getCacheDir = (
     catch: (e) =>
       e instanceof Error ? e : new Error("Failed to ensure cache dir"),
   });
+
+/**
+ * True if `inner` is `outer` or lies below it (`strict`: only below it).
+ * Lexical, on resolved paths; callers that must not follow links compare
+ * real paths. A name that merely starts with two dots ("...And You") is
+ * inside: only ".." itself or a "../" prefix leaves.
+ */
+export const isWithin = (
+  outer: string,
+  inner: string,
+  options: { strict?: boolean } = {},
+): boolean => {
+  const back = relative(resolve(outer), resolve(inner));
+  if (back === "") return !options.strict;
+  return !(back === ".." || back.startsWith(`..${sep}`) || isAbsolute(back));
+};
 
 export const resolveDataFilePath = (
   fileName: string,

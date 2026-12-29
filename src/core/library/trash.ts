@@ -32,6 +32,7 @@ import {
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { codedError } from "../codedError.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
+import { isWithin } from "../storage/paths.ts";
 
 export const TRASH_DIR = ".dlh-papierkorb";
 const INDEX = "trash.json";
@@ -85,9 +86,6 @@ const ID = /^[\w-]+$/;
 const trashDir = (root: string) => join(root, TRASH_DIR);
 const indexPath = (root: string) => join(trashDir(root), INDEX);
 
-/** A relative path (from path.relative) that leaves its base. */
-const escapes = (back: string) =>
-  back === ".." || back.startsWith(`..${sep}`) || isAbsolute(back);
 
 /**
  * Absolute path of a root-relative `/` path. Second guard after index
@@ -95,8 +93,7 @@ const escapes = (back: string) =>
  */
 const abs = (root: string, rel: string): string => {
   const path = join(root, ...rel.split("/"));
-  const back = relative(root, path);
-  if (!back || escapes(back))
+  if (!isWithin(root, path, { strict: true }))
     throw new Error(`Trash path leaves the library folder: ${rel}`);
   return path;
 };
@@ -143,7 +140,7 @@ const isInside = async (root: string, target: string): Promise<boolean> => {
       if (up === path) return false;
       path = up;
     }
-    return !escapes(relative(realRoot, await realpath(path)));
+    return isWithin(realRoot, await realpath(path));
   } catch {
     return false;
   }
@@ -299,9 +296,8 @@ const publicOp = ({ status: _status, ...op }: StoredOp): TrashOp => op;
 
 /** Root-relative `/` path, or null when the path is not inside the root. */
 const relativeTo = (root: string, path: string): string | null => {
-  const rel = relative(root, path);
-  if (!rel || escapes(rel)) return null;
-  return normalizeFrom(rel.split(sep).join("/"));
+  if (!isWithin(root, path, { strict: true })) return null;
+  return normalizeFrom(relative(root, path).split(sep).join("/"));
 };
 
 const storedName = (from: string): string => {

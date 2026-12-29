@@ -1,5 +1,5 @@
 import { readFile, readdir, realpath, stat } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { Effect } from "effect";
 import {
   decodeSongBytes,
@@ -7,6 +7,7 @@ import {
   resolveSongFileIn,
 } from "../edit/songFile.ts";
 import { headerValue, parseSongTxt, type SongTxt } from "../edit/songTxt.ts";
+import { isWithin } from "../storage/paths.ts";
 import { isTrashDir } from "./trash.ts";
 import { applyVideoGapShift, pendingVideoGap } from "./videoGapShift.ts";
 
@@ -116,14 +117,7 @@ export const safeSongFile = async (
       realpath(songDir),
       realpath(candidate),
     ]);
-    const rel = relative(root, path);
-    if (
-      !rel ||
-      rel === ".." ||
-      rel.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) ||
-      isAbsolute(rel)
-    )
-      return null;
+    if (!isWithin(root, path, { strict: true })) return null;
     const info = await stat(path);
     return info.isFile() && info.size > 0 ? path : null;
   } catch {
@@ -286,10 +280,7 @@ export const inspectLibrary = (
         ...ambiguous.map(({ dir }) => pathKey(dir)),
       ]);
       const insideRoot = (dir: string): boolean =>
-        roots.some((root) => {
-          const rel = relative(resolve(root), resolve(dir));
-          return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
-        });
+        roots.some((root) => isWithin(root, dir, { strict: true }));
       for (const dir of trackedDirs) {
         if (insideRoot(dir) && !found.has(pathKey(dir)))
           issues.push({
