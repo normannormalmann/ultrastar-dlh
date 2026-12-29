@@ -45,9 +45,12 @@ import {
   timingOf,
   type SongTxt,
 } from "../edit/songTxt.ts";
-import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
 import {
-  errnoCode,
+  atomicWrite,
+  readJsonArray,
+  serializeFile,
+} from "../storage/atomicFile.ts";
+import {
   isFile,
   isLockError,
   readOrNull,
@@ -302,23 +305,8 @@ const isEntry = (value: unknown): value is ApplyJournalEntry => {
 };
 
 /** Valid entries. A broken journal is set aside rather than lost. */
-const readJournal = async (file: string): Promise<ApplyJournalEntry[]> => {
-  let text: string;
-  try {
-    text = await readFile(file, "utf8");
-  } catch (error) {
-    if (errnoCode(error) === "ENOENT") return [];
-    throw error;
-  }
-  try {
-    const value: unknown = JSON.parse(text);
-    if (Array.isArray(value)) return value.filter(isEntry);
-  } catch {
-    // Set aside below.
-  }
-  await rename(file, `${file}.broken-${Date.now()}`);
-  return [];
-};
+const readJournal = async (file: string): Promise<ApplyJournalEntry[]> =>
+  (await readJsonArray(file)).filter(isEntry);
 
 const sameEntry = (a: ApplyJournalEntry, b: ApplyJournalEntry) =>
   samePath(a.songDir, b.songDir) && a.oldCopy === b.oldCopy;

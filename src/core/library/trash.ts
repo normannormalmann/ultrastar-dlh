@@ -22,7 +22,6 @@ import {
   link as fsLink,
   lstat,
   mkdir,
-  readFile,
   realpath,
   rename as fsRename,
   rm,
@@ -31,7 +30,11 @@ import {
 } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import { codedError } from "../codedError.ts";
-import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
+import {
+  atomicWrite,
+  readJsonArray,
+  serializeFile,
+} from "../storage/atomicFile.ts";
 import {
   errnoCode,
   isFree,
@@ -191,24 +194,11 @@ const validOnDisk = async (root: string, op: StoredOp): Promise<boolean> => {
 };
 
 /** Entries quarantined so far. A broken file is set aside; read errors other than a missing file are thrown. */
-const readInvalid = async (root: string): Promise<unknown[]> => {
-  const path = join(trashDir(root), INVALID);
-  let text: string;
-  try {
-    text = await readFile(path, "utf8");
-  } catch (error) {
-    if (errnoCode(error) === "ENOENT") return [];
-    throw error;
-  }
-  try {
-    const value = JSON.parse(text);
-    if (Array.isArray(value)) return value;
-  } catch {
-    // Set aside below.
-  }
-  await fsRename(path, join(trashDir(root), `trash.invalid.broken-${Date.now()}.json`));
-  return [];
-};
+const readInvalid = (root: string): Promise<unknown[]> =>
+  readJsonArray(
+    join(trashDir(root), INVALID),
+    join(trashDir(root), `trash.invalid.broken-${Date.now()}.json`),
+  );
 
 const idOf = (entry: unknown) =>
   entry && typeof entry === "object" && typeof (entry as { id?: unknown }).id === "string"
@@ -216,31 +206,13 @@ const idOf = (entry: unknown) =>
     : null;
 
 const readIndex = async (root: string): Promise<Index> => {
-  let text: string | null;
-  try {
-    text = await readFile(indexPath(root), "utf8");
-  } catch (error) {
-    if (errnoCode(error) !== "ENOENT") throw error;
-    text = null;
-  }
-  let value: unknown = [];
-  if (text !== null) {
-    try {
-      value = JSON.parse(text);
-    } catch {
-      value = undefined;
-    }
-    if (!Array.isArray(value)) {
-      // A broken index is set aside, not overwritten: the files stay in their
-      // operation folders and the old index can still be read by hand.
-      await fsRename(indexPath(root), `${indexPath(root)}.broken-${Date.now()}`);
-      value = [];
-    }
-  }
+  // A broken index is set aside, not overwritten: the files stay in their
+  // operation folders and the old index can still be read by hand.
+  const value = await readJsonArray(indexPath(root));
   const ops: StoredOp[] = [];
   const invalid: unknown[] = [];
   const seen = new Set<string>();
-  for (const entry of value as unknown[]) {
+  for (const entry of value) {
     if (validShape(entry) && !seen.has(entry.id) && (await validOnDisk(root, entry))) {
       seen.add(entry.id);
       ops.push(entry);

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { rename, rm, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { errnoCode } from "./fsUtil.ts";
 
 const pending = new Map<string, Promise<unknown>>();
 
@@ -41,6 +42,32 @@ export const atomicWrite = async (
   } finally {
     await rm(temporary, { force: true });
   }
+};
+
+/**
+ * A JSON array file: [] when it does not exist. A file that is not a JSON
+ * array is set aside to `aside` (default "<path>.broken-<ms>") rather than
+ * lost, and reads as []. Other read errors are thrown.
+ */
+export const readJsonArray = async (
+  path: string,
+  aside = `${path}.broken-${Date.now()}`,
+): Promise<unknown[]> => {
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    if (errnoCode(error) === "ENOENT") return [];
+    throw error;
+  }
+  try {
+    const value: unknown = JSON.parse(text);
+    if (Array.isArray(value)) return value;
+  } catch {
+    // Set aside below.
+  }
+  await rename(path, aside);
+  return [];
 };
 
 export const writeJson = (path: string, value: unknown): Promise<void> => {
