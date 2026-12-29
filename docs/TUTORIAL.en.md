@@ -379,7 +379,7 @@ Check that a microphone is connected and that Windows allows access: Windows Set
 Only the Last.fm source needs one — free at [last.fm/api/account/create](https://www.last.fm/api/account/create), or simply stay with Deezer.
 
 **Melody Mania: the fader or button does nothing**
-Does the song have separated tracks? Without them, the game says so once when the song starts. Otherwise: plug the controller in before the song starts, close other programs that use it, and check the CC numbers with **Empfangene MIDI-Regler anzeigen** (see [chapter 11](#12-live-vocals-in-melody-mania)). Under **Settings → Melody Mania**, the app shows whether both mods are installed and enabled.
+Does the song have separated tracks? Without them, the game says so once when the song starts. Otherwise: plug the controller in before the song starts, close other programs that use it, and check the CC numbers with **Empfangene MIDI-Regler anzeigen** (see [chapter 12](#12-live-vocals-in-melody-mania)). Under **Settings → Melody Mania**, the app shows whether both mods are installed and enabled.
 
 ---
 

@@ -379,7 +379,7 @@ Comprueba que haya un micrófono conectado y que Windows permita el acceso: Conf
 Solo la fuente Last.fm necesita una — gratis en [last.fm/api/account/create](https://www.last.fm/api/account/create), o quédate simplemente con Deezer.
 
 **Melody Mania: el fader o el botón no hacen nada**
-¿Tiene la canción pistas separadas? Si no las tiene, el juego lo avisa una vez al empezar la canción. Si las tiene: conecta el controlador antes de empezar la canción, cierra los programas que lo estén usando y comprueba los números CC con **Empfangene MIDI-Regler anzeigen** (ver [capítulo 11](#12-voz-en-directo-en-melody-mania)). En **Ajustes → Melody Mania** la aplicación muestra si los dos mods están instalados y activados.
+¿Tiene la canción pistas separadas? Si no las tiene, el juego lo avisa una vez al empezar la canción. Si las tiene: conecta el controlador antes de empezar la canción, cierra los programas que lo estén usando y comprueba los números CC con **Empfangene MIDI-Regler anzeigen** (ver [capítulo 12](#12-voz-en-directo-en-melody-mania)). En **Ajustes → Melody Mania** la aplicación muestra si los dos mods están instalados y activados.
 
 ---
 

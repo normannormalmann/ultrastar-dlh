@@ -379,7 +379,7 @@ Prüfe, ob ein Mikrofon angeschlossen ist und Windows den Zugriff erlaubt: Windo
 Nur die Quelle Last.fm braucht einen — kostenlos unter [last.fm/api/account/create](https://www.last.fm/api/account/create), oder einfach bei Deezer bleiben.
 
 **Melody Mania: Fader oder Knopf tun nichts**
-Hat der Song getrennte Spuren? Ohne sie meldet das Spiel das einmal beim Songstart. Sonst: Controller vor dem Songstart einstecken, andere Programme schließen, die ihn belegen, und mit **Empfangene MIDI-Regler anzeigen** die CC-Nummern prüfen (siehe [Kapitel 11](#12-live-vocals-in-melody-mania)). Unter **Einstellungen → Melody Mania** zeigt die App, ob beide Mods installiert und eingeschaltet sind.
+Hat der Song getrennte Spuren? Ohne sie meldet das Spiel das einmal beim Songstart. Sonst: Controller vor dem Songstart einstecken, andere Programme schließen, die ihn belegen, und mit **Empfangene MIDI-Regler anzeigen** die CC-Nummern prüfen (siehe [Kapitel 12](#12-live-vocals-in-melody-mania)). Unter **Einstellungen → Melody Mania** zeigt die App, ob beide Mods installiert und eingeschaltet sind.
 
 ---
 
