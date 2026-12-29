@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  chmod,
   rename as fsRename,
   mkdir,
   rmdir,
   mkdtemp,
   readFile,
   readdir,
+  realpath,
   rm,
   stat,
+  symlink,
+  unlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -104,7 +108,6 @@ const request = (
 ): ApplyRequest => ({
   root,
   songDir,
-  relDir,
   apiId: 42,
   artist: "A",
   title: "T",
@@ -303,6 +306,46 @@ describe("applyUsdbUpdate", () => {
     expect(await snapshotDir()).toEqual(before);
     expect(await readJournal()).toEqual([]);
   });
+
+  test("a failed download removes every yt-dlp leftover of its temporary video", async () => {
+    const rev = await writeSong(ARCHIVE_SONG, { "song.mp3": "OLD AUDIO" });
+    const before = await snapshotDir();
+    await expect(
+      applyUsdbUpdate(
+        request(rev, { media: { link: "https://youtu.be/x" } }),
+        deps({
+          downloadVideo: async (_l, t) => {
+            await writeFile(t.replace(/mp4$/, "f137.mp4"), "FORMAT");
+            await writeFile(`${t}.part`, "PART");
+            await writeFile(`${t}.ytdl`, "STATE");
+            throw new Error("network down");
+          },
+        }),
+      ),
+    ).rejects.toThrow("network down");
+    expect(await snapshotDir()).toEqual(before);
+  });
+
+  test.skipIf(process.platform !== "win32")(
+    "a song file that cannot be replaced reports fileLocked and changes nothing",
+    async () => {
+      const rev = await writeSong(ARCHIVE_SONG);
+      const songPath = join(songDir, "song.txt");
+      // A read-only target makes the replacing rename fail with EPERM.
+      await chmod(songPath, 0o444);
+      try {
+        const before = await snapshotDir();
+        await expect(applyUsdbUpdate(request(rev), deps())).rejects.toThrow(
+          "US_ERR:fileLocked",
+        );
+        expect(await snapshotDir()).toEqual(before);
+        expect(await listTrash(root)).toEqual([]);
+        expect(await readJournal()).toEqual([]);
+      } finally {
+        await chmod(songPath, 0o666);
+      }
+    },
+  );
 
   test("too little free space stops before the download", async () => {
     const rev = await writeSong(ARCHIVE_SONG, { "song.mp3": "OLD AUDIO" });
@@ -742,6 +785,79 @@ describe("recoverJournal", () => {
     );
     await recoverJournal(journalFile, [root]);
     expect(await readFile(join(root, "victim.mp4"), "utf8")).toBe("KEEP");
+  });
+
+  test("finishes an entry whose root is listed by a junction or symlink", async () => {
+    const realDir = await realpath(songDir);
+    await writeSong("NEW TEXT", {
+      "song.txt.1.old": ARCHIVE_SONG,
+      "video.1.part.mp4": "NEW VIDEO",
+      "song.mp3": "OLD AUDIO",
+    });
+    await writeFile(
+      journalFile,
+      JSON.stringify([journalEntry({ songDir: realDir })]),
+    );
+    const listed = `${root}-listed`;
+    await symlink(root, listed, "junction");
+    try {
+      const recovered = await recoverJournal(journalFile, [listed]);
+      expect(recovered.map((r) => r.outcome)).toEqual(["finished"]);
+      expect(recovered[0]?.root).toBe(await realpath(root));
+      expect((await readdir(songDir)).sort()).toEqual([
+        "song.txt",
+        USDB_SOURCE_FILE,
+        "video.mp4",
+      ]);
+      const ops = await listTrash(root);
+      expect(ops.map((o) => o.reason).sort()).toEqual(["usdbMedia", "usdbText"]);
+      expect(ops.every((o) => o.song.relDir === relDir)).toBe(true);
+      expect(await readJournal()).toEqual([]);
+    } finally {
+      if (process.platform === "win32") await rmdir(listed);
+      else await unlink(listed);
+    }
+  });
+
+  test("a started entry whose song file was edited since keeps the old text in the trash", async () => {
+    await writeSong("EDITED BY USER", { "song.txt.1.old": ARCHIVE_SONG });
+    await writeFile(
+      journalFile,
+      JSON.stringify([journalEntry({ step: "started", tempVideo: undefined })]),
+    );
+    expect(
+      (await recoverJournal(journalFile, [root])).map((r) => r.outcome),
+    ).toEqual(["rolledBack"]);
+    expect(await readFile(join(songDir, "song.txt"), "utf8")).toBe("EDITED BY USER");
+    expect(await readdir(songDir)).toEqual(["song.txt"]);
+    const ops = await listTrash(root);
+    expect(ops.map((o) => o.reason)).toEqual(["usdbText"]);
+    const stored = ops[0]!.items[0]!.stored;
+    expect(await readFile(join(root, ...stored.split("/")), "utf8")).toBe(ARCHIVE_SONG);
+    expect(await readJournal()).toEqual([]);
+  });
+
+  test("an interrupted reload removes every yt-dlp leftover of its temporary video", async () => {
+    await writeSong(ARCHIVE_SONG, {
+      "video.1.part.mp4": "PARTIAL",
+      "video.1.part.f137.mp4": "FORMAT",
+      "video.1.part.mp4.part": "PART",
+      "video.1.part.mp4.ytdl": "STATE",
+      "video.12.part.mp4": "OTHER RUN",
+      "video.1.partial.mp4": "NOT OURS",
+      "song.mp3": "OLD AUDIO",
+    });
+    await writeFile(
+      journalFile,
+      JSON.stringify([journalEntry({ step: "started" })]),
+    );
+    await recoverJournal(journalFile, [root]);
+    expect((await readdir(songDir)).sort()).toEqual([
+      "song.mp3",
+      "song.txt",
+      "video.1.partial.mp4",
+      "video.12.part.mp4",
+    ]);
   });
 });
 

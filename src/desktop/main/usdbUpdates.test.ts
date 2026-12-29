@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ParsedLyrics } from "../../core/api/usdb/lyrics.ts";
@@ -90,7 +90,12 @@ const files = () => ({
   results: join(dir, "usdbUpdates.jsonl"),
   applied: join(dir, "usdbApplied.jsonl"),
   run: join(dir, "usdbRun.json"),
+  runPosition: join(dir, "usdbRunPosition.json"),
 });
+
+/** The saved run position (usdbRunPosition.json). */
+const savedPosition = async (): Promise<number> =>
+  JSON.parse(await readFile(files().runPosition, "utf8")).position;
 
 /** A library song on disk with its entry. */
 const addSong = async (
@@ -112,6 +117,15 @@ const addSong = async (
     rootId,
     relDir,
   };
+};
+
+/**
+ * Stores the USDB version the song came from (remoteOf() by default): a
+ * metadata change USDB made since is then provably not a local edit.
+ */
+const withBase = async (e: ResolvedEntry, remote = remoteOf()): Promise<ResolvedEntry> => {
+  await writeFile(join(e.songDir, "usdbSource.json"), JSON.stringify(sourceSnapshot(e.apiId, remote)));
+  return e;
 };
 
 const keyOf = (e: ResolvedEntry) => resultKey(e.rootId!, e.relDir!, e.apiId);
@@ -228,15 +242,70 @@ describe("usdbUpdates run", () => {
     });
     await u.start({ scope: "all", autoApply: true });
     expect(fetches.map((f) => f.apiId)).toEqual([1, 2]);
-    const state = JSON.parse(await readFile(files().run, "utf8"));
-    expect(state.position).toBe(2);
+    expect(await savedPosition()).toBe(2);
 
     fetches = [];
     u = make(songs, remotes);
     await u.start({ scope: "all", autoApply: true });
     expect(fetches.map((f) => f.apiId)).toEqual([3]);
-    // Finished: the state file is gone.
+    // Finished: the state files are gone.
     await expect(readFile(files().run, "utf8")).rejects.toThrow();
+    await expect(readFile(files().runPosition, "utf8")).rejects.toThrow();
+  });
+
+  test("the key list is written once per run, the position after every song", async () => {
+    const songs = [await addSong(1), await addSong(2), await addSong(3), await addSong(4)];
+    let u: ReturnType<typeof make>;
+    const positions: number[] = [];
+    u = make(songs, new Map(), {
+      fetchLyrics: async (apiId) => {
+        fetches.push({ apiId, at: clock });
+        if (apiId === 1) {
+          // Marks the run file: a rewrite after any song would drop this.
+          const saved = JSON.parse(await readFile(files().run, "utf8"));
+          await writeFile(files().run, JSON.stringify({ ...saved, marker: true }));
+        } else positions.push(await savedPosition());
+        if (apiId === 3) u.cancel();
+        return remoteOf();
+      },
+    });
+    await u.start({ scope: "all", autoApply: true });
+    expect(positions).toEqual([1, 2]);
+    const saved = JSON.parse(await readFile(files().run, "utf8"));
+    expect(saved.marker).toBe(true);
+    expect(saved.keys).toEqual(songs.map(keyOf));
+    expect(saved.position).toBeUndefined();
+    expect(await savedPosition()).toBe(3);
+  });
+
+  test("a broken position file resumes the same run from its first song", async () => {
+    const songs = [await addSong(1), await addSong(2), await addSong(3)];
+    const remotes = new Map(songs.map((s) => [s.apiId, remoteOf()]));
+    let u: ReturnType<typeof make>;
+    u = make(songs, remotes, {
+      fetchLyrics: async (apiId) => {
+        fetches.push({ apiId, at: clock });
+        if (apiId === 2) u.cancel();
+        return remoteOf();
+      },
+    });
+    await u.start({ scope: "all", autoApply: true });
+    await writeFile(files().runPosition, "{not json");
+    fetches = [];
+    // Song 3 was never checked; checking 1 and 2 again is the safe side.
+    await make(songs, remotes).start({ scope: "all", autoApply: true });
+    expect(fetches.map((f) => f.apiId)).toEqual([1, 2, 3]);
+  });
+
+  test("a position left by another run is not applied to a new key list", async () => {
+    const songs = [await addSong(1), await addSong(2)];
+    await writeFile(
+      files().runPosition,
+      JSON.stringify({ id: "older-run", position: 2 }),
+    );
+    const u = make(songs, new Map(songs.map((s) => [s.apiId, remoteOf()])));
+    await u.start({ scope: "all", autoApply: true });
+    expect(fetches.map((f) => f.apiId)).toEqual([1, 2]);
   });
 
   test("a different scope starts a fresh run", async () => {
@@ -269,7 +338,7 @@ describe("usdbUpdates run", () => {
   });
 
   test("auto apply logs the update and resolves the song", async () => {
-    const a = await addSong(1);
+    const a = await withBase(await addSong(1));
     const u = make([a], new Map([[1, remoteOf({ genre: "Rock" })]]));
     await u.start({ scope: "all", autoApply: true });
     expect(applies.length).toBe(1);
@@ -283,7 +352,7 @@ describe("usdbUpdates run", () => {
   });
 
   test("a song file by any name is read, applied and logged under that name (#56)", async () => {
-    const a = await addSong(1);
+    const a = await withBase(await addSong(1));
     const b = await addSong(2);
     const named = "Artist - Song.txt";
     for (const e of [a, b])
@@ -299,7 +368,7 @@ describe("usdbUpdates run", () => {
   });
 
   test("an applied song.txt is logged without a file name, as before (#56)", async () => {
-    const a = await addSong(1);
+    const a = await withBase(await addSong(1));
     const u = make([a], new Map([[1, remoteOf({ genre: "Rock" })]]));
     await u.start({ scope: "all", autoApply: true });
     expect(applies[0]!.songFile).toBe("song.txt");
@@ -318,7 +387,7 @@ describe("usdbUpdates run", () => {
   });
 
   test("autoApply false leaves unambiguous songs classified", async () => {
-    const a = await addSong(1);
+    const a = await withBase(await addSong(1));
     const u = make([a], new Map([[1, remoteOf({ genre: "Rock" })]]));
     await u.start({ scope: "all", autoApply: false });
     expect(applies).toEqual([]);
@@ -369,8 +438,7 @@ describe("usdbUpdates run", () => {
     expect(error?.payload).toMatchObject({ code: "usdbLoginRequired" });
     expect(events.at(-2)).toEqual({ channel: "event:usdbUpdatesProgress", payload: null });
     // Errors are not checked: the run resumes at the first of them.
-    const state = JSON.parse(await readFile(files().run, "utf8"));
-    expect(state.position).toBe(0);
+    expect(await savedPosition()).toBe(0);
     expect((await resultOf(songs[0]!))?.outcome).toBe("error");
 
     fetches = [];
@@ -387,8 +455,7 @@ describe("usdbUpdates run", () => {
     expect(fetches.map((f) => f.apiId)).toEqual([1, 2, 3, 4, 5]);
     const error = events.find((e) => e.channel === "event:error");
     expect(error?.payload).toMatchObject({ code: "usdbLoginRequired" });
-    const state = JSON.parse(await readFile(files().run, "utf8"));
-    expect(state.position).toBe(0);
+    expect(await savedPosition()).toBe(0);
   });
 
   test("a song fetched in this run becomes the probe", async () => {
@@ -408,8 +475,7 @@ describe("usdbUpdates run", () => {
     });
     await u.start({ scope: "all", autoApply: true });
     expect(fetches.map((f) => f.apiId)).toEqual([1, 2, 3, 4, 5, 6, 1]);
-    const state = JSON.parse(await readFile(files().run, "utf8"));
-    expect(state.position).toBe(1);
+    expect(await savedPosition()).toBe(1);
   });
 
   test("a song folder outside its library root is skipped", async () => {
@@ -808,6 +874,19 @@ describe("usdbUpdates manual actions", () => {
     expect(d.proposedText).toContain("#MP3:video.mp4");
   });
 
+  test("detail turns an uncoded failure into a coded error the renderer can translate", async () => {
+    let calls = 0;
+    const { a, u } = await checked(remoteOf({ genre: "Rock" }), {
+      fetchLyrics: async () => {
+        calls += 1;
+        if (calls > 1) throw new Error("socket hang up");
+        return remoteOf({ genre: "Rock" });
+      },
+    });
+    const error = await u.detail(keyOf(a)).catch((e) => e);
+    expect(errorCodeOf(error)).toBe("usdbSongFailed");
+  });
+
   test("logRecovered logs finished entries once and never conflicts or rollbacks", async () => {
     const a = await addSong(1);
     const b = await addSong(2);
@@ -840,5 +919,39 @@ describe("usdbUpdates manual actions", () => {
     ]);
     await u.logRecovered([entry(a, "finished")]);
     expect((await loadApplied(files().applied)).length).toBe(2);
+  });
+
+  test("without a stored USDB version a changed GENRE waits for the user", async () => {
+    const a = await addSong(1);
+    const u = make([a], new Map([[1, remoteOf({ genre: "Rock" })]]));
+    await u.start({ scope: "all", autoApply: true });
+    expect(applies).toEqual([]);
+    expect(await u.list()).toMatchObject([
+      { key: keyOf(a), outcome: "classified", category: "metadataOnly", unambiguous: false },
+    ]);
+  });
+
+  test("logRecovered matches a root listed through a junction by its real path", async () => {
+    const a = await addSong(1);
+    const listed = join(dir, "lib1-link");
+    await symlink(roots.r1!, listed, "junction");
+    const linked = { ...a, songDir: join(listed, a.relDir!) };
+    const u = make([linked], new Map(), {
+      rootPath: (id) => (id === "r1" ? listed : null),
+      resolveDir: async (songDir) => realpath(songDir),
+    });
+    await u.logRecovered([
+      {
+        songDir: await realpath(a.songDir),
+        songFile: "song.txt",
+        root: await realpath(roots.r1!),
+        apiId: 1,
+        outcome: "finished",
+        trashOpIds: ["op"],
+        writtenRevision: "w1",
+        baselineBefore: null,
+      },
+    ]);
+    expect((await loadApplied(files().applied)).map((l) => l.key)).toEqual([keyOf(a)]);
   });
 });

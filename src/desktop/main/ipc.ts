@@ -301,6 +301,7 @@ const usdbFiles = () => ({
   results: userDataFile("usdbUpdates.jsonl"),
   applied: userDataFile("usdbApplied.jsonl"),
   run: userDataFile("usdbRun.json"),
+  runPosition: userDataFile("usdbRunPosition.json"),
   journal: userDataFile("usdbJournal.json"),
 });
 

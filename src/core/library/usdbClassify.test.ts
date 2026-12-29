@@ -101,14 +101,34 @@ describe("classifyUsdbUpdate", () => {
     expect(r.facts).toContainEqual({ code: "notesAdded", count: 2 });
   });
 
-  test("only a different GENRE is metadataOnly and unambiguous", () => {
+  test("only a different GENRE is metadataOnly and unambiguous when the base proves USDB changed it", () => {
     const r = classifyUsdbUpdate({
+      baseText: song(),
       localText: song(),
       remoteText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Rock", "#MP3:song.mp3"] }),
     });
     expect(r.category).toBe("metadataOnly");
     expect(r.unambiguous).toBe(true);
     expect(r.facts).toEqual([{ code: "metadata", key: "GENRE", from: "Pop", to: "Rock" }]);
+  });
+
+  test("without a base, a GENRE that differs locally waits for the user", () => {
+    const r = classifyUsdbUpdate({
+      localText: song(),
+      remoteText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Rock", "#MP3:song.mp3"] }),
+    });
+    expect(r.category).toBe("metadataOnly");
+    expect(r.unambiguous).toBe(false);
+    expect(r.facts).toEqual([{ code: "metadata", key: "GENRE", from: "Pop", to: "Rock" }]);
+  });
+
+  test("without a base, a GENRE missing locally that USDB adds is still unambiguous", () => {
+    const r = classifyUsdbUpdate({
+      localText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#MP3:song.mp3"] }),
+      remoteText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Rock", "#MP3:song.mp3"] }),
+    });
+    expect(r.category).toBe("metadataOnly");
+    expect(r.unambiguous).toBe(true);
   });
 
   test("a different TITLE is metadataOnly but never unambiguous", () => {
@@ -451,13 +471,13 @@ describe("classifyUsdbUpdate against the stored USDB version", () => {
     expect(r.facts).toEqual([{ code: "metadata", key: "GENRE", from: "Pop", to: "Rock" }]);
   });
 
-  test("without a base a local GENRE is offered for replacement, as before", () => {
+  test("without a base a local GENRE is offered for replacement, but waits for the user", () => {
     const r = classifyUsdbUpdate({
       localText: song({ headers: withGenre("Schlager") }),
       remoteText: song({ headers: withGenre("Rock", []) }),
     });
     expect(r.category).toBe("metadataOnly");
-    expect(r.unambiguous).toBe(true);
+    expect(r.unambiguous).toBe(false);
     expect(r.facts).toEqual([{ code: "metadata", key: "GENRE", from: "Schlager", to: "Rock" }]);
   });
 });

@@ -196,6 +196,8 @@ type Comparison = {
   fixed: LibraryIssueCode[];
   /** Something that keeps the update from being taken over by itself. */
   blocked: boolean;
+  /** A metadata header with a local value gets a different one. */
+  replacesMetadata: boolean;
 };
 
 /** Headers that carry no notes or timing and are not local (upper case). */
@@ -249,6 +251,7 @@ const compare = (
   let grid = false;
   let metadata = false;
   let blocked = false;
+  let replacesMetadata = false;
 
   // Notes, paired in order per singer.
   const beforeVoices = voicesOf(before);
@@ -388,6 +391,7 @@ const compare = (
       continue;
     }
     facts.push(headerFact(musical ? "timingHeader" : "metadata", key, from, to));
+    if (!musical && from !== undefined) replacesMetadata = true;
     // Filling in a missing artist or title is a fix; changing one is not.
     if (NAME_HEADERS.has(key) && from !== undefined) blocked = true;
   }
@@ -409,7 +413,17 @@ const compare = (
     !metadata &&
     fixed.length === 0 &&
     errorsAdded.length === 0;
-  return { facts, unchanged, content, timing, grid, metadata, fixed, blocked };
+  return {
+    facts,
+    unchanged,
+    content,
+    timing,
+    grid,
+    metadata,
+    fixed,
+    blocked,
+    replacesMetadata,
+  };
 };
 
 /**
@@ -448,6 +462,11 @@ const parseBase = (baseText: string): SongTxt | null => {
  * user kept or edited their version), and a metadata header only the user
  * changed is not compared (mergeUsdbUpdate keeps it). A metadata header
  * both sides changed differently makes the song localEdited.
+ *
+ * Without a base nothing tells a local edit from an older USDB value: a
+ * metadata header whose local value USDB would replace makes the song wait
+ * for the user (same category, not unambiguous). Adding a missing header,
+ * gridOnly and clean error fixes stay automatic.
  * Throws SongTxtError if remoteText does not parse.
  */
 export const classifyUsdbUpdate = (input: {
@@ -507,6 +526,7 @@ export const classifyUsdbUpdate = (input: {
     (category === "gridOnly" ||
       category === "metadataOnly" ||
       category === "fixesErrors") &&
-    !c.blocked;
+    !c.blocked &&
+    !(base === undefined && c.replacesMetadata);
   return { category, unambiguous, facts: c.facts };
 };

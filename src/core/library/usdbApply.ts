@@ -22,6 +22,7 @@
 
 import {
   lstat,
+  readdir,
   readFile,
   realpath,
   rename,
@@ -41,6 +42,7 @@ import {
 } from "../edit/songTxt.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
 import {
+  isLockError,
   listTrash,
   moveToTrash,
   restoreTrash,
@@ -64,6 +66,25 @@ const MIN_FREE_BYTES = 500 * 1024 * 1024;
 
 /** Names this module creates; a journal entry naming anything else is not acted on. */
 const TEMP_VIDEO = /^video\.\d+\.part\.mp4$/;
+
+/**
+ * Removes a temporary video and every sibling yt-dlp left next to it
+ * (video.<ts>.part.f137.mp4, ….part.mp4.part, ….ytdl): each file whose name
+ * starts with exactly "video.<ts>.part.". Nothing else is touched.
+ */
+const removeTempVideo = async (songDir: string, tempVideo: string) => {
+  if (!TEMP_VIDEO.test(tempVideo)) return;
+  const prefix = tempVideo.slice(0, -"mp4".length);
+  let names: string[];
+  try {
+    names = await readdir(songDir);
+  } catch {
+    return;
+  }
+  for (const name of names)
+    if (name.startsWith(prefix) && (await isFile(join(songDir, name))))
+      await rm(join(songDir, name), { force: true });
+};
 
 /** A song file name as resolveSongFile returns it: a plain "*.txt" in the folder. */
 const isSongFileName = (name: string): boolean =>
@@ -98,7 +119,6 @@ export type ApplyRequest = {
   songDir: string;
   /** The folder's song file (resolveSongFile); song.txt when absent. */
   songFile?: string;
-  relDir: string;
   apiId: number;
   artist: string;
   title: string;
@@ -472,7 +492,7 @@ const applyLocked = async (
     const current = await readOrNull(songPath);
     const currentRevision = current ? revisionOf(current) : null;
     if (currentRevision === newRevision) await atomicWrite(songPath, localBytes);
-    if (tempPath) await rm(tempPath, { force: true });
+    if (tempVideo) await removeTempVideo(songDir, tempVideo);
     // Only our own copy of the old text is touched. It is deleted only while
     // the song file holds the same text; after a foreign edit it goes to the trash.
     const copy = await readOrNull(copyPath);
@@ -500,9 +520,14 @@ const applyLocked = async (
       if (revisionOf(await readFile(songPath)) !== req.expectedLocalRevision)
         throw codedError("usdbLocalChanged");
     }
-    // The copy holds exactly the text the update was merged from.
-    await atomicWrite(copyPath, localBytes);
-    await atomicWrite(songPath, newText);
+    // The copy holds exactly the text the update was merged from. A song
+    // file an editor or player holds open is reported as such.
+    try {
+      await atomicWrite(copyPath, localBytes);
+      await atomicWrite(songPath, newText);
+    } catch (error) {
+      throw isLockError(error) ? codedError("fileLocked") : error;
+    }
     await putEntry(deps.journalFile, { ...entry, step: "written" });
   } catch (error) {
     return failWith(error);
@@ -553,21 +578,46 @@ const journalFiles = async (songDir: string, songFile: string, names: string[]) 
   return found;
 };
 
-/** Crash before the new state was complete: the old one comes back. */
-const rollBackStarted = async (entry: ApplyJournalEntry) => {
+/**
+ * Crash before the new state was complete: the old one comes back. As in
+ * the in-process rollback, a complete old-text copy is deleted only while
+ * the song file holds the written or the old text; after a foreign edit it
+ * goes to the trash.
+ */
+const rollBackStarted = async (root: string, entry: ApplyJournalEntry) => {
   const { songDir } = entry;
-  const songPath = join(songDir, songFileOf(entry));
+  const songFile = songFileOf(entry);
+  const songPath = join(songDir, songFile);
   const copyPath = join(songDir, entry.oldCopy);
   const copy = await readOrNull(copyPath);
   if (copy) {
     const current = await readOrNull(songPath);
-    const written = current !== null && revisionOf(current) === entry.newRevision;
+    const currentRevision = current ? revisionOf(current) : null;
+    const written = currentRevision === entry.newRevision;
     const complete = revisionOf(copy) === entry.oldRevision;
     if (written && complete) await atomicWrite(songPath, copy);
-    // A torn copy is only removed while the song file is still the old one.
-    if (complete || !written) await rm(copyPath, { force: true });
+    if (complete) {
+      if (written || currentRevision === entry.oldRevision)
+        await rm(copyPath, { force: true });
+      else
+        await trashOldCopy(
+          {
+            root,
+            song: {
+              artist: entry.artist,
+              title: entry.title,
+              relDir: relDirOf(root, songDir),
+            },
+            songFile,
+          },
+          copyPath,
+        );
+    } else if (!written) {
+      // A torn copy is only removed while the song file is still the old one.
+      await rm(copyPath, { force: true });
+    }
   }
-  if (entry.tempVideo) await rm(join(songDir, entry.tempVideo), { force: true });
+  if (entry.tempVideo) await removeTempVideo(songDir, entry.tempVideo);
 };
 
 /**
@@ -654,8 +704,8 @@ const finishWritten = async (
       // The edit names the new video but may still name old media too:
       // only the video arrives, every old file stays where it is.
       await rename(tempPath, join(songDir, VIDEO_FILE));
-    } else {
-      await rm(tempPath, { force: true });
+    } else if (entry.tempVideo) {
+      await removeTempVideo(songDir, entry.tempVideo);
     }
   }
   const copyPath = join(songDir, entry.oldCopy);
@@ -672,8 +722,15 @@ const finishWritten = async (
 const hasTextOp = async (root: string, ids: string[]): Promise<boolean> =>
   (await listTrash(root)).some((o) => o.reason === "usdbText" && ids.includes(o.id));
 
-/** The root whose real path contains the real song folder, or null. */
-const rootOf = async (roots: string[], songDir: string): Promise<string | null> => {
+/**
+ * The real path of the root that contains the real song folder, with that
+ * folder's real path, or null. Both are real so that relDir and the trash
+ * work for a root listed through a junction, subst drive or symlink.
+ */
+const rootOf = async (
+  roots: string[],
+  songDir: string,
+): Promise<{ root: string; songDir: string } | null> => {
   let real: string;
   try {
     real = await realpath(songDir);
@@ -683,7 +740,8 @@ const rootOf = async (roots: string[], songDir: string): Promise<string | null> 
   for (const root of roots) {
     try {
       const realRoot = await realpath(root);
-      if (within(realRoot, real) && relative(realRoot, real) !== "") return root;
+      if (within(realRoot, real) && relative(realRoot, real) !== "")
+        return { root: realRoot, songDir: real };
     } catch {
       // Offline root.
     }
@@ -694,8 +752,9 @@ const rootOf = async (roots: string[], songDir: string): Promise<string | null> 
 /**
  * Rolls back ("started") or finishes ("written") every open journal entry
  * whose song folder lies in one of `roots`. Others (an offline drive) stay
- * for a later start, as do entries whose recovery fails. Returns the
- * settled entries; "finished" ones can be logged as applied (and undone).
+ * for a later start, as do entries whose recovery fails (logged). Returns
+ * the settled entries with the real paths of root and song folder;
+ * "finished" ones can be logged as applied (and undone).
  */
 export const recoverJournal = async (
   journalFile: string,
@@ -704,24 +763,27 @@ export const recoverJournal = async (
   const entries = await serializeFile(journalFile, () => readJournal(journalFile));
   const settled: RecoveredEntry[] = [];
   for (const entry of entries) {
-    const root = await rootOf(roots, entry.songDir);
-    if (!root) continue;
+    const found = await rootOf(roots, entry.songDir);
+    if (!found) continue;
+    const { root } = found;
+    // The journal keeps the entry as written; the work uses real paths.
+    const real = { ...entry, songDir: found.songDir };
     try {
       const { outcome, trashOpIds } = await serializeFile(
         join(entry.songDir, songFileOf(entry)),
         async () =>
           entry.step === "written"
-            ? finishWritten(root, entry, (trashOpIds) =>
+            ? finishWritten(root, real, (trashOpIds) =>
                 putEntry(journalFile, { ...entry, trashOpIds }),
               )
-            : (await rollBackStarted(entry),
+            : (await rollBackStarted(root, real),
               { outcome: "rolledBack" as const, trashOpIds: [] }),
       );
       await dropEntry(journalFile, entry);
       // An op restored after it was recorded no longer exists.
       const present = new Set((await listTrash(root)).map((o) => o.id));
       settled.push({
-        songDir: entry.songDir,
+        songDir: found.songDir,
         songFile: songFileOf(entry),
         root,
         apiId: entry.snapshot.apiId,
@@ -730,8 +792,9 @@ export const recoverJournal = async (
         writtenRevision: entry.newRevision,
         baselineBefore: entry.baselineBefore,
       });
-    } catch {
-      // Stays in the journal.
+    } catch (error) {
+      // Stays in the journal for the next start.
+      console.warn(`USDB journal: recovery of ${entry.songDir} failed`, error);
     }
   }
   return settled;

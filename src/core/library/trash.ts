@@ -113,6 +113,9 @@ const errnoCode = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
 const isLock = (error: unknown) =>
   ["EBUSY", "EPERM", "EACCES"].includes(errnoCode(error) ?? "");
 
+/** True for the errnos of a file another program holds open (Windows) or may not be changed. */
+export const isLockError = isLock;
+
 const isFree = (path: string): Promise<boolean> =>
   lstat(path).then(
     () => false,

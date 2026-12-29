@@ -7,14 +7,17 @@
 // Storage (spec "Änderungen nach der Gegenprüfung", point 9): the results
 // are an append-only log keyed by root, relative folder and apiId
 // (usdbStore.ts); the applied log is only ever appended to. The run's own
-// position lives in a small JSON file (files.run), so a cancelled or
-// interrupted run continues where it stopped.
+// position lives in small JSON files (files.run), so a cancelled or
+// interrupted run continues where it stopped. The key list is written
+// once per run (files.run); after every song only the tiny position file
+// (files.runPosition) changes, tagged with the run's id.
 //
 // Throttle: one clock for every USDB request of this module - lyrics and
 // video links, run and manual actions alike - at least REQUEST_INTERVAL_MS
 // between two request starts. HTTP 429/503 pauses all of them for a minute
 // and doubles the interval.
 
+import { randomUUID } from "node:crypto";
 import { lstat, readFile, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { ParsedLyrics } from "../../core/api/usdb/lyrics.ts";
@@ -97,8 +100,11 @@ export type UsdbUpdatesDeps = {
   fetchLinks: (apiId: number, cookie: string) => Promise<YoutubeLink[]>;
   /** applyUsdbUpdate with its ApplyDeps bound. */
   apply: (req: ApplyRequest) => Promise<ApplyResult>;
-  /** usdbUpdates.jsonl, usdbApplied.jsonl and usdbRun.json in app data. */
-  files: { results: string; applied: string; run: string };
+  /**
+   * usdbUpdates.jsonl, usdbApplied.jsonl, usdbRun.json (the run's key list)
+   * and usdbRunPosition.json (its position) in app data.
+   */
+  files: { results: string; applied: string; run: string; runPosition: string };
   stemsRunning: () => boolean;
   /** True while the song editor has this songDir open. */
   editorOpen: (songDir: string) => boolean;
@@ -125,13 +131,21 @@ export type UsdbStartRequest = {
   recheck?: boolean;
 };
 
-/** The run's position on disk. */
+/** The run on disk: files.run holds all but the position. */
 type RunState = {
+  /** Ties the position file to this key list; absent in files before 1.10.1. */
+  id?: string;
   scope: "all" | string[];
   recheck: boolean;
   keys: UsdbResultKey[];
   position: number;
 };
+
+/** files.run: written once when a run starts. */
+type RunFile = Omit<RunState, "position"> & { position?: number };
+
+/** files.runPosition: rewritten after every song. */
+type RunPosition = { id: string; position: number };
 
 /** The run was cancelled while waiting for its turn. */
 class Cancelled extends Error {}
@@ -143,19 +157,20 @@ class SongFailure extends Error {
   }
 }
 
-const isRunState = (v: unknown): v is RunState => {
+const isPosition = (p: unknown, keys: unknown[]): p is number =>
+  typeof p === "number" && Number.isInteger(p) && p >= 0 && p <= keys.length;
+
+const isRunFile = (v: unknown): v is RunFile => {
   if (typeof v !== "object" || v === null) return false;
-  const s = v as Partial<RunState>;
+  const s = v as Partial<RunFile>;
   return (
+    (s.id === undefined || typeof s.id === "string") &&
     (s.scope === "all" ||
       (Array.isArray(s.scope) && s.scope.every((d) => typeof d === "string"))) &&
     typeof s.recheck === "boolean" &&
     Array.isArray(s.keys) &&
     s.keys.every((k) => typeof k === "string") &&
-    typeof s.position === "number" &&
-    Number.isInteger(s.position) &&
-    s.position >= 0 &&
-    s.position <= s.keys.length
+    (s.position === undefined || isPosition(s.position, s.keys))
   );
 };
 
@@ -488,7 +503,6 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       root: where.root,
       songDir: where.songDir,
       songFile: checked.songFile,
-      relDir: e.relDir as string,
       apiId: e.apiId,
       artist: e.artist,
       title: e.title,
@@ -537,13 +551,46 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
 
   // --- the run --------------------------------------------------------------
 
+  /**
+   * The saved run, or null for a missing or broken run file (a fresh run).
+   * A missing, broken or foreign position file resumes the saved key list
+   * from its start: songs may be checked twice, none is skipped.
+   */
   const loadRunState = async (): Promise<RunState | null> => {
+    let run: RunFile;
     try {
       const parsed: unknown = JSON.parse(await readFile(deps.files.run, "utf8"));
-      return isRunState(parsed) ? parsed : null;
+      if (!isRunFile(parsed)) return null;
+      run = parsed;
     } catch {
       return null;
     }
+    // A file from before 1.10.1 carries its own position.
+    if (run.id === undefined) return { ...run, position: run.position ?? 0 };
+    try {
+      const saved = JSON.parse(
+        await readFile(deps.files.runPosition, "utf8"),
+      ) as Partial<RunPosition>;
+      if (saved.id === run.id && isPosition(saved.position, run.keys))
+        return { ...run, position: saved.position };
+    } catch {
+      // Missing or broken: from the start.
+    }
+    return { ...run, position: 0 };
+  };
+
+  const savePosition = (state: RunState): Promise<void> =>
+    writeJson(deps.files.runPosition, {
+      id: state.id,
+      position: state.position,
+    } satisfies Partial<RunPosition>);
+
+  /** Starts a new run on disk: the old position goes before the new keys arrive. */
+  const saveNewRun = async (state: RunState): Promise<void> => {
+    await rm(deps.files.runPosition, { force: true });
+    const { position: _position, ...run } = state;
+    await writeJson(deps.files.run, run satisfies RunFile);
+    await savePosition(state);
   };
 
   const run = async (
@@ -554,8 +601,9 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     const scope: RunState["scope"] =
       req.scope === "all" ? "all" : [...new Set(req.scope)].sort();
     const recheck = req.recheck === true;
+    const scoped = scope === "all" ? null : new Set(scope);
     const inScope = (e: ResolvedEntry) =>
-      e.apiId > 0 && (scope === "all" || scope.includes(e.songDir));
+      e.apiId > 0 && (scoped === null || scoped.has(e.songDir));
     const results = await loadResults(deps.files.results);
     const byKey = entriesByKey();
 
@@ -578,10 +626,13 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     );
 
     const saved = await loadRunState();
+    const resumed =
+      saved !== null && saved.recheck === recheck && sameScope(saved.scope, scope);
     const state: RunState =
-      saved && saved.recheck === recheck && sameScope(saved.scope, scope)
+      saved && resumed
         ? saved
         : {
+            id: randomUUID(),
             scope,
             recheck,
             keys: [...byKey]
@@ -592,6 +643,11 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
               .map(([key]) => key),
             position: 0,
           };
+    // A legacy run file gets an id, so its position can live apart.
+    if (!resumed || state.id === undefined) {
+      state.id ??= randomUUID();
+      await saveNewRun(state);
+    }
     progress.total = state.keys.length;
     progress.done = state.position;
     sendProgress({ phase: "run" });
@@ -668,14 +724,14 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       state.position += 1;
       progress.done = state.position;
       sendProgress({ phase: "run" });
-      await writeJson(deps.files.run, state);
+      await savePosition(state);
     }
 
     // Unthrottled: the final counts must not be swallowed before the null.
     progress.current = null;
     deps.broadcast("event:usdbUpdatesProgress", { ...progress });
     if (loginLost) {
-      await writeJson(deps.files.run, state);
+      await savePosition(state);
       deps.broadcast("event:error", {
         context: "usdbUpdates",
         code: "usdbLoginRequired",
@@ -683,8 +739,9 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       });
     } else if (state.position >= state.keys.length) {
       await rm(deps.files.run, { force: true });
+      await rm(deps.files.runPosition, { force: true });
     } else {
-      await writeJson(deps.files.run, state);
+      await savePosition(state);
     }
   };
 
@@ -931,25 +988,31 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   const detail = async (
     key: string,
   ): Promise<{ baseText?: string; localText: string; proposedText: string }> => {
-    const results = await loadResults(deps.files.results);
-    let p: Prepared;
-    try {
-      p = await prepare(key, results.get(key), entriesByKey());
-    } catch (error) {
+    // Every failure reaches the renderer coded: a coded core error (the
+    // merge's usdbShiftUnsupported) keeps its code and detail.
+    const coded = (error: unknown): Error => {
       if (error instanceof SongFailure)
-        throw new CodedError(error.code as AppErrorCode);
-      throw error;
-    }
-    return {
-      ...(p.checked.baseText !== undefined ? { baseText: p.checked.baseText } : {}),
-      localText: p.checked.localText,
-      proposedText: mergeUsdbUpdate(
-        p.checked.localText,
-        remoteTextOf(p.checked.remote),
-        undefined,
-        p.checked.baseText,
-      ).text,
+        return new CodedError(error.code as AppErrorCode);
+      if (errorCodeOf(error) !== null && error instanceof Error) return error;
+      console.warn("USDB detail failed", error);
+      return new CodedError("usdbSongFailed");
     };
+    try {
+      const results = await loadResults(deps.files.results);
+      const p = await prepare(key, results.get(key), entriesByKey());
+      return {
+        ...(p.checked.baseText !== undefined ? { baseText: p.checked.baseText } : {}),
+        localText: p.checked.localText,
+        proposedText: mergeUsdbUpdate(
+          p.checked.localText,
+          remoteTextOf(p.checked.remote),
+          undefined,
+          p.checked.baseText,
+        ).text,
+      };
+    } catch (error) {
+      throw coded(error);
+    }
   };
 
   /**
@@ -1013,12 +1076,29 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     const logged = await loadApplied(deps.files.applied);
     const results = await loadResults(deps.files.results);
     const entries = deps.entries();
+    // recoverJournal reports real paths; a root may be listed through a
+    // junction, subst drive or symlink.
+    const realRoots = new Map<string, string | null>();
+    const realRootOf = async (rootId: string): Promise<string | null> => {
+      if (!realRoots.has(rootId)) {
+        const listed = deps.rootPath(rootId);
+        realRoots.set(
+          rootId,
+          listed === null ? null : await realpath(listed).catch(() => null),
+        );
+      }
+      return realRoots.get(rootId) ?? null;
+    };
+    const recoveredRoot = async (root: string) =>
+      realpath(root).catch(() => root);
     let changed = false;
     for (const r of finished) {
+      const root = await recoveredRoot(r.root);
       const e = await (async () => {
         for (const e of entries) {
           if (e.apiId !== r.apiId || !e.rootId || !e.relDir) continue;
-          if (deps.rootPath(e.rootId) !== r.root) continue;
+          const real = await realRootOf(e.rootId);
+          if (real === null || !samePath(real, root)) continue;
           const dir = await deps.resolveDir(e.songDir);
           if (dir && samePath(dir, r.songDir)) return e;
         }
