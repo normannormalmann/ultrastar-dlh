@@ -800,6 +800,12 @@ export const en: Katalog = {
         "The video starts later than the first note; the offset cannot be folded in.",
       usdbShiftUnsupported:
         "The song file's headers do not allow folding in the video offset without loss.",
+      usdbVideoTooShort:
+        "The downloaded video is shorter than the song; the old files are unchanged.",
+      usdbNoVideoLink:
+        "Timing changed, but no video is linked on USDB.",
+      diskFull:
+        "Not enough free disk space for the new download.",
       archiveImportBusy:
         "Import is not possible while downloads, a repair or genre enrichment are running. Please wait and try again.",
       repairBusy:

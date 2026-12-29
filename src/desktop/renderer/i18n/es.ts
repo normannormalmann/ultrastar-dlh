@@ -805,6 +805,12 @@ export const es: Katalog = {
         "El vídeo empieza después de la primera nota; no se puede incorporar el desfase.",
       usdbShiftUnsupported:
         "Las cabeceras del archivo de la canción no permiten incorporar el desfase del vídeo sin pérdidas.",
+      usdbVideoTooShort:
+        "El vídeo descargado es más corto que la canción; los archivos anteriores no se han modificado.",
+      usdbNoVideoLink:
+        "El timing ha cambiado, pero no hay ningún vídeo enlazado en USDB.",
+      diskFull:
+        "No hay suficiente espacio libre en el disco para la nueva descarga.",
       archiveImportBusy:
         "No se puede importar mientras haya descargas, una reparación o la búsqueda de géneros en curso. Espera e inténtalo de nuevo.",
       repairBusy:

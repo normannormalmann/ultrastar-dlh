@@ -817,6 +817,12 @@ export const de = {
         "Das Video beginnt später als der erste Ton; der Versatz lässt sich nicht einrechnen.",
       usdbShiftUnsupported:
         "Die Kopfzeilen der Songdatei erlauben es nicht, den Video-Versatz verlustfrei einzurechnen.",
+      usdbVideoTooShort:
+        "Das geladene Video ist kürzer als der Song; die alten Dateien bleiben unverändert.",
+      usdbNoVideoLink:
+        "Timing geändert, aber auf USDB ist kein Video verlinkt.",
+      diskFull:
+        "Nicht genug freier Speicherplatz für den Neudownload.",
       archiveImportBusy:
         "Import nicht möglich, während Downloads, eine Reparatur oder Genre-Anreicherung laufen. Bitte warten und erneut versuchen.",
       repairBusy:

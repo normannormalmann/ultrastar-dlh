@@ -18,6 +18,9 @@ export const CORE_ERROR_CODES = [
   "fileLocked",
   "usdbVideoStartsLate",
   "usdbShiftUnsupported",
+  "usdbVideoTooShort",
+  "usdbNoVideoLink",
+  "diskFull",
 ] as const;
 
 export type CoreErrorCode = (typeof CORE_ERROR_CODES)[number];
