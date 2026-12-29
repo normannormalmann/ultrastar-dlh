@@ -58,9 +58,12 @@ import {
 } from "../storage/fsUtil.ts";
 import { locateSongDir } from "../storage/paths.ts";
 import {
+  copyToTrash,
+  deleteTrash,
   listTrash,
   moveToTrash,
   restoreTrash,
+  restoreTrashOver,
   type TrashFs,
   type TrashOp,
 } from "./trash.ts";
@@ -795,9 +798,11 @@ export const recoverJournal = async (
 
 /**
  * Puts the files an apply replaced back, if the song file is still exactly
- * what it wrote. What is in their way (the current song file and, after a media
- * reload, the new media) goes to the trash first, so the undo can be undone
- * by hand as well. The baseline returns to its state before the apply.
+ * what it wrote. What is in their way (a copy of the current song file and,
+ * after a media reload, the new media) goes to the trash first, so the undo
+ * can be undone by hand as well; the old text is copied over the song file
+ * last, so the folder never lacks one. The baseline returns to its state
+ * before the apply.
  */
 export const undoUsdbApply = (
   root: string,
@@ -842,13 +847,18 @@ export const undoUsdbApply = (
           inTheWay.push(origin);
       }
 
+    // The song file is never moved away: a copy of the current text goes to
+    // the trash and the old text is copied over it last, in one step
+    // (restoreTrashOver), so a crash at any point leaves a song file.
+    let textCopy: string | null = null;
     const cleared: string[] = [];
     const putClearedBack = async () => {
       for (const id of [...cleared].reverse())
         await restoreTrash(root, id, fs).catch(() => {});
+      if (textCopy) await deleteTrash(root, [textCopy]).catch(() => {});
     };
     try {
-      cleared.push((await moveToTrash(root, { reason: "usdbText", song }, [songPath], fs)).id);
+      textCopy = (await copyToTrash(root, { reason: "usdbText", song }, songPath, fs)).id;
       if (inTheWay.length > 0)
         cleared.push((await moveToTrash(root, { reason: "usdbMedia", song }, inTheWay, fs)).id);
     } catch (error) {
@@ -856,17 +866,30 @@ export const undoUsdbApply = (
       throw error;
     }
     const restored: TrashOp[] = [];
+    const textLast = [
+      ...ops.filter((o) => o.reason !== "usdbText"),
+      ...ops.filter((o) => o.reason === "usdbText"),
+    ];
     try {
-      for (const op of ops) {
-        const { blocked } = await restoreTrash(root, op.id, fs);
+      for (const op of textLast) {
+        const text = op.reason === "usdbText";
+        const { blocked, restored: count } = text
+          ? await restoreTrashOver(root, op.id, fs)
+          : await restoreTrash(root, op.id, fs);
         if (blocked.length > 0)
           throw new Error(`Cannot restore, taken: ${blocked.join(", ")}`);
+        if (text && count === 0)
+          throw new Error(`The old song file of this update is gone: ${songDir}`);
         restored.push(op);
       }
     } catch (error) {
+      // An old text already over the song file: the current text lives on
+      // only in its trash copy, which therefore stays.
+      if (restored.some((o) => o.reason === "usdbText")) textCopy = null;
       // Back to the newer state: what came back returns to the trash (as a
       // new operation), then the cleared files take their places again.
       for (const op of [...restored].reverse()) {
+        if (op.reason === "usdbText") continue;
         const back: string[] = [];
         for (const item of op.items) {
           const origin = join(root, ...item.from.split("/"));

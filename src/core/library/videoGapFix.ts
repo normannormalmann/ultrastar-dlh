@@ -18,9 +18,12 @@ import {
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
 import { isFile, relativeSlashed } from "../storage/fsUtil.ts";
 import {
+  copyToTrash,
+  deleteTrash,
   listTrash,
   moveToTrash,
   restoreTrash,
+  restoreTrashOver,
   type TrashFs,
 } from "./trash.ts";
 import { applyVideoGapShift, pendingVideoGap } from "./videoGapShift.ts";
@@ -107,10 +110,13 @@ export const fixVideoGap = async (
 /**
  * Restores a videoGapFix trash operation. Its song file always has a
  * successor (the fixed text, maybe edited since), which a plain restore
- * would never overwrite: that successor goes into the trash first, as its
- * own videoGapFix operation, so nothing is lost. If the restore is then
- * blocked or fails, the successor comes back and the old state stands.
- * `fs` is used for the restore of the chosen operation (for tests).
+ * would never overwrite: a copy of that successor goes into the trash
+ * first, as its own videoGapFix operation, so nothing is lost; then the old
+ * text is copied over it in one step (restoreTrashOver). The folder keeps a
+ * song file at every moment, also through a crash. If the restore is
+ * blocked or fails, the successor stays in place and its copy leaves the
+ * trash again. `fs` is used for the restore of the chosen operation (for
+ * tests).
  */
 export const restoreVideoGapFix = async (
   root: string,
@@ -124,19 +130,21 @@ export const restoreVideoGapFix = async (
   const songPath = join(root, ...item.from.split("/"));
   return serializeFile(songPath, async () => {
     if (!(await isFile(songPath))) return restoreTrash(root, opId, fs);
-    const current = await moveToTrash(root, { reason: "videoGapFix", song: op.song }, [
+    const current = await copyToTrash(
+      root,
+      { reason: "videoGapFix", song: op.song },
       songPath,
-    ]);
-    const putBack = () => restoreTrash(root, current.id);
+    );
+    const dropCopy = () => deleteTrash(root, [current.id]).catch(() => {});
     let result: { restored: number; blocked: string[] };
     try {
-      result = await restoreTrash(root, opId, fs);
+      result = await restoreTrashOver(root, opId, fs);
     } catch (error) {
-      await putBack();
+      await dropCopy();
       throw error;
     }
-    // Blocked, or the stored file was gone: the song file must not stay missing.
-    if (result.blocked.length > 0 || result.restored === 0) await putBack();
+    // Blocked, or the stored file was gone: the successor is still in place.
+    if (result.blocked.length > 0 || result.restored === 0) await dropCopy();
     return result;
   });
 };

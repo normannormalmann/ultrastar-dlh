@@ -1,8 +1,16 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  rename as fsRename,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { listTrash } from "./trash.ts";
+import { listTrash, placeBack, replaceWithCopy } from "./trash.ts";
 import { fixVideoGap, restoreVideoGapFix } from "./videoGapFix.ts";
 
 let root = "";
@@ -129,6 +137,35 @@ test("a user edit made after the fix is kept in the trash on restore", async () 
   expect(await storedText(kept?.items[0]?.stored ?? "")).toBe("edited by hand");
 });
 
+test("the folder is never without its song file during a restore (crash safety)", async () => {
+  await writeFile(songFile(), song("1000", "2.5"));
+  await fixVideoGap({ root, songDir, now });
+  const op = await fixOp();
+  const missing: string[] = [];
+  const check = async (step: string) => {
+    if (!(await readFile(songFile()).then(() => true, () => false))) missing.push(step);
+  };
+  const fs = {
+    rename: async (from: string, to: string) => {
+      await check("rename");
+      await fsRename(from, to);
+    },
+    place: async (from: string, to: string) => {
+      await check("place");
+      await placeBack(from, to);
+    },
+    replace: async (from: string, to: string) => {
+      await check("replace");
+      await replaceWithCopy(from, to);
+    },
+  };
+
+  expect(await restoreVideoGapFix(root, op.id, fs)).toEqual({ restored: 1, blocked: [] });
+
+  expect(missing).toEqual([]);
+  expect(await readFile(songFile(), "utf8")).toBe(song("1000", "2.5"));
+});
+
 test("a failed restore leaves the current song.txt in place", async () => {
   await writeFile(songFile(), song("1000", "2.5"));
   await fixVideoGap({ root, songDir, now });
@@ -137,6 +174,9 @@ test("a failed restore leaves the current song.txt in place", async () => {
   const fs = {
     rename: async () => {},
     place: async () => {
+      throw new Error("disk gone");
+    },
+    replace: async () => {
       throw new Error("disk gone");
     },
   };

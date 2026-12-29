@@ -37,6 +37,7 @@ import {
 } from "../storage/atomicFile.ts";
 import {
   errnoCode,
+  isFile,
   isFree,
   isLockError,
   lstatOrNull,
@@ -73,11 +74,13 @@ export type TrashFile = string | { file: string; from: string };
 /**
  * Injectable file moves (for tests). `rename` moves into the trash, whose
  * targets are fresh slots; `place` moves out of it and must never replace
- * an existing file (default: placeBack).
+ * an existing file (default: placeBack); `replace` copies a stored file over
+ * an existing one in a single step (default: replaceWithCopy).
  */
 export type TrashFs = {
   rename: (from: string, to: string) => Promise<void>;
   place?: (from: string, to: string) => Promise<void>;
+  replace?: (from: string, to: string) => Promise<void>;
 };
 
 /** Removes a folder with its content; injectable for tests. */
@@ -316,6 +319,21 @@ export const placeBack = async (
   }
 };
 
+/**
+ * Copies `from` over the existing file `to` in one step: a sibling
+ * temporary copy is renamed over it, so `to` holds the old or the new bytes
+ * at every moment, never nothing. `from` stays.
+ */
+export const replaceWithCopy = async (from: string, to: string): Promise<void> => {
+  const temporary = `${to}.${randomUUID()}.tmp`;
+  try {
+    await copyFile(from, temporary, constants.COPYFILE_EXCL);
+    await fsRename(temporary, to);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+};
+
 /** Puts one trashed file back at its origin; false if the origin is taken, leads out of the root, or the move fails. */
 const tryPlaceBack = async (root: string, item: TrashItem): Promise<boolean> => {
   const origin = abs(root, item.from);
@@ -484,6 +502,67 @@ export const restoreTrash = (
     return {
       ops: ops.filter((o) => o.id !== opId),
       result: { restored: back.length, blocked: [] },
+    };
+  });
+
+/**
+ * Puts a copy of `file` (inside the root) into the trash under its own
+ * origin; the file itself stays. The first half of a song file swap: the
+ * folder keeps its song file while the text that is about to be replaced is
+ * already safe. A crash in between leaves at most a "<name>.<id>.copy" next
+ * to it.
+ */
+export const copyToTrash = async (
+  root: string,
+  op: Omit<TrashOp, "id" | "at" | "items">,
+  file: string,
+  fs?: TrashFs,
+): Promise<TrashOp> => {
+  const from = relativeTo(root, file);
+  if (!from) throw new Error(`Not inside the library folder: ${file}`);
+  const copy = `${file}.${randomUUID().slice(0, 8)}.copy`;
+  await copyFile(file, copy, constants.COPYFILE_EXCL);
+  try {
+    return await moveToTrash(root, op, [{ file: copy, from }], fs);
+  } finally {
+    await rm(copy, { force: true });
+  }
+};
+
+/**
+ * The second half of a song file swap: the single file of an operation goes
+ * back over the file now at its origin (a regular file inside the root, else
+ * `blocked`). It is copied over the origin in one rename, and only then does
+ * the operation leave the trash: a crash in between leaves the restored text
+ * in the folder and a duplicate in the trash, never a folder without its
+ * song file. `restored: 0` when the stored file is gone; nothing changes.
+ */
+export const restoreTrashOver = (
+  root: string,
+  opId: string,
+  fs: TrashFs = { rename: fsRename },
+): Promise<{ restored: number; blocked: string[] }> =>
+  updateIndex(root, async (ops, foreign) => {
+    const replace = fs.replace ?? replaceWithCopy;
+    const op = ops.find((o) => o.id === opId && o.status === "done");
+    if (!op) throw new Error(`Unknown trash operation: ${opId}`);
+    const [item] = op.items;
+    if (op.items.length !== 1 || !item)
+      throw new Error(`Not a single-file trash operation: ${opId}`);
+    const origin = abs(root, item.from);
+    if (!(await isFile(origin)) || !(await isInside(root, origin)))
+      return { ops, result: { restored: 0, blocked: [item.from] } };
+    const stored = abs(root, item.stored);
+    if (!(await isFile(stored))) return { ops, result: { restored: 0, blocked: [] } };
+    try {
+      await replace(stored, origin);
+    } catch (error) {
+      throw isLockError(error) ? codedError("fileLocked") : error;
+    }
+    await removeOpFiles(root, op, foreign, removeTree);
+    return {
+      ops: ops.filter((o) => o.id !== opId),
+      result: { restored: 1, blocked: [] },
     };
   });
 

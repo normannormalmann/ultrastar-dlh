@@ -7,12 +7,14 @@ import { scanSongFiles } from "./inspect.ts";
 import { scanUltraStarSongs } from "./songScan.ts";
 import {
   TRASH_DIR,
+  copyToTrash,
   deleteTrash,
   isTrashDir,
   listTrash,
   moveToTrash,
   placeBack,
   restoreTrash,
+  restoreTrashOver,
 } from "./trash.ts";
 
 const roots: string[] = [];
@@ -652,3 +654,38 @@ const writeExtra = async (dir: string) => {
   await writeFile(path, "x");
   return path;
 };
+
+test("copyToTrash keeps the file; restoreTrashOver copies the old text over it", async () => {
+  const { root, dir } = await library();
+  const songPath = join(dir, "song.txt");
+  const old = await copyToTrash(root, { reason: "usdbText", song }, songPath);
+  expect(await readFile(songPath, "utf8")).toBe("#ARTIST:A\n#TITLE:T\n");
+  expect((await readdir(dir)).sort()).toEqual(["audio.mp3", "song.txt", "video.mp4"]);
+  expect(old.items.map((i) => i.from)).toEqual(["A - T/song.txt"]);
+
+  await writeFile(songPath, "NEWER");
+  expect(await restoreTrashOver(root, old.id)).toEqual({ restored: 1, blocked: [] });
+  expect(await readFile(songPath, "utf8")).toBe("#ARTIST:A\n#TITLE:T\n");
+  expect(await listTrash(root)).toEqual([]);
+  expect((await readdir(dir)).sort()).toEqual(["audio.mp3", "song.txt", "video.mp4"]);
+});
+
+test("restoreTrashOver is blocked when the origin is not a file, and a failed copy changes nothing", async () => {
+  const { root, dir } = await library();
+  const songPath = join(dir, "song.txt");
+  const op = await copyToTrash(root, { reason: "usdbText", song }, songPath);
+  await writeFile(songPath, "NEWER");
+  const failing = {
+    rename: async () => {},
+    replace: async () => {
+      throw Object.assign(new Error("busy"), { code: "EBUSY" });
+    },
+  };
+  await expect(restoreTrashOver(root, op.id, failing)).rejects.toThrow("US_ERR:fileLocked");
+  expect(await readFile(songPath, "utf8")).toBe("NEWER");
+  expect((await listTrash(root)).map((o) => o.id)).toEqual([op.id]);
+
+  await rm(songPath);
+  expect(await restoreTrashOver(root, op.id)).toEqual({ restored: 0, blocked: ["A - T/song.txt"] });
+  expect((await listTrash(root)).map((o) => o.id)).toEqual([op.id]);
+});

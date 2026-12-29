@@ -19,7 +19,13 @@ import { join } from "node:path";
 import { parseLyrics } from "../api/usdb/lyrics.ts";
 import { resolveSongFile } from "../edit/songFile.ts";
 import { headerValue, parseSongTxt } from "../edit/songTxt.ts";
-import { listTrash, moveToTrash, placeBack, type TrashFs } from "./trash.ts";
+import {
+  listTrash,
+  moveToTrash,
+  placeBack,
+  replaceWithCopy,
+  type TrashFs,
+} from "./trash.ts";
 import {
   applyUsdbUpdate,
   recoverJournal,
@@ -950,6 +956,37 @@ describe("undoUsdbApply", () => {
       for (const item of op.items)
         stored.push(await readFile(join(root, item.stored), "utf8"));
     expect(stored.sort()).toEqual(["I", "OLD AUDIO", "V", text].sort());
+  });
+
+  test("the folder is never without its song file during an undo (crash safety)", async () => {
+    const rev = await writeSong(ARCHIVE_SONG, { "song.mp3": "OLD AUDIO" });
+    const result = await applyUsdbUpdate(
+      request(rev, { media: { link: "https://youtu.be/x" } }),
+      deps(),
+    );
+    const songPath = join(songDir, "song.txt");
+    const missing: string[] = [];
+    const check = async (step: string) => {
+      if (!(await exists(songPath))) missing.push(step);
+    };
+    const trashFs: TrashFs = {
+      rename: async (from, to) => {
+        await check("rename");
+        await fsRename(from, to);
+      },
+      place: async (from, to) => {
+        await check("place");
+        await placeBack(from, to);
+      },
+      replace: async (from, to) => {
+        await check("replace");
+        await replaceWithCopy(from, to);
+      },
+    };
+    expect(await undoUsdbApply(root, songDir, appliedEntry(result), trashFs)).toBe("undone");
+    expect(missing).toEqual([]);
+    expect(await readFile(songPath, "utf8")).toBe(ARCHIVE_SONG);
+    expect((await readdir(songDir)).sort()).toEqual(["song.mp3", "song.txt"]);
   });
 
   test("a file changed since is left alone", async () => {
