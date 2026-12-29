@@ -632,6 +632,24 @@ describe("moveLocalBeatHeaders follows the notes", () => {
     expect(r.facts.some((f) => f.code === "beatHeaderRounded" || f.code === "beatHeaderDropped")).toBe(false);
   });
 
+  test("same BPM, beats re-numbered with the notes at the same times: the headers follow", () => {
+    const local =
+      "#ARTIST:A\n#TITLE:T\n#BPM:300\n#GAP:1000\n#MEDLEYSTARTBEAT:40\n#MEDLEYENDBEAT:60\n: 40 4 5 la\n: 60 4 5 x\n: 80 4 5 y\nE\n";
+    const R = "#ARTIST:A\n#TITLE:T\n#BPM:300\n#GAP:3000\n: 0 4 5 la\n: 20 4 5 x\n: 40 4 5 y\nE\n";
+    expect(moves(local, R)).toEqual([
+      { key: "MEDLEYSTARTBEAT", from: "40", to: "0" },
+      { key: "MEDLEYENDBEAT", from: "60", to: "20" },
+    ]);
+  });
+
+  test("a header before all notes of a duet anchors on the earliest note of any voice", () => {
+    const local =
+      "#ARTIST:A\n#TITLE:T\n#BPM:300\n#GAP:1000\n#MEDLEYSTARTBEAT:5\nP1\n: 20 4 5 a\n: 40 4 5 b\nP2\n: 10 4 5 c\n: 30 4 5 d\nE\n";
+    const R =
+      "#ARTIST:A\n#TITLE:T\n#BPM:600\n#GAP:1000\nP1\n: 60 8 5 a\n: 100 8 5 b\nP2\n: 30 8 5 c\n: 70 8 5 d\nE\n";
+    expect(moves(local, R)).toEqual([{ key: "MEDLEYSTARTBEAT", from: "5", to: "20" }]);
+  });
+
   test("the same notes on a doubled grid double the beats", () => {
     const R = "#ARTIST:A\n#TITLE:T\n#BPM:600\n#GAP:1000\n: 0 8 5 la\n: 80 8 5 x\n: 120 8 5 y\nE\n";
     expect(moves(L, R)).toEqual([

@@ -141,13 +141,14 @@ const pairedNotes = (local: SongTxt, remote: SongTxt): [EditNote, EditNote][] | 
  * The beat headers (MEDLEYSTARTBEAT, MEDLEYENDBEAT) only `local` has, as
  * they must read once the notes and BPM/GAP come from `remote`. They mark
  * notes, so they follow the notes:
- * - same BPM: the beat stays (a GAP change moves notes and markers alike);
  * - new BPM, notes at the same times (a new grid): through the millisecond
  *   timeline, rounded to the nearest beat;
- * - new BPM, notes moved: from the paired note at or before the header, its
- *   offset scaled by the BPM ratio;
- * - new BPM, notes that cannot be paired: scaled by the BPM ratio, always
- *   reported (a guess).
+ * - otherwise, notes that can be paired: from the paired note at or before
+ *   the header (before all notes: the earliest note of any voice), its
+ *   offset scaled by the BPM ratio. At the same BPM this keeps the beat on
+ *   a GAP-only change and follows notes USDB numbered anew;
+ * - notes that cannot be paired: the beat stays at the same BPM; with a new
+ *   BPM it is scaled by the BPM ratio, always reported (a guess).
  * Rounding by more than half an old beat is reported. A header before beat
  * 0 or after the end of the last note goes, reported. Empty when one side
  * has no usable BPM.
@@ -166,7 +167,8 @@ export const moveLocalBeatHeaders = (
     for (const note of track.notes)
       lastEnd = Math.max(lastEnd, note.beat + note.length);
   const ratio = t2.bpm / t1.bpm;
-  const pairs = t1.bpm === t2.bpm ? null : pairedNotes(local, remote);
+  const sameBpm = t1.bpm === t2.bpm;
+  const pairs = pairedNotes(local, remote);
   const tolerance = Math.min(MAX_TOLERANCE_MS, Math.max(beatMs(t1.bpm), beatMs(t2.bpm)) / 2);
   const sameTimes =
     pairs !== null &&
@@ -184,16 +186,16 @@ export const moveLocalBeatHeaders = (
     if (!Number.isFinite(beat)) continue;
     let exact: number;
     let guessed = false;
-    if (t1.bpm === t2.bpm) exact = beat;
-    else if (sameTimes) exact = msToBeat(t2, beatToMs(t1, beat));
+    if (!sameBpm && sameTimes) exact = msToBeat(t2, beatToMs(t1, beat));
     else if (pairs !== null && pairs.length > 0) {
-      // The last note starting at or before the header, else the first one.
-      let anchor = pairs[0] as [EditNote, EditNote];
+      // The last note starting at or before the header, else the earliest.
+      let anchor = pairs.reduce((a, p) => (p[0].beat < a[0].beat ? p : a));
       for (const pair of pairs)
         if (pair[0].beat <= beat && (anchor[0].beat > beat || pair[0].beat > anchor[0].beat))
           anchor = pair;
       exact = anchor[1].beat + (beat - anchor[0].beat) * ratio;
-    } else {
+    } else if (sameBpm) exact = beat;
+    else {
       exact = beat * ratio;
       guessed = true;
     }
@@ -203,7 +205,7 @@ export const moveLocalBeatHeaders = (
       continue;
     }
     const to = String(rounded);
-    if (to === from && t1.bpm === t2.bpm) continue;
+    if (to === from && sameBpm) continue;
     const off =
       guessed ||
       Math.abs(rounded - exact) * beatMs(t2.bpm) > beatMs(t1.bpm) / 2 + EPSILON_MS;
