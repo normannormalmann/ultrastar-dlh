@@ -1,14 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { TrashOp } from "../../../core/library/trash.ts";
+import { codeText } from "../errorText.ts";
 import { de } from "../i18n/de.ts";
 import {
   fileNames,
   formatBytes,
-  restoreErrorText,
   toggleAll,
   toTrashRows,
   totalSize,
-  trashErrorCode,
 } from "./trashView.ts";
 
 const op = (id: string, at: string, sizes: number[] = [1]): TrashOp => ({
@@ -63,21 +62,11 @@ test("formatBytes picks a unit and follows the locale", () => {
   expect(formatBytes(2.25 * 1024 ** 3, "de-DE")).toMatch(/^2,3\sGB$/);
 });
 
-test("trashErrorCode recognises coded errors and lock errnos", () => {
-  expect(trashErrorCode(new Error("EPERM: operation not permitted"))).toBe(
-    "fileLocked",
-  );
-  expect(trashErrorCode(new Error("EACCES: permission denied"))).toBe(
-    "trashAccessDenied",
-  );
-  expect(trashErrorCode(new Error("boom"))).toBeNull();
-});
-
-test("restoreErrorText translates known codes and keeps the rest", () => {
-  expect(restoreErrorText("fileLocked", de)).toBe(de.errors.code.fileLocked);
-  expect(restoreErrorText("libraryRootOffline", de)).toBe(
+test("codeText translates known restore codes and keeps the rest", () => {
+  expect(codeText(de, "fileLocked")).toBe(de.errors.code.fileLocked);
+  expect(codeText(de, "libraryRootOffline")).toBe(
     de.errors.code.libraryRootOffline,
   );
-  expect(restoreErrorText("toString", de)).toBe("toString");
-  expect(restoreErrorText("something odd", de)).toBe("something odd");
+  expect(codeText(de, "toString")).toBe("toString");
+  expect(codeText(de, "something odd")).toBe("something odd");
 });

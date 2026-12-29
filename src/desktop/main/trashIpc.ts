@@ -8,6 +8,7 @@ import { realpath } from "node:fs/promises";
 import type { LibraryRoot } from "../../core/library/libraryRoots.ts";
 import { deleteTrash, listTrash } from "../../core/library/trash.ts";
 import { restoreVideoGapFix } from "../../core/library/videoGapFix.ts";
+import { errnoCode, isLockError } from "../../core/storage/fsUtil.ts";
 import { CodedError, errorCodeOf } from "../shared/appErrors.ts";
 import type {
   TrashRestoreResult,
@@ -21,6 +22,17 @@ export type TrashIpcDeps = {
   changed: () => void;
 };
 
+/**
+ * A raw file-system error of a whole trash call as a code: a denied access
+ * and a busy file are told apart; anything else passes as it is.
+ */
+export const codeTrashError = (error: unknown): unknown =>
+  errnoCode(error) === "EACCES"
+    ? new CodedError("trashAccessDenied")
+    : isLockError(error)
+      ? new CodedError("fileLocked")
+      : error;
+
 export const createTrashIpc = (deps: TrashIpcDeps) => {
   /** Real path of an online root; "libraryRootOffline" otherwise. */
   const rootPath = async (rootId: string): Promise<string> => {
@@ -31,9 +43,14 @@ export const createTrashIpc = (deps: TrashIpcDeps) => {
   };
 
   /** One root's trash; a root that went offline since the last load is refused. */
-  const list = async (rootId: string): Promise<TrashRootList[]> => [
-    { rootId, ops: await listTrash(await rootPath(rootId)) },
-  ];
+  const list = async (rootId: string): Promise<TrashRootList[]> => {
+    const root = await rootPath(rootId);
+    try {
+      return [{ rootId, ops: await listTrash(root) }];
+    } catch (error) {
+      throw codeTrashError(error);
+    }
+  };
 
   /**
    * Restores op by op. A blocked op (an origin is taken) and a failed one
@@ -74,6 +91,8 @@ export const createTrashIpc = (deps: TrashIpcDeps) => {
     const root = await rootPath(rootId);
     try {
       await deleteTrash(root, opIds);
+    } catch (error) {
+      throw codeTrashError(error);
     } finally {
       deps.changed();
     }

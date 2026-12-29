@@ -30,11 +30,10 @@ import type {
   UsdbUpdatesProgress,
   UsdbUpdatesStartRequest,
 } from "../../shared/ipcContract.ts";
-import { thrownErrorText } from "../errorText.ts";
+import { codeText, thrownErrorText } from "../errorText.ts";
 import { useIpcEvent } from "../hooks.ts";
 import { useT } from "../i18n/index.tsx";
 import {
-  codeText,
   countByFilter,
   FILTER_ORDER,
   factSummary,
@@ -290,12 +289,12 @@ const ResultRow = memo(function ResultRow({
       </div>
       <div className="muted usdb-row-summary">
         {isError
-          ? codeText(t, row.errorCode ?? "usdbSongFailed")
+          ? codeText(t, row.errorCode ?? "usdbSongFailed", "usdbSongFailed")
           : factSummary(t, row.facts)}
       </div>
       {failure && (
         <p role="alert" className="editor-error">
-          {codeText(t, failure)}
+          {codeText(t, failure, "usdbSongFailed")}
         </p>
       )}
       {open && <RowDetail row={row} actions={isError ? null : actions} />}
@@ -422,7 +421,7 @@ export const UsdbUpdatesPanel = ({
       window.ultrastar.on("event:error", (err) => {
         if (err.context !== "usdbUpdates") return;
         if (err.code === "usdbLoginRequired") setLoginRequired(true);
-        else if (err.code) setError(codeText(t, err.code));
+        else if (err.code) setError(codeText(t, err.code, "usdbSongFailed"));
       }),
     [t],
   );
@@ -818,7 +817,7 @@ export const UsdbUpdatesPanel = ({
                   </div>
                   {failure && (
                     <p role="alert" className="editor-error">
-                      {codeText(t, failure)}
+                      {codeText(t, failure, "usdbSongFailed")}
                     </p>
                   )}
                 </li>

@@ -10,7 +10,6 @@ import { de } from "../i18n/de.ts";
 import { en } from "../i18n/en.ts";
 import { es } from "../i18n/es.ts";
 import {
-  codeText,
   countByFilter,
   factSummary,
   factText,
@@ -26,6 +25,7 @@ import {
   unambiguousKeys,
 } from "./usdbUpdatesView.ts";
 import { needsMediaReload } from "../../../core/library/usdbMediaReload.ts";
+import { codeText } from "../errorText.ts";
 
 const row = (over: Partial<UsdbResultRow>): UsdbResultRow => ({
   key: "r/a#1",
@@ -202,10 +202,15 @@ describe("wording", () => {
   });
 
   test("error codes are worded, unknown ones get the generic text", () => {
-    expect(codeText(de, "usdbUndoChangedSince")).toBe(
+    expect(codeText(de, "usdbUndoChangedSince", "usdbSongFailed")).toBe(
       de.errors.code.usdbUndoChangedSince,
     );
-    expect(codeText(de, "noSuchCode")).toBe(de.errors.code.usdbSongFailed);
+    expect(codeText(de, "noSuchCode", "usdbSongFailed")).toBe(
+      de.errors.code.usdbSongFailed,
+    );
+    expect(codeText(de, "toString", "usdbSongFailed")).toBe(
+      de.errors.code.usdbSongFailed,
+    );
   });
 });
 

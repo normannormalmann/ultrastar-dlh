@@ -140,10 +140,6 @@ export const folderOfKey = (key: string): string => {
   return path.split("/").pop() ?? path;
 };
 
-/** An error code from main as text; unknown codes get the generic text. */
-export const codeText = (t: Katalog, code: string): string =>
-  (t.errors.code as Record<string, string>)[code] ?? t.errors.code.usdbSongFailed;
-
 /** One stored fact in the UI language. */
 export const factText = (t: Katalog, fact: UsdbFact): string => {
   const f = t.usdb.fact;

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { listTrash, moveToTrash } from "../../core/library/trash.ts";
 import { fixVideoGap } from "../../core/library/videoGapFix.ts";
 import { errorCodeOf } from "../shared/appErrors.ts";
-import { createTrashIpc } from "./trashIpc.ts";
+import { codeTrashError, createTrashIpc } from "./trashIpc.ts";
 
 const dirs: string[] = [];
 afterAll(async () => {
@@ -108,4 +108,13 @@ test("restoring a videoGapFix op swaps it with the current song.txt", async () =
 
   expect(result).toEqual({ opId: op?.id ?? "", restored: 1, blocked: [] });
   expect(await readFile(join(dir, "song.txt"), "utf8")).toBe(before);
+});
+
+test("raw errnos of a whole trash call become codes", () => {
+  const errno = (code: string) => Object.assign(new Error(code), { code });
+  expect(errorCodeOf(codeTrashError(errno("EACCES")))).toBe("trashAccessDenied");
+  expect(errorCodeOf(codeTrashError(errno("EBUSY")))).toBe("fileLocked");
+  expect(errorCodeOf(codeTrashError(errno("EPERM")))).toBe("fileLocked");
+  const other = errno("EIO");
+  expect(codeTrashError(other)).toBe(other);
 });

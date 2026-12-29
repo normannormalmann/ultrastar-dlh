@@ -5,18 +5,17 @@ import type {
   LibraryRootInfo,
   TrashRootList,
 } from "../../shared/ipcContract.ts";
-import { thrownErrorText } from "../errorText.ts";
+import { codeText, thrownErrorText } from "../errorText.ts";
 import { useT } from "../i18n/index.tsx";
 import {
   fileNames,
   formatBytes,
-  idsByRoot,
-  restoreErrorText,
+  rowsByRoot,
   type TrashRow,
   toggleAll,
   totalSize,
   toTrashRows,
-  trashErrorCode,
+  trashRowKey,
 } from "./trashView.ts";
 
 /**
@@ -47,10 +46,7 @@ export const TrashView: FC = () => {
   const loadSeq = useRef(0);
 
   const errorText = useCallback(
-    (e: unknown): string => {
-      const code = trashErrorCode(e);
-      return code ? t.errors.code[code] : thrownErrorText(t, e);
-    },
+    (e: unknown): string => thrownErrorText(t, e),
     [t],
   );
 
@@ -121,7 +117,7 @@ export const TrashView: FC = () => {
   const restore = (targets: TrashRow[]) =>
     act(async (found) => {
       let files = 0;
-      for (const [rootId, group] of idsByRoot(targets)) {
+      for (const [rootId, group] of rowsByRoot(targets)) {
         try {
           const results = await window.ultrastar.trashRestore(
             rootId,
@@ -129,9 +125,8 @@ export const TrashView: FC = () => {
           );
           for (const result of results) {
             files += result.restored;
-            const key = `${rootId}\n${result.opId}`;
-            if (result.error)
-              found.set(key, restoreErrorText(result.error, t));
+            const key = trashRowKey(rootId, result.opId);
+            if (result.error) found.set(key, codeText(t, result.error));
             else if (result.blocked.length > 0)
               found.set(key, s.blocked(result.blocked.join(", ")));
           }
@@ -145,7 +140,7 @@ export const TrashView: FC = () => {
 
   const remove = (targets: TrashRow[]) =>
     act(async (found) => {
-      for (const [rootId, group] of idsByRoot(targets)) {
+      for (const [rootId, group] of rowsByRoot(targets)) {
         try {
           await window.ultrastar.trashDelete(
             rootId,

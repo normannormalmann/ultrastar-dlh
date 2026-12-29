@@ -11,6 +11,21 @@ export const appErrorText = (t: Katalog, err: AppError): string =>
     ? t.errors.code[err.code] + (err.detail ? `: ${err.detail}` : "")
     : err.message;
 
+/**
+ * A bare error code (a batch failure, a restore result) as text. An unknown
+ * code is shown as `fallback`'s text when one is given, else as it came.
+ */
+export const codeText = (
+  t: Katalog,
+  code: string,
+  fallback?: keyof Katalog["errors"]["code"],
+): string =>
+  Object.hasOwn(t.errors.code, code)
+    ? t.errors.code[code as keyof Katalog["errors"]["code"]]
+    : fallback === undefined
+      ? code
+      : t.errors.code[fallback];
+
 /** The banner's "[context]" label; unknown contexts are shown verbatim. */
 export const errorContextLabel = (t: Katalog, context: string): string =>
   t.errors.context[context] ?? context;
