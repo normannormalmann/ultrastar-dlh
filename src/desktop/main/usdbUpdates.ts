@@ -58,6 +58,7 @@ import { writeJson } from "../../core/storage/atomicFile.ts";
 import { samePath } from "../../core/storage/fsUtil.ts";
 import { locateSongDir } from "../../core/storage/paths.ts";
 import { type AppErrorCode, CodedError, errorCodeOf } from "../shared/appErrors.ts";
+import { createCoalescer, systemTimers } from "../shared/coalescer.ts";
 import type {
   EventChannel,
   EventPayloads,
@@ -301,10 +302,8 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   // --- shared helpers -------------------------------------------------------
 
   const changedNow = () => deps.broadcast("event:usdbUpdatesChanged", null);
-  const changedThrottled = throttleProgress<{ phase: "changed" }>(
-    changedNow,
-    EVENT_INTERVAL_MS,
-  );
+  /** At most one list-changed event per interval; the last one always goes. */
+  const changed = createCoalescer(changedNow, EVENT_INTERVAL_MS, systemTimers);
 
   /** Library entries that can carry a result, by result key. */
   const entriesByKey = (): Map<UsdbResultKey, ResolvedEntry> => {
@@ -600,7 +599,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
 
     const record = async (result: UsdbResult) => {
       await appendResult(deps.files.results, result);
-      changedThrottled({ phase: "changed" });
+      changed.request();
     };
 
     /** An error row, unless the song already has a classified or resolved result. */
@@ -773,6 +772,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       await run(req, cookie, controller.signal);
     } finally {
       deps.broadcast("event:usdbUpdatesProgress", null);
+      changed.cancel();
       changedNow();
       active = null;
       release();

@@ -48,10 +48,10 @@ import {
   scopeOf,
   selectableKeys,
   selectedIn,
-  createCoalescer,
   unambiguousKeys,
   type UsdbFilter,
 } from "./usdbUpdatesView.ts";
+import { createCoalescer, systemTimers } from "../../shared/coalescer.ts";
 
 const AUTO_APPLY_KEY = "usdbUpdates.autoApply";
 const PAGE = 100;
@@ -394,11 +394,7 @@ export const UsdbUpdatesPanel = ({
   }, []);
   const coalescer = useMemo(
     () =>
-      createCoalescer(reloadIfVisible, RUN_RELOAD_MS, {
-        now: () => Date.now(),
-        setTimeout: (fn, ms) => window.setTimeout(fn, ms),
-        clearTimeout: (handle) => window.clearTimeout(handle as number),
-      }),
+      createCoalescer(reloadIfVisible, RUN_RELOAD_MS, systemTimers),
     [reloadIfVisible],
   );
   useEffect(() => () => coalescer.cancel(), [coalescer]);

@@ -208,44 +208,6 @@ export const selectedIn = (
   shown: readonly UsdbResultRow[],
 ): string[] => selectableKeys(shown).filter((key) => selected.has(key));
 
-/** Timer functions, injectable for tests. */
-export type Timers = {
-  now: () => number;
-  setTimeout: (fn: () => void, ms: number) => unknown;
-  clearTimeout: (handle: unknown) => void;
-};
-
-/**
- * Runs `task` at most once per `intervalMs`: the first request runs at once,
- * later ones within the interval collapse into one trailing run.
- */
-export const createCoalescer = (
-  task: () => void,
-  intervalMs: number,
-  timers: Timers,
-) => {
-  let last = Number.NEGATIVE_INFINITY;
-  let pending: unknown = null;
-  const run = () => {
-    pending = null;
-    last = timers.now();
-    task();
-  };
-  return {
-    request: (): void => {
-      if (pending !== null) return;
-      const wait = last + intervalMs - timers.now();
-      if (wait <= 0) run();
-      else pending = timers.setTimeout(run, wait);
-    },
-    /** Drops a trailing run that is still waiting. */
-    cancel: (): void => {
-      if (pending !== null) timers.clearTimeout(pending);
-      pending = null;
-    },
-  };
-};
-
 /**
  * Whether a reloaded row would render the same: every reload brings new
  * objects, so the memoised list row compares what it shows instead.
