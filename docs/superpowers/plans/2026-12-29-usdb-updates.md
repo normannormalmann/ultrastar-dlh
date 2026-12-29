@@ -353,3 +353,24 @@ Reihenfolge: Task 13 und 14 kommen **vor** Task 5 (Task 6 baut darauf auf).
 ### Task 15: Download und Reparatur
 **Files:** Modify `src/core/download/downloadSong.ts` (Versatz des Links einrechnen statt `#VIDEOGAP` zu schreiben; Test anpassen), `src/core/library/inspect.ts` (neuer Hinweis `videoGapUnshifted`, Schweregrad `warning`, wenn `pendingVideoGap` ≠ null), neuer IPC-Kanal `library:fixVideoGap(songDirs)` (pro Song: alte `song.txt` in den Papierkorb mit Grund `videoGapFix`, neuen Text atomar schreiben; `usdbSource.json` bleibt), Knopf „Versatz korrigieren“ bzw. „alle korrigieren“ in der gruppierten Hinweisliste, i18n de/en/es, Tutorial-Absatz in allen Sprachen.
 Reihenfolge: nach Task 10, vor Task 11.
+
+---
+
+## Nachtrag 2: Beliebige Namen der Songdatei (Issue #56)
+
+Entscheidung des Nutzers (29.12.2026): Die App unterstützt jeden Namen der Songdatei. Viele Bibliotheken nennen sie „Interpret - Titel.txt“; der Name bleibt, wie er ist, damit andere Tools weiter funktionieren.
+
+### Task 16: Songdatei pro Ordner auflösen statt `song.txt` anzunehmen
+Reihenfolge: nach Task 15, vor Task 11.
+
+**Regel (`resolveSongFile(dir)` in `src/core/edit/songFile.ts`):**
+- `song.txt` (Groß-/Kleinschreibung egal) hat immer Vorrang.
+- Sonst alle `*.txt` direkt im Ordner, die einen gültigen UltraStar-Kopf haben (`#TITLE` und `#ARTIST`, mindestens eine Notenzeile); Backups und Hilfsdateien (`*.bak`, `*.old`, `*.trashed`, Dateien im Papierkorb) zählen nie.
+- Genau eine → diese Datei. Mehrere → mehrdeutig: kein Song, neuer Hinweis `songFileAmbiguous` (Schweregrad `warning`) in „Bibliothek prüfen“ mit den Dateinamen. Keine → kein Song.
+- Ergebnis: `{ kind: "found", name } | { kind: "ambiguous", names } | { kind: "none" }`.
+
+**Durchziehen:** Jede Stelle, die heute fest `song.txt` liest oder schreibt, nutzt den aufgelösten Namen: Bibliotheksscan (`scanSongFiles`), Prüfung, Editor (Laden/Speichern, Backup `<name>.bak`), USDB-Prüfung und -Übernahme (Journal speichert den Dateinamen; Kopie `<name>.<ts>.old`; Papierkorb-Herkunft `relDir/<name>`), VIDEOGAP-Korrektur, Reparaturen, Stem-Kopfzeilen, Genres, Paketieren. `safeSongFile(dir, name)` mit dem aufgelösten Namen. Neue Downloads schreiben weiterhin `song.txt`.
+
+**Tests:** Ordner mit nur „Interpret - Titel.txt“ wird gefunden, geprüft, im Editor geladen/gespeichert, per USDB aktualisiert und rückgängig gemacht, ohne dass der Name sich ändert; `song.txt` neben anderer `.txt` gewinnt; zwei gültige `.txt` → `songFileAmbiguous`; `readme.txt` ohne Kopf zählt nicht.
+
+**Commit:** `feat(library): find song files by content, not only song.txt (#56)`
