@@ -7,16 +7,9 @@ import { appendFile, open, readFile } from "node:fs/promises";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
 import { errnoCode } from "../storage/fsUtil.ts";
 import type { UsdbCategory, UsdbFact } from "./usdbClassify.ts";
+import { resultKey, type UsdbResultKey } from "./usdbKeys.ts";
 
-/** `${rootId}/${relDir}#${apiId}`, lower-case, relDir with "/". */
-export type UsdbResultKey = string;
-
-export const resultKey = (
-  rootId: string,
-  relDir: string,
-  apiId: number,
-): UsdbResultKey =>
-  `${rootId}/${relDir.replaceAll("\\", "/")}#${apiId}`.toLowerCase();
+export { resultKey, type UsdbResultKey };
 
 export type UsdbResult = {
   key: UsdbResultKey;

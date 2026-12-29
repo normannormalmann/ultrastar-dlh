@@ -47,6 +47,7 @@ import {
   type UsdbResult,
   type UsdbResultKey,
 } from "../../core/library/usdbStore.ts";
+import { openAppliedEntries } from "../../core/library/usdbKeys.ts";
 import {
   readBaseline,
   remoteRevision,
@@ -1023,11 +1024,8 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   };
 
   const undoBatch = async (target: string | "all"): Promise<UsdbBatchResult> => {
-    const last = new Map<UsdbResultKey, UsdbAppliedEntry>();
-    for (const entry of await loadApplied(deps.files.applied))
-      last.set(entry.key, entry);
-    const open = [...last.values()].filter(
-      (a) => a.undoneAt === undefined && (target === "all" || a.key === target),
+    const open = openAppliedEntries(await loadApplied(deps.files.applied)).filter(
+      (a) => target === "all" || a.key === target,
     );
     const results = await loadResults(deps.files.results);
     const byKey = entriesByKey();

@@ -3,6 +3,10 @@
 // applied log as the panel shows it, and the wording of the stored facts.
 import type { ResolvedEntry } from "../../../core/library/migrateEntries.ts";
 import type { UsdbFact } from "../../../core/library/usdbClassify.ts";
+import {
+  openAppliedEntries,
+  resultKey,
+} from "../../../core/library/usdbKeys.ts";
 import type { UsdbAppliedEntry } from "../../../core/library/usdbStore.ts";
 import type { UsdbResultRow } from "../../shared/ipcContract.ts";
 import type { Katalog } from "../i18n/index.tsx";
@@ -85,10 +89,10 @@ export const pruneSelection = (
   return kept.size === selected.size ? (selected as Set<string>) : kept;
 };
 
-/** Mirrors resultKey in core/library/usdbStore.ts (which pulls in node:fs). */
+/** The entry's result key; null without a root assignment or USDB id. */
 export const keyOfEntry = (e: ResolvedEntry): string | null =>
   e.rootId && e.relDir && e.apiId > 0
-    ? `${e.rootId}/${e.relDir.replaceAll("\\", "/")}#${e.apiId}`.toLowerCase()
+    ? resultKey(e.rootId, e.relDir, e.apiId)
     : null;
 
 /**
@@ -113,11 +117,9 @@ export const scopeOf = (
 export const openApplied = (
   log: readonly UsdbAppliedEntry[],
 ): UsdbAppliedEntry[] => {
-  const last = new Map<string, UsdbAppliedEntry>();
-  for (const entry of log) last.set(entry.key, entry);
-  return [...last.values()]
-    .filter((entry) => entry.undoneAt === undefined)
-    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  return openAppliedEntries(log).sort((a, b) =>
+    a.at < b.at ? 1 : a.at > b.at ? -1 : 0,
+  );
 };
 
 /** Artist and title of a result key, from the library; null if unknown. */
