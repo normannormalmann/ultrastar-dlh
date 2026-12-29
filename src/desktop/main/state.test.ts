@@ -534,3 +534,20 @@ test("forgetDuplicatesSkipsAllMissingFolders", async () => {
   expect(sent).toEqual([]);
   expect((await readEntries()).map((e) => e.apiId)).toEqual([1, 2, 8]);
 });
+
+test("without any download folder the old default becomes the download root", async () => {
+  // Before 1.9.0 an empty config downloaded into <cwd>/songs. Without a
+  // root every download would now be refused as unreachable.
+  await writeFile(await dataFile("config.json"), JSON.stringify({ browser: "edge" }));
+  state.config = await Effect.runPromise(loadConfig);
+  await state.normalizeConfig();
+  const fallback = join(process.cwd(), "songs");
+  expect(state.roots.map((r) => r.path)).toEqual([fallback]);
+  expect(state.downloadRoot?.path).toBe(fallback);
+  expect((await Effect.runPromise(loadConfig))?.downloadDir).toBe(fallback);
+
+  // No config file at all: the same default.
+  state.config = null;
+  await state.normalizeConfig();
+  expect(state.downloadRoot?.path).toBe(fallback);
+});

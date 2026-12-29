@@ -49,3 +49,31 @@ test("forgetEntry takes exactly one folder path", () => {
   expect(() => validateIpcPayload("library:forgetEntry", "")).toThrow();
   expect(() => validateIpcPayload("library:forgetEntry", ["a"])).toThrow();
 });
+
+test("fixOverlaps and redownload take a list of folder paths", () => {
+  for (const channel of ["library:fixOverlaps", "library:redownload"] as const) {
+    expect(() => validateIpcPayload(channel, ["D:/Lib/A - B"])).not.toThrow();
+    expect(() => validateIpcPayload(channel, [])).not.toThrow();
+    expect(() => validateIpcPayload(channel, undefined)).toThrow();
+    expect(() => validateIpcPayload(channel, "D:/Lib/A - B")).toThrow();
+    expect(() => validateIpcPayload(channel, [""])).toThrow();
+    expect(() => validateIpcPayload(channel, [42])).toThrow();
+  }
+});
+
+test("every channel the preload sends a payload on has its own check", async () => {
+  // The default case accepts only undefined: a channel without a case
+  // fails every call that carries data.
+  const read = (rel: string) => Bun.file(new URL(rel, import.meta.url)).text();
+  const [preload, validator] = await Promise.all([
+    read("../preload/index.ts"),
+    read("./validateIpc.ts"),
+  ]);
+  const cases = new Set(
+    [...validator.matchAll(/case "([\w:]+)"/g)].map((m) => m[1]),
+  );
+  const missing = [...preload.matchAll(/invoke\(\s*"([\w:]+)"\s*,/g)]
+    .map((m) => m[1])
+    .filter((channel) => !cases.has(channel));
+  expect(missing).toEqual([]);
+});

@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { INCOMPLETE_MARKER } from "../library/freePath.ts";
 import { scanSongFiles, pathKey } from "../library/inspect.ts";
 import { basename, dirname } from "node:path";
 import { readFile, stat } from "node:fs/promises";
@@ -55,6 +57,9 @@ const probeNewFolder = async (
   songDir: string,
   name: string,
 ): Promise<ProbeResult> => {
+  // A download still running or cut off: the next download of the song
+  // takes this folder over, so it must not become a library entry.
+  if (existsSync(join(songDir, INCOMPLETE_MARKER))) return { kind: "not-a-song" };
   const meta = await readHeaders(songDir);
   if (meta === null) return { kind: "not-a-song" };
 

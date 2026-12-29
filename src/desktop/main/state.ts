@@ -206,8 +206,17 @@ class AppState {
    */
   normalizeConfig(): Promise<void> {
     return this.#withConfigLock(async () => {
-      if (!this.config) return;
-      const { config, changed } = normalizeLibraryConfig(this.config);
+      // Before 1.9.0 a config without downloadDir (or none at all) meant
+      // <cwd>/songs. Without a root every download would be refused.
+      const current: AppConfig = this.config ?? {
+        downloadDir: "",
+        browser: "edge",
+      };
+      const seeded =
+        current.downloadDir || (current.libraryRoots?.length ?? 0) > 0
+          ? current
+          : { ...current, downloadDir: this.downloadDir };
+      const { config, changed } = normalizeLibraryConfig(seeded);
       if (!changed) return;
       this.config = await Effect.runPromise(saveConfig(config));
       broadcast("event:config", this.config);
@@ -292,6 +301,15 @@ class AppState {
         redownload: true,
       });
     }
+    // A copy already queued gets the mark: without it the queue would drop
+    // that copy as already downloaded.
+    const ids = new Set(songs.map((s) => s.apiId));
+    if (this.queue.some((s) => ids.has(s.apiId) && !s.redownload))
+      this.setQueue(
+        this.queue.map((s) =>
+          ids.has(s.apiId) ? { ...s, redownload: true } : s,
+        ),
+      );
     const { added } = this.addToQueue(songs);
     return { added, skippedExisting: songs.length - added, notFound };
   }

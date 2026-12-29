@@ -119,6 +119,13 @@ export const validateIpcPayload = (
     case "library:forgetDuplicates":
       valid = value === undefined;
       break;
+    case "library:fixOverlaps":
+    case "library:redownload":
+      valid =
+        Array.isArray(value) &&
+        value.length <= 100_000 &&
+        value.every((dir) => string(dir) && dir !== "");
+      break;
     case "library:setRootPath":
       valid =
         object(value) &&

@@ -315,8 +315,10 @@ test("library:redownload queues downloaded songs again and counts what it skips"
   ]);
 
   expect(result).toEqual({ added: 1, skippedExisting: 1, notFound: 2 });
+  // The queued copy is marked too: unmarked, the queue would drop it as
+  // already downloaded and the audio would never come back.
   expect(state.queue).toEqual([
-    song(2, "Waterloo"),
+    { ...song(2, "Waterloo"), redownload: true },
     { ...song(1, "Tiger"), redownload: true },
   ]);
 });

@@ -3,7 +3,10 @@ import { rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect, Either } from "effect";
 import { type FolderLayout, songRelativePath } from "./naming.ts";
-import { claimFreeFolder } from "../library/freePath.ts";
+import {
+  claimDownloadFolder,
+  releaseDownloadFolder,
+} from "../library/freePath.ts";
 import { downloadCoverById } from "../api/usdb/cover.ts";
 import { getLyricsById } from "../api/usdb/lyrics.ts";
 import type { Song } from "../api/usdb/search.ts";
@@ -80,8 +83,9 @@ export const downloadSong = (
       : `https://youtu.be/${videoLink}`;
 
     // Always a new folder: an existing one may hold hand-corrected notes.
+    // Only a folder an interrupted download left behind is reused.
     const { pfad: songDir, dirName } = yield* Effect.tryPromise({
-      try: () => claimFreeFolder(baseDir, relPath),
+      try: () => claimDownloadFolder(baseDir, relPath),
       catch: (e) =>
         e instanceof Error ? e : new Error("Failed to create directories"),
     });
@@ -214,10 +218,18 @@ export const downloadSong = (
       // The folder is ours (just claimed). Left behind, it would push the
       // retry to "(2)".
       yield* Effect.promise(() =>
-        rm(songDir, { recursive: true, force: true }).catch(() => {}),
+        rm(songDir, { recursive: true, force: true })
+          .catch(() => {})
+          .then(() => releaseDownloadFolder(songDir, false)),
       );
       return yield* Effect.fail(failed.left);
     }
+    // Complete: without the marker no later download may take the folder.
+    yield* Effect.tryPromise({
+      try: () => releaseDownloadFolder(songDir, true),
+      catch: (e) =>
+        e instanceof Error ? e : new Error("Failed to finish the song folder"),
+    });
 
     // Call warning callback if there were any optional failures (e.g., cover)
     if (warnings.length > 0 && onWarning) {

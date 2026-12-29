@@ -318,3 +318,14 @@ test("repair sees a song in the second root", async () => {
   );
   expect(entry?.dirName).toBe("Title2");
 });
+
+test("a folder an interrupted download left behind is not imported", async () => {
+  const root = await makeArchive();
+  await makeSong(root, "Halb Fertig", { txt: "#ARTIST:A\n#TITLE:B\n: 0 4 0 La\n", video: false });
+  await writeFile(join(root, "Halb Fertig", ".download-incomplete"), "");
+
+  const result = await Effect.runPromise(importArchive(one(root)));
+  expect(result.imported).toBe(0);
+  const entries = await Effect.runPromise(loadDownloadedEntries);
+  expect(entries.some((x) => x.dirName === "Halb Fertig")).toBe(false);
+});

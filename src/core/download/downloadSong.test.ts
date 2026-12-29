@@ -134,3 +134,17 @@ test("a failed download into a (2) claim leaves the existing folder untouched", 
   expect(await readdir(old)).toEqual(["song.txt"]);
   expect((await readFile(join(old, "song.txt"))).equals(bytes)).toBe(true);
 });
+
+test("a finished download leaves no marker; an interrupted one's folder is reused", async () => {
+  const left = join(base, "Abba_-_Tiger");
+  await mkdir(left);
+  await writeFile(join(left, ".download-incomplete"), "");
+  await writeFile(join(left, "video.mp4.part"), "half");
+
+  const result = await download();
+
+  expect(result.songDir).toBe(left);
+  expect((await readdir(left)).sort()).toEqual(
+    ["cover.jpg", "song.txt", "usdbSource.json", "video.mp4"].sort(),
+  );
+});
