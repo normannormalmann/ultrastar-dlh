@@ -151,12 +151,18 @@ type RunPosition = { id: string; position: number };
 /** The run was cancelled while waiting for its turn. */
 class Cancelled extends Error {}
 
-/** A song whose check or apply failed with this code. */
-class SongFailure extends Error {
-  constructor(readonly code: string) {
-    super(code);
-  }
-}
+/** What one lyrics request of the run brought. */
+type Fetched =
+  | { kind: "found"; remote: NonNullable<ParsedLyrics> }
+  | { kind: "notFound" }
+  | { kind: "failed"; error: unknown }
+  | { kind: "cancelled" };
+
+/** A library entry with a root assignment: it can carry a result. */
+type PlacedEntry = ResolvedEntry & { rootId: string; relDir: string };
+
+const isPlaced = (e: ResolvedEntry): e is PlacedEntry =>
+  Boolean(e.rootId && e.relDir);
 
 const isPosition = (p: unknown, keys: unknown[]): p is number =>
   typeof p === "number" && Number.isInteger(p) && p >= 0 && p <= keys.length;
@@ -188,9 +194,7 @@ const isRateLimited = (error: unknown): boolean => {
 };
 
 const codeOf = (error: unknown): string =>
-  error instanceof SongFailure
-    ? error.code
-    : (errorCodeOf(error) ?? "usdbSongFailed");
+  errorCodeOf(error) ?? "usdbSongFailed";
 
 /** The new ARTIST/TITLE an update brings, for the library entry. */
 const entryChangeOf = (
@@ -306,18 +310,18 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   const changed = createCoalescer(changedNow, EVENT_INTERVAL_MS, systemTimers);
 
   /** Library entries that can carry a result, by result key. */
-  const entriesByKey = (): Map<UsdbResultKey, ResolvedEntry> => {
-    const map = new Map<UsdbResultKey, ResolvedEntry>();
+  const entriesByKey = (): Map<UsdbResultKey, PlacedEntry> => {
+    const map = new Map<UsdbResultKey, PlacedEntry>();
     for (const e of deps.entries())
-      if (e.apiId > 0 && e.rootId && e.relDir)
+      if (e.apiId > 0 && isPlaced(e))
         map.set(resultKey(e.rootId, e.relDir, e.apiId), e);
     return map;
   };
 
-  const resultBase = (key: UsdbResultKey, e: ResolvedEntry) => ({
+  const resultBase = (key: UsdbResultKey, e: PlacedEntry) => ({
     key,
-    rootId: e.rootId as string,
-    relDir: e.relDir as string,
+    rootId: e.rootId,
+    relDir: e.relDir,
     apiId: e.apiId,
     artist: e.artist,
     title: e.title,
@@ -367,7 +371,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     // detail) classifies first, so these checks guard them all: the song
     // file must be unambiguous and inside the folder, the baseline no link.
     const songFile = await openSongFile(songDir);
-    if (songFile.kind !== "ok") throw new SongFailure("usdbSongUnavailable");
+    if (songFile.kind !== "ok") throw new CodedError("usdbSongUnavailable");
     const bytes = await readFile(songFile.path);
     const localText = decodeSongBytes(bytes).text;
     const baseText = await readBaseline(songDir, apiId);
@@ -381,7 +385,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     } catch {
       // The local side never throws (it becomes localUnreadable): the
       // remote text does not parse.
-      throw new SongFailure("usdbRemoteUnreadable");
+      throw new CodedError("usdbRemoteUnreadable");
     }
     return {
       songFile: songFile.name,
@@ -407,7 +411,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
    */
   const applyChecked = async (
     key: UsdbResultKey,
-    e: ResolvedEntry,
+    e: PlacedEntry,
     where: { root: string; songDir: string },
     checked: Checked,
     cookie: string,
@@ -416,14 +420,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     signal?: AbortSignal,
   ): Promise<void> => {
     if (checked.classification.category === "gridOnly") {
-      const stored = await writeBaselineIfUnchanged(
-        where.songDir,
-        e.apiId,
-        checked.remote,
-        checked.localRevision,
-        checked.songFile,
-      );
-      if (!stored) throw new SongFailure("usdbLocalChanged");
+      await storeBaseline(e, where.songDir, checked);
       return;
     }
     let media: ApplyRequest["media"];
@@ -433,7 +430,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         signal,
       );
       const first = links[0];
-      if (!first) throw new SongFailure("usdbNoVideoLink");
+      if (!first) throw new CodedError("usdbNoVideoLink");
       media = { link: first.link, videoGap: first.videoGap };
     }
     const result = await deps.apply({
@@ -453,25 +450,73 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     // complete trash operations; logging now would leave the old song file
     // out of the undo (see logRecovered).
     if (!result.cleanupPending)
-      await appendApplied(deps.files.applied, {
-        at: now().toISOString(),
-        key,
-        category: checked.classification.category,
-        auto,
-        trashOpIds: result.trashOpIds,
-        rootId: e.rootId as string,
-        writtenRevision: result.writtenRevision,
-        baselineBefore: result.baselineBefore,
-        songFile: checked.songFile,
-      });
+      await appendApplied(
+        deps.files.applied,
+        appliedRecord(key, e, checked.classification.category, auto, {
+          ...result,
+          songFile: checked.songFile,
+        }),
+      );
     const change = entryChangeOf(checked.classification);
     if (change) await deps.onEntryChanged(e.songDir, change);
   };
 
+  /**
+   * Stores USDB's version as the baseline while the song file is still the
+   * checked revision; `usdbLocalChanged` if it changed meanwhile.
+   */
+  const storeBaseline = async (
+    e: PlacedEntry,
+    songDir: string,
+    checked: Checked,
+  ): Promise<void> => {
+    const stored = await writeBaselineIfUnchanged(
+      songDir,
+      e.apiId,
+      checked.remote,
+      checked.localRevision,
+      checked.songFile,
+    );
+    if (!stored) throw new CodedError("usdbLocalChanged");
+  };
+
+  /** An identical song is settled once its baseline is stored; false if that failed. */
+  const settleIdentical = (
+    e: PlacedEntry,
+    songDir: string,
+    checked: Checked,
+  ): Promise<boolean> =>
+    storeBaseline(e, songDir, checked).then(
+      () => true,
+      () => false,
+    );
+
+  /** The applied-log line of an update that is in place. */
+  const appliedRecord = (
+    key: UsdbResultKey,
+    e: PlacedEntry,
+    category: UsdbAppliedEntry["category"],
+    auto: boolean,
+    written: Pick<
+      UsdbAppliedEntry,
+      "trashOpIds" | "writtenRevision" | "baselineBefore" | "songFile"
+    >,
+  ): UsdbAppliedEntry => ({
+    at: now().toISOString(),
+    key,
+    category,
+    auto,
+    trashOpIds: written.trashOpIds,
+    rootId: e.rootId,
+    writtenRevision: written.writtenRevision,
+    baselineBefore: written.baselineBefore,
+    songFile: written.songFile,
+  });
+
   /** The result row a classification turns into. */
   const classifiedResult = (
     key: UsdbResultKey,
-    e: ResolvedEntry,
+    e: PlacedEntry,
     checked: Checked,
     outcome: UsdbResult["outcome"],
     errorCode?: string,
@@ -526,6 +571,20 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     const { position: _position, ...run } = state;
     await writeJson(deps.files.run, run satisfies RunFile);
     await savePosition(state);
+  };
+
+  /** One lyrics request of the run, never thrown. */
+  const fetchRemote = async (
+    apiId: number,
+    cookie: string,
+    signal: AbortSignal,
+  ): Promise<Fetched> => {
+    try {
+      const remote = await throttled(() => deps.fetchLyrics(apiId, cookie), signal);
+      return remote === null ? { kind: "notFound" } : { kind: "found", remote };
+    } catch (error) {
+      return error instanceof Cancelled ? { kind: "cancelled" } : { kind: "failed", error };
+    }
   };
 
   const run = async (
@@ -603,7 +662,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     };
 
     /** An error row, unless the song already has a classified or resolved result. */
-    const recordError = async (key: UsdbResultKey, e: ResolvedEntry, errorCode: string) => {
+    const recordError = async (key: UsdbResultKey, e: PlacedEntry, errorCode: string) => {
       const old = results.get(key);
       if (!old || old.outcome === "error")
         await record({ ...resultBase(key, e), outcome: "error", errorCode });
@@ -621,15 +680,12 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       } else {
         progress.current = { artist: e.artist, title: e.title };
         sendProgress({ phase: "run" });
-        // undefined: the request failed and is recorded as an error.
-        let remote: ParsedLyrics | undefined;
-        try {
-          remote = await throttled(() => deps.fetchLyrics(e.apiId, cookie), signal);
-        } catch (error) {
-          if (error instanceof Cancelled) break;
+        const fetched = await fetchRemote(e.apiId, cookie, signal);
+        if (fetched.kind === "cancelled") break;
+        if (fetched.kind === "failed") {
           // A song checked before keeps that result: a request that did not
           // get through says nothing new about it.
-          await recordError(key, e, codeOf(error));
+          await recordError(key, e, codeOf(fetched.error));
           progress.errors += 1;
           if (failures === 0) failureStart = state.position;
           failures += 1;
@@ -640,9 +696,8 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
             state.position = failureStart;
             break;
           }
-        }
-        if (remote !== undefined) failures = 0;
-        if (remote === null) {
+        } else if (fetched.kind === "notFound") {
+          failures = 0;
           // Likewise: "not found" may be a lost login, found out only below.
           await recordError(key, e, "usdbNoSong");
           progress.errors += 1;
@@ -650,18 +705,12 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
           notFound += 1;
           if (notFound >= NOT_FOUND_LIMIT) {
             // No song known to exist: a lost login is the likelier cause,
-            // and going on would fetch the whole library for nothing.
-            let known: ParsedLyrics | undefined = null;
-            if (probe !== null) {
-              const probeId = probe;
-              try {
-                known = await throttled(() => deps.fetchLyrics(probeId, cookie), signal);
-              } catch (error) {
-                if (error instanceof Cancelled) break;
-                known = undefined; // Inconclusive: go on.
-              }
-            }
-            if (known === null) {
+            // and going on would fetch the whole library for nothing. A
+            // failed probe is inconclusive: the run goes on.
+            const known: Fetched =
+              probe === null ? { kind: "notFound" } : await fetchRemote(probe, cookie, signal);
+            if (known.kind === "cancelled") break;
+            if (known.kind === "notFound") {
               loginLost = true;
               // The not-found songs are checked again when the run resumes.
               state.position = streakStart;
@@ -669,9 +718,10 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
             }
             notFound = 0;
           }
-        } else if (remote !== undefined) {
+        } else {
+          failures = 0;
           notFound = 0;
-          await checkOne(key, e, where, remote, cookie, req.autoApply, signal, record, progress);
+          await checkOne(key, e, where, fetched.remote, cookie, req.autoApply, signal, record, progress);
           probe = e.apiId;
         }
       }
@@ -699,7 +749,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   /** One fetched song: classify, then resolve, apply or list it. */
   const checkOne = async (
     key: UsdbResultKey,
-    e: ResolvedEntry,
+    e: PlacedEntry,
     where: { root: string; songDir: string },
     remote: NonNullable<ParsedLyrics>,
     cookie: string,
@@ -718,14 +768,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     }
     const c = checked.classification;
     if (c.category === "identical") {
-      const stored = await writeBaselineIfUnchanged(
-        where.songDir,
-        e.apiId,
-        remote,
-        checked.localRevision,
-        checked.songFile,
-      ).catch(() => false);
-      if (stored) await record(classifiedResult(key, e, checked, "resolved"));
+      if (await settleIdentical(e, where.songDir, checked)) await record(classifiedResult(key, e, checked, "resolved"));
       else {
         await record(classifiedResult(key, e, checked, "error", "usdbLocalChanged"));
         progress.errors += 1;
@@ -807,7 +850,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     loadApplied(deps.files.applied);
 
   type Prepared = {
-    e: ResolvedEntry;
+    e: PlacedEntry;
     where: { root: string; songDir: string };
     checked: Checked;
     cookie: string;
@@ -821,15 +864,15 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   const prepare = async (
     key: UsdbResultKey,
     stored: UsdbResult | undefined,
-    byKey: Map<UsdbResultKey, ResolvedEntry>,
+    byKey: Map<UsdbResultKey, PlacedEntry>,
   ): Promise<Prepared> => {
     const e = byKey.get(key);
     const where = e ? await locate(e) : null;
-    if (!e || !where) throw new SongFailure("usdbSongUnavailable");
+    if (!e || !where) throw new CodedError("usdbSongUnavailable");
     const cookie = deps.cookie();
-    if (!cookie) throw new SongFailure("usdbLoginRequired");
+    if (!cookie) throw new CodedError("usdbLoginRequired");
     const remote = await throttled(() => deps.fetchLyrics(e.apiId, cookie));
-    if (!remote) throw new SongFailure("usdbNoSong");
+    if (!remote) throw new CodedError("usdbNoSong");
     const checked = await classifyAgainst(where.songDir, e.apiId, remote);
     const stale =
       stored?.remoteRevision !== checked.remoteRevision ||
@@ -843,7 +886,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     each: (
       key: UsdbResultKey,
       stored: UsdbResult | undefined,
-      byKey: Map<UsdbResultKey, ResolvedEntry>,
+      byKey: Map<UsdbResultKey, PlacedEntry>,
     ) => Promise<"done" | "reclassified">,
   ): Promise<UsdbBatchResult> => {
     const results = await loadResults(deps.files.results);
@@ -873,13 +916,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   /** Records a fresh classification instead of acting on a stale one. */
   const reclassify = async (key: UsdbResultKey, p: Prepared) => {
     if (p.checked.classification.category === "identical") {
-      const stored = await writeBaselineIfUnchanged(
-        p.where.songDir,
-        p.e.apiId,
-        p.checked.remote,
-        p.checked.localRevision,
-        p.checked.songFile,
-      ).catch(() => false);
+      const stored = await settleIdentical(p.e, p.where.songDir, p.checked);
       await appendResult(
         deps.files.results,
         classifiedResult(key, p.e, p.checked, stored ? "resolved" : "classified"),
@@ -905,7 +942,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     return asBatch(() => batch(keys, async (key, stored, byKey) => {
       const p = await prepare(key, stored, byKey);
       if (p.stale) return reclassify(key, p);
-      if (isEditorOpen(p.e, p.where.songDir)) throw new SongFailure("editorOpen");
+      if (isEditorOpen(p.e, p.where.songDir)) throw new CodedError("editorOpen");
       try {
         await applyChecked(
           key,
@@ -938,14 +975,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       const p = await prepare(key, stored, byKey);
       if (stored?.remoteRevision !== p.checked.remoteRevision)
         return reclassify(key, p);
-      const ok = await writeBaselineIfUnchanged(
-        p.where.songDir,
-        p.e.apiId,
-        p.checked.remote,
-        p.checked.localRevision,
-        p.checked.songFile,
-      );
-      if (!ok) throw new SongFailure("usdbLocalChanged");
+      await storeBaseline(p.e, p.where.songDir, p.checked);
       await appendResult(
         deps.files.results,
         classifiedResult(key, p.e, p.checked, "resolved"),
@@ -961,8 +991,6 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     // Every failure reaches the renderer coded: a coded core error (the
     // merge's usdbShiftUnsupported) keeps its code and detail.
     const coded = (error: unknown): Error => {
-      if (error instanceof SongFailure)
-        return new CodedError(error.code as AppErrorCode);
       if (errorCodeOf(error) !== null && error instanceof Error) return error;
       console.warn("USDB detail failed", error);
       return new CodedError("usdbSongFailed");
@@ -1008,11 +1036,11 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       try {
         const e = byKey.get(a.key);
         const where = e ? await locate(e) : null;
-        if (!e || !where) throw new SongFailure("usdbSongUnavailable");
-        if (isEditorOpen(e, where.songDir)) throw new SongFailure("editorOpen");
+        if (!e || !where) throw new CodedError("usdbSongUnavailable");
+        if (isEditorOpen(e, where.songDir)) throw new CodedError("editorOpen");
         const outcome = await (deps.undo ?? undoUsdbApply)(where.root, where.songDir, a);
         if (outcome === "changedSince")
-          throw new SongFailure("usdbUndoChangedSince");
+          throw new CodedError("usdbUndoChangedSince");
         await appendApplied(deps.files.applied, {
           ...a,
           undoneAt: now().toISOString(),
@@ -1045,7 +1073,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     if (finished.length === 0) return;
     const logged = await loadApplied(deps.files.applied);
     const results = await loadResults(deps.files.results);
-    const entries = deps.entries();
+    const entries = deps.entries().filter(isPlaced);
     /** The library entry recoverJournal's real paths belong to. */
     const entryOf = async (r: RecoveredEntry) => {
       const root = await realpath(r.root).catch(() => r.root);
@@ -1061,21 +1089,14 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     for (const r of finished) {
       const e = await entryOf(r);
       if (!e) continue;
-      const key = resultKey(e.rootId as string, e.relDir as string, e.apiId);
+      const key = resultKey(e.rootId, e.relDir, e.apiId);
       if (logged.some((a) => a.key === key && a.writtenRevision === r.writtenRevision))
         continue;
       const stored = results.get(key);
-      await appendApplied(deps.files.applied, {
-        at: now().toISOString(),
-        key,
-        category: stored?.category ?? "content",
-        auto: false,
-        trashOpIds: r.trashOpIds,
-        rootId: e.rootId as string,
-        writtenRevision: r.writtenRevision,
-        baselineBefore: r.baselineBefore,
-        songFile: r.songFile,
-      });
+      await appendApplied(
+        deps.files.applied,
+        appliedRecord(key, e, stored?.category ?? "content", false, r),
+      );
       if (stored && stored.outcome !== "resolved") {
         await appendResult(deps.files.results, {
           ...stored,

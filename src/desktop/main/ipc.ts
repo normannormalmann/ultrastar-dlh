@@ -61,6 +61,7 @@ import {
   rm,
   writeFile,
   stat,
+  statfs,
   realpath,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -316,7 +317,6 @@ const youtubeUrlOf = (link: string): string =>
 
 const freeBytes = async (dir: string): Promise<number | null> => {
   try {
-    const { statfs } = await import("node:fs/promises");
     const s = await statfs(dir);
     return s.bavail * s.bsize;
   } catch {
