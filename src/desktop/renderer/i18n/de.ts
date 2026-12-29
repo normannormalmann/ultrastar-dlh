@@ -825,6 +825,14 @@ export const de = {
         "Nicht genug freier Speicherplatz für den Neudownload.",
       usdbRollbackIncomplete:
         "Das Update ließ sich nicht vollständig zurücknehmen. Die alten Dateien liegen im Papierkorb der App; beim nächsten Start wird das Update abgeschlossen.",
+      usdbRemoteUnreadable: "Die USDB-Fassung dieses Songs ist fehlerhaft und lässt sich nicht lesen.",
+      usdbSongFailed: "Bei diesem Song ist ein Fehler aufgetreten.",
+      usdbSongUnavailable: "Der Songordner ist gerade nicht erreichbar.",
+      usdbUndoChangedSince:
+        "Der Song wurde seit dem Update geändert; Rückgängig lässt ihn deshalb unverändert.",
+      editorOpen: "Der Song ist im Editor geöffnet. Bitte den Editor zuerst schließen.",
+      stemsRunning: "Bitte zuerst das Trennen der Spuren abschließen oder abbrechen.",
+      usdbUpdatesRunning: "Bitte zuerst die Suche nach USDB-Updates abschließen oder abbrechen.",
       archiveImportBusy:
         "Import nicht möglich, während Downloads, eine Reparatur oder Genre-Anreicherung laufen. Bitte warten und erneut versuchen.",
       repairBusy:

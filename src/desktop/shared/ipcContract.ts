@@ -1,4 +1,5 @@
 import type { UsdbUpdate } from "../../core/library/usdbUpdates.ts";
+import type { UsdbResult } from "../../core/library/usdbStore.ts";
 import type { StemPlanProgress } from "../../core/library/stemRun.ts";
 import type { OriginalPitch } from "../../core/edit/originalVocal.ts";
 import type {
@@ -390,6 +391,8 @@ export const EVENT_CHANNELS = [
   "event:stemsProgress",
   "event:stemsPlanProgress",
   "event:stemsFinished",
+  "event:usdbUpdatesProgress",
+  "event:usdbUpdatesChanged",
 ] as const;
 export type EventChannel = (typeof EVENT_CHANNELS)[number];
 
@@ -434,6 +437,35 @@ export type EventPayloads = {
   /** The library scan before a plan or a run; null once it is over. */
   "event:stemsPlanProgress": StemPlanProgress | null;
   "event:stemsFinished": StemFinished;
+  /** null once the run has ended (finished, cancelled or failed). */
+  "event:usdbUpdatesProgress": UsdbUpdatesProgress | null;
+  /** The result list changed; the renderer asks for it again. */
+  "event:usdbUpdatesChanged": null;
+};
+
+/** A stored check result as the update list shows it; no full texts. */
+export type UsdbResultRow = UsdbResult & {
+  /** The library entry's songDir, if it is still in the library. */
+  songDir?: string;
+};
+
+/** What a manual apply, keep-local or undo over several songs did. */
+export type UsdbBatchResult = {
+  done: number;
+  /** USDB or the local file moved on since the check: classified again. */
+  reclassified: number;
+  failed: { key: string; code: string }[];
+};
+
+export type UsdbUpdatesProgress = {
+  done: number;
+  total: number;
+  autoApplied: number;
+  needsReview: number;
+  errors: number;
+  /** Songs whose library folder is offline or unknown. */
+  skipped: number;
+  current: { artist: string; title: string } | null;
 };
 
 export type BulkForgetResult = {

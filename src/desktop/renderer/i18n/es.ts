@@ -813,6 +813,14 @@ export const es: Katalog = {
         "No hay suficiente espacio libre en el disco para la nueva descarga.",
       usdbRollbackIncomplete:
         "No se pudo deshacer la actualización por completo. Los archivos anteriores están en la papelera de la aplicación; la actualización se completará en el próximo inicio.",
+      usdbRemoteUnreadable: "La versión de USDB de esta canción está dañada y no se puede leer.",
+      usdbSongFailed: "Se produjo un error con esta canción.",
+      usdbSongUnavailable: "No se puede acceder a la carpeta de la canción en este momento.",
+      usdbUndoChangedSince:
+        "La canción ha cambiado desde la actualización, así que deshacer la deja como está.",
+      editorOpen: "La canción está abierta en el editor. Cierra primero el editor.",
+      stemsRunning: "Termina o cancela primero la separación de pistas.",
+      usdbUpdatesRunning: "Termina o cancela primero la búsqueda de actualizaciones de USDB.",
       archiveImportBusy:
         "No se puede importar mientras haya descargas, una reparación o la búsqueda de géneros en curso. Espera e inténtalo de nuevo.",
       repairBusy:

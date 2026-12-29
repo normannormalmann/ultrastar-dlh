@@ -38,6 +38,14 @@ export const APP_ERROR_CODES = [
   "usdbUnknownSong",
   "usdbCheckFirst",
   "melodyManiaMissing",
+  // USDB update run (usdbUpdates.ts).
+  "usdbRemoteUnreadable",
+  "usdbSongFailed",
+  "usdbSongUnavailable",
+  "usdbUndoChangedSince",
+  "editorOpen",
+  "stemsRunning",
+  "usdbUpdatesRunning",
   // Library folders (Settings).
   "nested",
   "duplicate",

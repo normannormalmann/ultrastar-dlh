@@ -808,6 +808,14 @@ export const en: Katalog = {
         "Not enough free disk space for the new download.",
       usdbRollbackIncomplete:
         "The update could not be fully reverted. The old files are in the app's trash; the update will be completed on the next start.",
+      usdbRemoteUnreadable: "The USDB version of this song is broken and cannot be read.",
+      usdbSongFailed: "Something went wrong with this song.",
+      usdbSongUnavailable: "The song folder cannot be reached right now.",
+      usdbUndoChangedSince:
+        "The song has changed since the update, so undo leaves it as it is.",
+      editorOpen: "The song is open in the editor. Please close the editor first.",
+      stemsRunning: "Please finish or cancel the track separation first.",
+      usdbUpdatesRunning: "Please finish or cancel the USDB update check first.",
       archiveImportBusy:
         "Import is not possible while downloads, a repair or genre enrichment are running. Please wait and try again.",
       repairBusy:
