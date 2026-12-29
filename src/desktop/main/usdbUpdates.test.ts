@@ -264,6 +264,29 @@ describe("usdbUpdates run", () => {
     expect(sleeps).not.toContain(60_000);
   });
 
+  test("browsing requests share the run's clock and its rate-limit pause", async () => {
+    const a = await addSong(1);
+    let failed = false;
+    const u = make([a], new Map(), {
+      fetchLyrics: async (apiId) => {
+        fetches.push({ apiId, at: clock });
+        if (!failed) {
+          failed = true;
+          throw new UsdbHttpError("Lyrics request failed: 429 Too Many Requests", 429, null);
+        }
+        return remoteOf();
+      },
+    });
+    await u.start({ scope: "all", autoApply: true });
+    const lastRun = fetches.at(-1)!.at;
+    const starts: number[] = [];
+    await u.request(async () => starts.push(clock));
+    await u.request(async () => starts.push(clock));
+    // The doubled interval after the 429 holds for a search as well.
+    expect(starts[0]! - lastRun).toBeGreaterThanOrEqual(2000);
+    expect(starts[1]! - starts[0]!).toBeGreaterThanOrEqual(2000);
+  });
+
   test("cancel keeps the position and a new start continues there", async () => {
     const songs = [await addSong(1), await addSong(2), await addSong(3)];
     let u: ReturnType<typeof make>;

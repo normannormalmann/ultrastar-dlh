@@ -538,8 +538,9 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       if (previewPending)
         throw new CodedError("previewBusy");
       const resolve = async () => {
-        const links = await Effect.runPromise(
-          getYoutubeLinksById(song.apiId, state.cookie),
+        // On the USDB clock of the update run (usdbUpdates().request).
+        const links = await usdbUpdates().request(() =>
+          Effect.runPromise(getYoutubeLinksById(song.apiId, state.cookie)),
         );
         const link = links[0]?.link;
         let id = link
@@ -576,22 +577,26 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
 
     "usdb:search": async (req: SearchRequest) => {
       const start = (req.page - 1) * SEARCH_PAGE_SIZE;
-      return Effect.runPromise(
-        searchSongs(
-          {
-            interpret: req.artist.trim() || undefined,
-            title: req.title.trim() || undefined,
-            language: req.language,
-            genre: req.genre,
-            year: req.year,
-            order: req.order,
-            ud: req.ud,
-            golden: req.golden,
-            songcheck: req.songcheck,
-            limit: SEARCH_PAGE_SIZE,
-            start,
-          },
-          state.cookie,
+      // On the USDB clock of the update run, so browsing during a run
+      // cannot push the request rate past it.
+      return usdbUpdates().request(() =>
+        Effect.runPromise(
+          searchSongs(
+            {
+              interpret: req.artist.trim() || undefined,
+              title: req.title.trim() || undefined,
+              language: req.language,
+              genre: req.genre,
+              year: req.year,
+              order: req.order,
+              ud: req.ud,
+              golden: req.golden,
+              songcheck: req.songcheck,
+              limit: SEARCH_PAGE_SIZE,
+              start,
+            },
+            state.cookie,
+          ),
         ),
       );
     },

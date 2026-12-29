@@ -1172,6 +1172,14 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     isRunning: (): boolean => active !== null,
     /** The run or a manual batch is writing song files. */
     isBusy: (): boolean => active !== null || batches > 0,
+    /**
+     * Any other USDB request (search, the detail page of a preview) on the
+     * same clock: browsing and a background run together stay within the
+     * rate. The queue is first come, first served and the run has at most
+     * one request waiting, so a search waits at most one interval (longer
+     * only while USDB itself asked for a pause).
+     */
+    request: <T>(send: () => Promise<T>): Promise<T> => throttled(send),
     list,
     applied,
     detail,
