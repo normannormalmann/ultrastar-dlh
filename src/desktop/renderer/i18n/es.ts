@@ -901,7 +901,6 @@ export const es: Katalog = {
       youDid: (list) => `Has ${list}.`,
       headerChanged: (the, from, to) => `cambiado ${the} de ${from} a ${to}`,
       headerAdded: (the, value) => `añadido ${the} (${value})`,
-      headerRemoved: (the) => `quitado ${the}`,
       headerTouched: (the) => `cambiado ${the}`,
       earlier: (seconds) => `adelantado la voz ${seconds} s`,
       later: (seconds) => `retrasado la voz ${seconds} s`,
@@ -943,6 +942,7 @@ export const es: Katalog = {
         lyrics: "Acéptala si quieres la corrección.",
         notes: "Acéptala si quieres la versión nueva.",
         metadata: "Acéptala si prefieres los datos de USDB.",
+        fixes: "Acéptala si quieres que el fallo se corrija también en tu copia.",
       },
       header: {
         ARTIST: { name: "Artista", the: "el artista" },
@@ -972,7 +972,7 @@ export const es: Katalog = {
         MEDLEYENDBEAT: { name: "Final del medley", the: "el final del medley" },
         CALCMEDLEY: { name: "Detección del medley", the: "la detección del medley" },
       },
-      unknownHeader: (key) => ({ name: `«${key}»`, the: `el dato «${key}»` }),
+      otherHeader: { name: "Otro dato", the: "otro dato" },
     },
     fact: {
       notesAdded: (n) =>
@@ -1081,7 +1081,7 @@ export const es: Katalog = {
       usdbVideoStartsLate:
         "El vídeo empieza después de la primera nota; no se puede incorporar el desfase.",
       usdbShiftUnsupported:
-        "Las cabeceras del archivo de la canción no permiten incorporar el desfase del vídeo sin pérdidas.",
+        "El archivo de la canción no se puede ajustar sin pérdidas al vídeo que ya tienes.",
       usdbVideoTooShort:
         "El vídeo descargado es más corto que la canción; los archivos anteriores no se han modificado.",
       usdbNoVideoLink:

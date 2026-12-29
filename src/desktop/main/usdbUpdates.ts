@@ -55,6 +55,7 @@ import {
   revisionOf,
   writeBaselineIfUnchanged,
 } from "../../core/library/usdbUpdates.ts";
+import { removeVideoGapShift } from "../../core/library/videoGapShift.ts";
 import { writeJson } from "../../core/storage/atomicFile.ts";
 import { samePath } from "../../core/storage/fsUtil.ts";
 import { locateSongDir } from "../../core/storage/paths.ts";
@@ -68,8 +69,13 @@ import type {
   UsdbResultRow,
   UsdbUpdatesProgress,
 } from "../shared/ipcContract.ts";
-import { removeVideoGapShift } from "../../core/library/videoGapShift.ts";
 import { throttleProgress } from "./progressThrottle.ts";
+
+/**
+ * checkedAt of a result whose update was undone: due for the next check at
+ * once, and listed as open until then.
+ */
+const UNDONE_AT = new Date(0).toISOString();
 
 /** Least time between the starts of two USDB requests. */
 const REQUEST_INTERVAL_MS = 1000;
@@ -874,18 +880,24 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
 
   // --- list and manual actions ---------------------------------------------
 
-  /** The open results, and how many checked songs are current (resolved). */
+  /**
+   * The open results, and how many library songs are current (resolved).
+   * An undone update is open again: its stored classification lists it
+   * where it was until the next check looks at it.
+   */
   const list = async (): Promise<UsdbResultList> => {
     const byKey = entriesByKey();
     const rows: UsdbResultRow[] = [];
     let current = 0;
     for (const r of (await loadResults(deps.files.results)).values()) {
-      if (r.outcome === "resolved") {
-        current += 1;
+      const e = byKey.get(r.key);
+      const undone = r.outcome === "resolved" && r.checkedAt === UNDONE_AT;
+      if (r.outcome === "resolved" && !undone) {
+        if (e) current += 1;
         continue;
       }
-      const e = byKey.get(r.key);
-      rows.push(e ? { ...r, songDir: e.songDir } : r);
+      const row: UsdbResult = undone ? { ...r, outcome: "classified" } : r;
+      rows.push(e ? { ...row, songDir: e.songDir } : row);
     }
     return { rows, current };
   };
@@ -960,10 +972,14 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   /** Records a fresh classification instead of acting on a stale one. */
   const reclassify = async (key: UsdbResultKey, p: Prepared) => {
     if (settlesByBaseline(p.checked.classification)) {
+      // As in the run: a baseline that could not be stored is an error row,
+      // never an update to decide on.
       const stored = await settleIdentical(p.e, p.where.songDir, p.checked);
       await appendResult(
         deps.files.results,
-        classifiedResult(key, p.e, p.checked, stored ? "resolved" : "classified"),
+        stored
+          ? classifiedResult(key, p.e, p.checked, "resolved")
+          : classifiedResult(key, p.e, p.checked, "error", "usdbLocalChanged"),
       );
     } else
       await appendResult(
@@ -1090,7 +1106,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         if (r)
           await appendResult(deps.files.results, {
             ...r,
-            checkedAt: new Date(0).toISOString(),
+            checkedAt: UNDONE_AT,
           });
         const revert = r?.facts ? entryRevertOf(r.facts, e) : null;
         if (revert) await deps.onEntryChanged(e.songDir, revert);

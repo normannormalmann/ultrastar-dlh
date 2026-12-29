@@ -893,7 +893,6 @@ export const en: Katalog = {
       youDid: (list) => `You ${list}.`,
       headerChanged: (the, from, to) => `changed ${the} from ${from} to ${to}`,
       headerAdded: (the, value) => `added ${the} (${value})`,
-      headerRemoved: (the) => `removed ${the}`,
       headerTouched: (the) => `changed ${the}`,
       earlier: (seconds) => `moved the vocals ${seconds} s earlier`,
       later: (seconds) => `moved the vocals ${seconds} s later`,
@@ -935,6 +934,7 @@ export const en: Katalog = {
         lyrics: "Take it over if you want the correction.",
         notes: "Take it over if you want the new version.",
         metadata: "Take it over if you prefer USDB's details.",
+        fixes: "Take it over if you want the mistake fixed in your copy too.",
       },
       header: {
         ARTIST: { name: "Artist", the: "the artist" },
@@ -964,7 +964,7 @@ export const en: Katalog = {
         MEDLEYENDBEAT: { name: "Medley end", the: "the medley end" },
         CALCMEDLEY: { name: "Medley detection", the: "the medley detection" },
       },
-      unknownHeader: (key) => ({ name: `“${key}”`, the: `the entry “${key}”` }),
+      otherHeader: { name: "Another detail", the: "another detail" },
     },
     fact: {
       notesAdded: (n) =>
@@ -1072,7 +1072,7 @@ export const en: Katalog = {
       usdbVideoStartsLate:
         "The video starts later than the first note; the offset cannot be folded in.",
       usdbShiftUnsupported:
-        "The song file's headers do not allow folding in the video offset without loss.",
+        "The song file can't be matched to the existing video without loss.",
       usdbVideoTooShort:
         "The downloaded video is shorter than the song; the old files are unchanged.",
       usdbNoVideoLink:

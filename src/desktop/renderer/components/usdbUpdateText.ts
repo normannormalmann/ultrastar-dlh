@@ -18,7 +18,7 @@ type HeaderWords = { name: string; the: string };
 
 const headerWords = (t: Katalog, key: string): HeaderWords =>
   (t.usdb.text.header as Record<string, HeaderWords | undefined>)[key] ??
-  t.usdb.text.unknownHeader(key);
+  t.usdb.text.otherHeader;
 
 /** Seconds with one or two decimals, e.g. "0,25" or "1,5". */
 const seconds = (t: Katalog, ms: number): string =>
@@ -64,16 +64,19 @@ const timingItems = (t: Katalog, facts: readonly UsdbFact[]): string[] => {
   return items;
 };
 
-/** One header change; musical headers without their raw values. */
+/**
+ * One header USDB adds or changes; musical headers without their raw
+ * values. A header USDB lacks is kept by the merge (the check reports no
+ * such change any more), so neither localHeaderRemoved nor a missing new
+ * value is worded.
+ */
 const headerItem = (t: Katalog, fact: UsdbFact): string | null => {
   const x = t.usdb.text;
-  if (fact.code === "localHeaderRemoved")
-    return x.headerRemoved(headerWords(t, fact.key).the);
   if (fact.code !== "metadata" && fact.code !== "timingHeader") return null;
   // GAP and BPM without a timeline are part of the timing item.
-  if (fact.key === "GAP" || fact.key === "BPM") return null;
+  if (fact.key === "GAP" || fact.key === "BPM" || fact.to === undefined)
+    return null;
   const { the } = headerWords(t, fact.key);
-  if (fact.to === undefined) return x.headerRemoved(the);
   if (fact.code === "timingHeader") return x.headerTouched(the);
   return fact.from === undefined
     ? x.headerAdded(the, fact.to)
@@ -84,10 +87,15 @@ const headerItem = (t: Katalog, fact: UsdbFact): string | null => {
 const changeItems = (
   t: Katalog,
   facts: readonly UsdbFact[],
-  withHeaders: boolean,
+  options: {
+    /** Which header changes to name. */
+    headers: (key: string) => boolean;
+    /** Off where the timing stays as it is (gridOnly: the file is kept). */
+    timing: boolean;
+  },
 ): string[] => {
   const x = t.usdb.text;
-  const items = timingItems(t, facts);
+  const items = options.timing ? timingItems(t, facts) : [];
   const count = (code: Counted["code"]) => countOf(facts, code);
   if (count("lengthChanged") > 0) items.push(x.lengths(count("lengthChanged")));
   if (count("syllableChanged") > 0) items.push(x.lyrics(count("syllableChanged")));
@@ -98,11 +106,13 @@ const changeItems = (
     if (f.code === "typeChanged")
       items.push(x.noteTypes(f.count, t.usdb.noteType[f.from], t.usdb.noteType[f.to]));
   if (count("breaksMoved") > 0) items.push(x.lineBreaks(count("breaksMoved")));
-  if (withHeaders)
-    for (const f of facts) {
-      const item = headerItem(t, f);
-      if (item) items.push(item);
-    }
+  for (const f of facts) {
+    const item =
+      (f.code === "metadata" || f.code === "timingHeader") && options.headers(f.key)
+        ? headerItem(t, f)
+        : null;
+    if (item) items.push(item);
+  }
   for (const f of facts)
     if (f.code === "errorFixed") items.push(x.fixed(t.usdb.issue[f.issue]));
   return items;
@@ -128,18 +138,38 @@ const consequences = (t: Katalog, facts: readonly UsdbFact[]): string[] => {
   return out;
 };
 
-/** A song changed on both sides: each side, then the headers both changed. */
+const ALL = () => true;
+const NONE = () => false;
+
+/** Keys of the metadata headers a list of facts changes. */
+const metadataKeys = (facts: readonly UsdbFact[]): Set<string> =>
+  new Set(facts.flatMap((f) => (f.code === "metadata" ? [f.key] : [])));
+
+/**
+ * A song changed on both sides: what each side changed, then the headers
+ * both changed ("X: bei dir A, auf USDB B"). A header only USDB changed is
+ * part of USDB's side; one only the user changed stays and is not named.
+ * Without the sides (no baseline) every differing header is shown with both
+ * values, as nothing tells who changed it.
+ */
 const ownEditsSentence = (t: Katalog, row: UsdbResultRow): string => {
   const x = t.usdb.text;
   const parts: string[] = [];
+  let both: (key: string) => boolean = ALL;
   if (row.sides) {
-    const mine = changeItems(t, row.sides.local, false);
-    const theirs = changeItems(t, row.sides.remote, false);
+    const mineKeys = metadataKeys(row.sides.local);
+    const theirKeys = metadataKeys(row.sides.remote);
+    both = (key) => mineKeys.has(key) && theirKeys.has(key);
+    const mine = changeItems(t, row.sides.local, { headers: NONE, timing: true });
+    const theirs = changeItems(t, row.sides.remote, {
+      headers: (key) => !both(key),
+      timing: true,
+    });
     if (mine.length > 0) parts.push(x.youDid(listOf(t, mine)));
     if (theirs.length > 0) parts.push(x.usdbDid(listOf(t, theirs)));
   }
   const conflicts = (row.facts ?? []).flatMap((f) =>
-    f.code === "metadata"
+    f.code === "metadata" && both(f.key)
       ? [x.conflict(headerWords(t, f.key).name, f.from ?? x.emptyValue, f.to ?? x.emptyValue)]
       : [],
   );
@@ -155,7 +185,10 @@ export const rowSentence = (t: Katalog, row: UsdbResultRow): string => {
   const facts = row.facts ?? [];
   const x = t.usdb.text;
   if (facts.some((f) => f.code === "localUnreadable")) return x.localUnreadable;
-  const items = changeItems(t, facts, true);
+  const items = changeItems(t, facts, {
+    headers: ALL,
+    timing: row.category !== "gridOnly",
+  });
   const parts = items.length > 0 ? [x.usdbDid(listOf(t, items))] : [];
   parts.push(...consequences(t, facts));
   return parts.length > 0 ? parts.join(" ") : x.changedSomehow;
@@ -172,5 +205,6 @@ export const rowHint = (t: Katalog, row: UsdbResultRow): string | null => {
   if (row.category === "content")
     return facts.some((f) => f.code === "syllableChanged") ? h.lyrics : h.notes;
   if (row.category === "timing") return h.timing;
+  if (row.category === "fixesErrors") return h.fixes;
   return h.metadata;
 };

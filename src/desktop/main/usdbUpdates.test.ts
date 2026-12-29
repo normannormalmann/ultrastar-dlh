@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1167,5 +1168,60 @@ describe("usdbUpdates panel data", () => {
     const listed = await u.list();
     expect(listed.current).toBe(1);
     expect(listed.rows.map((row) => row.key)).toEqual([keyOf(b)]);
+  });
+
+  test("an undone update is listed again, not counted as current", async () => {
+    const a = await withBase(await addSong(1));
+    const u = make([a], new Map([[1, remoteOf({ genre: "Rock" })]]), {
+      undo: async () => "undone",
+    });
+    await u.start({ scope: "all", autoApply: true });
+    expect(await u.list()).toEqual({ rows: [], current: 1 });
+    expect((await u.undo(keyOf(a))).done).toBe(1);
+    const listed = await u.list();
+    expect(listed.current).toBe(0);
+    expect(listed.rows).toMatchObject([
+      { key: keyOf(a), outcome: "classified", category: "metadataOnly", unambiguous: true },
+    ]);
+  });
+
+  test("current counts only songs still in the library", async () => {
+    const a = await addSong(1);
+    const b = await addSong(2);
+    const u = make([a, b], new Map([[1, remoteOf()], [2, remoteOf()]]));
+    await u.start({ scope: "all", autoApply: false });
+    expect((await u.list()).current).toBe(2);
+    const fewer = make([a], new Map());
+    expect((await fewer.list()).current).toBe(1);
+  });
+
+  test("a reclassified identical song whose baseline cannot be stored is an error row", async () => {
+    const a = await addSong(1);
+    const remotes = new Map<number, ParsedLyrics>([[1, remoteOf({ genre: "Rock" })]]);
+    const u = make([a], remotes);
+    await u.start({ scope: "all", autoApply: false });
+    // USDB now matches the file; the file changes right after it was read
+    // for the comparison (when the remote text is first built).
+    const same = remoteOf();
+    let armed = true;
+    const lyrics = same.lyrics;
+    Object.defineProperty(same, "lyrics", {
+      enumerable: true,
+      get: () => {
+        if (armed) {
+          armed = false;
+          writeFileSync(join(a.songDir, "song.txt"), `${localText()}\n`);
+        }
+        return lyrics;
+      },
+    });
+    remotes.set(1, same);
+    const r = await u.apply([keyOf(a)]);
+    expect(r).toEqual({ done: 0, reclassified: 1, failed: [] });
+    expect(await resultOf(a)).toMatchObject({
+      outcome: "error",
+      category: "identical",
+      errorCode: "usdbLocalChanged",
+    });
   });
 });

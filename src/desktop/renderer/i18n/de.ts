@@ -923,7 +923,6 @@ export const de = {
       headerChanged: (the: string, from: string, to: string) =>
         `${the} von ${from} auf ${to} geändert`,
       headerAdded: (the: string, value: string) => `${the} (${value}) ergänzt`,
-      headerRemoved: (the: string) => `${the} entfernt`,
       headerTouched: (the: string) => `${the} geändert`,
       earlier: (seconds: string) =>
         `den Gesangseinsatz um ${seconds} s vorverlegt`,
@@ -967,6 +966,7 @@ export const de = {
         lyrics: "Übernimm es, wenn du die Korrektur willst.",
         notes: "Übernimm es, wenn du die neue Fassung willst.",
         metadata: "Übernimm es, wenn dir die Angaben von USDB lieber sind.",
+        fixes: "Übernimm es, wenn der Fehler bei dir auch behoben werden soll.",
       },
       header: {
         ARTIST: { name: "Interpret", the: "den Interpreten" },
@@ -996,10 +996,7 @@ export const de = {
         MEDLEYENDBEAT: { name: "Medley-Ende", the: "das Medley-Ende" },
         CALCMEDLEY: { name: "Medley-Erkennung", the: "die Medley-Erkennung" },
       },
-      unknownHeader: (key: string) => ({
-        name: `„${key}“`,
-        the: `die Angabe „${key}“`,
-      }),
+      otherHeader: { name: "Weitere Angabe", the: "eine weitere Angabe" },
     },
     fact: {
       notesAdded: (n: number) =>
@@ -1110,7 +1107,7 @@ export const de = {
       usdbVideoStartsLate:
         "Das Video beginnt später als der erste Ton; der Versatz lässt sich nicht einrechnen.",
       usdbShiftUnsupported:
-        "Die Kopfzeilen der Songdatei erlauben es nicht, den Video-Versatz verlustfrei einzurechnen.",
+        "Die Songdatei lässt sich nicht verlustfrei auf das vorhandene Video abstimmen.",
       usdbVideoTooShort:
         "Das geladene Video ist kürzer als der Song; die alten Dateien bleiben unverändert.",
       usdbNoVideoLink:

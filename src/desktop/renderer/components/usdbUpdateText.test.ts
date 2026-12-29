@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { UsdbFact } from "../../../core/library/usdbClassify.ts";
 import type { UsdbResultRow } from "../../shared/ipcContract.ts";
+import { codeText } from "../errorText.ts";
 import { de } from "../i18n/de.ts";
 import { en } from "../i18n/en.ts";
 import { es } from "../i18n/es.ts";
@@ -37,16 +38,17 @@ describe("what USDB changed, in one sentence", () => {
     expect(sentence([{ code: "metadata", key: "GENRE", to: "Pop" }])).toBe(
       "USDB hat das Genre (Pop) ergänzt.",
     );
+    // The merge keeps a header USDB lacks: nothing USDB would remove.
     expect(sentence([{ code: "localHeaderRemoved", key: "EDITION" }])).toBe(
-      "USDB hat die Edition entfernt.",
+      de.usdb.text.changedSomehow,
     );
     // A header of the timing: no raw values.
     expect(sentence([{ code: "timingHeader", key: "PREVIEWSTART", from: "30", to: "45" }])).toBe(
       "USDB hat den Vorschaustart geändert.",
     );
-    // Unknown headers keep their name, without a "#".
+    // Unknown headers are not named by their raw key.
     expect(sentence([{ code: "metadata", key: "FOO", from: "a", to: "b" }])).toBe(
-      "USDB hat die Angabe „FOO“ von a auf b geändert.",
+      "USDB hat eine weitere Angabe von a auf b geändert.",
     );
   });
 
@@ -71,6 +73,18 @@ describe("what USDB changed, in one sentence", () => {
     expect(rowSentence(es, row({ facts: shift(-250) }))).toBe(
       "USDB ha adelantado la voz 0,25 s.",
     );
+  });
+
+  test("an older gridOnly row tells no timing: the file keeps it", () => {
+    expect(
+      sentence(
+        [
+          { code: "bpm", from: 300, to: 600 },
+          { code: "onsetShift", meanMs: -8, maxMs: 8 },
+        ],
+        { category: "gridOnly", unambiguous: true },
+      ),
+    ).toBe(de.usdb.text.changedSomehow);
   });
 
   test("timing changed in places", () => {
@@ -194,6 +208,33 @@ describe("songs the user changed too", () => {
     ).toBe(`${de.usdb.text.bothChanged} Genre: bei dir leer, auf USDB Pop.`);
   });
 
+  test("a header only USDB changed belongs to USDB's side", () => {
+    expect(
+      sentence(
+        [
+          { code: "pitchChanged", count: 1 },
+          { code: "metadata", key: "YEAR", from: "1974", to: "1975" },
+          { code: "metadata", key: "GENRE", from: "Pop", to: "Rock" },
+        ],
+        {
+          category: "localEdited",
+          sides: {
+            local: [
+              { code: "pitchChanged", count: 1 },
+              { code: "metadata", key: "GENRE", from: "Schlager", to: "Pop" },
+            ],
+            remote: [
+              { code: "metadata", key: "YEAR", from: "1974", to: "1975" },
+              { code: "metadata", key: "GENRE", from: "Schlager", to: "Rock" },
+            ],
+          },
+        },
+      ),
+    ).toBe(
+      "Du hast 1 Ton geändert. USDB hat das Erscheinungsjahr von 1974 auf 1975 geändert. Genre: bei dir Pop, auf USDB Rock.",
+    );
+  });
+
   test("without a baseline the sides are unknown", () => {
     expect(sentence([{ code: "pitchChanged", count: 1 }], { category: "localEdited" })).toBe(
       de.usdb.text.bothChanged,
@@ -214,6 +255,9 @@ describe("when the update matters", () => {
     ).toBe(de.usdb.text.hint.notes);
     expect(rowHint(de, row({ category: "metadataOnly", unambiguous: false }))).toBe(
       de.usdb.text.hint.metadata,
+    );
+    expect(rowHint(de, row({ category: "fixesErrors", unambiguous: false }))).toBe(
+      "Übernimm es, wenn der Fehler bei dir auch behoben werden soll.",
     );
     expect(rowHint(de, row({ category: "metadataOnly", unambiguous: true }))).toBeNull();
     expect(rowHint(de, row({ category: "localEdited" }))).toBeNull();
@@ -243,7 +287,42 @@ describe("plain words in every language", () => {
     { code: "errorAdded", issue: "noteOverlap" },
     { code: "localUnreadable" },
   ];
-  const technical = /#|\bGAP\b|\bBPM\b|\bms\b|Raster|Einsätze|Metadaten|Kopfzeile|header/i;
+  const technical =
+    /#|\bGAP\b|\bBPM\b|\bms\b|Raster|Einsätze|Metadaten|Kopfzeile|header|cabecera|metadat/i;
+  /** Codes a refused action or a stored error row can carry. */
+  const PANEL_CODES = [
+    "usdbNoSong",
+    "usdbLocalChanged",
+    "fileLocked",
+    "usdbVideoStartsLate",
+    "usdbShiftUnsupported",
+    "usdbVideoTooShort",
+    "usdbNoVideoLink",
+    "diskFull",
+    "usdbRollbackIncomplete",
+    "usdbMediaShared",
+    "usdbRemoteUnreadable",
+    "usdbSongFailed",
+    "usdbSongUnavailable",
+    "usdbUndoChangedSince",
+    "editorOpen",
+    "stemsRunning",
+    "usdbUpdatesRunning",
+    "usdbRequestsFailing",
+    "downloadsRunning",
+    "videoRepairRunning",
+    "usdbLoginRequired",
+  ];
+
+  test("every error the panel can show reads without a technical word", () => {
+    for (const t of [de, en, es])
+      for (const code of PANEL_CODES) {
+        const text = codeText(t, code, "usdbSongFailed");
+        // Every code has a text of its own, not the generic fallback.
+        expect((t.errors.code as Record<string, string>)[code]).toBe(text);
+        expect(text).not.toMatch(technical);
+      }
+  });
 
   test("every fact reads without a technical word", () => {
     for (const t of [de, en, es])

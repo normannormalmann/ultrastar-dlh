@@ -235,7 +235,13 @@ const ResultRow = memo(function ResultRow({
         </p>
       )}
       {confirm ? (
-        <div className="row usdb-row-actions" role="group">
+        <div
+          className="row usdb-row-actions"
+          role="group"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setConfirm(false);
+          }}
+        >
           <span>{u.confirmTakeUsdb}</span>
           <button
             type="button"
@@ -252,6 +258,9 @@ const ResultRow = memo(function ResultRow({
           <button
             type="button"
             className="btn"
+            // The safe choice has the focus: Enter or Escape keeps the song.
+            // biome-ignore lint/a11y/noAutofocus: a confirmation the user just opened
+            autoFocus
             onClick={() => setConfirm(false)}
           >
             {t.library.confirmNo}
@@ -264,7 +273,11 @@ const ResultRow = memo(function ResultRow({
             className="library-issue-group-toggle"
             aria-expanded={open}
             aria-label={u.showDetail(row.artist, row.title)}
-            onClick={() => setOpen((value) => !value)}
+            onClick={() => {
+              // The media choice lives in Details: closed, it no longer counts.
+              if (open) setReloadMedia(false);
+              setOpen(!open);
+            }}
           >
             <Chevron size={16} aria-hidden /> {u.details}
           </button>
@@ -676,7 +689,9 @@ export const UsdbUpdatesPanel = ({
                 {u.counter(u.group[group], list.length)}
               </h4>
               {group === "takeable" &&
-                (autoApply ? (
+                // Refused by the auto apply (a locked file, ...): these wait
+                // for the user like any other, with their reason in the row.
+                (autoApply && !list.some((row) => row.outcome === "error") ? (
                   <span className="muted" title={u.autoApplyOnHint}>
                     {u.autoApplyOn}
                   </span>
