@@ -1,8 +1,13 @@
 // src/desktop/renderer/i18n/de.ts
 // Source of truth: the shape inferred here types the English and Spanish
 // catalogs, so a key that exists only in German fails to compile.
-import type { LibraryIssue } from "../../../core/library/inspect.ts";
+import type {
+  LibraryIssue,
+  LibraryIssueCode,
+} from "../../../core/library/inspect.ts";
 import type { StemFailureReason } from "../../../core/library/stemRun.ts";
+import type { UsdbCategory } from "../../../core/library/usdbClassify.ts";
+import type { NoteType } from "../../../core/edit/songTxt.ts";
 import type { IssueGroupKey } from "../components/issueGroups.ts";
 
 /** The values a library finding carries; see core/library/inspect.ts. */
@@ -621,15 +626,8 @@ export const de = {
     label: "Bibliotheksprüfung",
     inspect: "Gültigkeit & Duplikate prüfen",
     inspecting: "Bibliothek wird geprüft …",
-    checkUpdates: (n: number) => `USDB-Updates prüfen (${n})`,
-    stopCheck: "Prüfung stoppen",
-    usdbProgress: (current: number, total: number, running: boolean) =>
-      `USDB: ${current} / ${total}${running ? " …" : " geprüft"}`,
     intro:
       "Findet kaputte Songdateien, fehlende Medien und doppelte Einträge und bietet an, was sich automatisch beheben lässt.",
-    usdbFilterPlaceholder: "USDB-Prüfung eingrenzen (Interpret, Titel) …",
-    scope:
-      "Die Dateiprüfung umfasst die gesamte Bibliothek. USDB prüft die Songs mit bekannter USDB-ID, die zum Suchfeld passen; leer heißt alle.",
     summary: (scanned: number, issues: number, duplicates: number) =>
       `${scanned} ${scanned === 1 ? "Song" : "Songs"} geprüft · ${issues} ${issues === 1 ? "Hinweis" : "Hinweise"} · ${duplicates} ${duplicates === 1 ? "mögliche Duplikatgruppe" : "mögliche Duplikatgruppen"}`,
     noIssues: "Keine Fehler in den geprüften Dateien gefunden.",
@@ -749,23 +747,162 @@ export const de = {
       } satisfies Record<StemFailureReason, string>,
       reasonUnknown: (code: string) => `Unbekannter Fehler (${code}).`,
     },
-    noUpdates: "Bei den geprüften Songs wurden keine USDB-Änderungen gefunden.",
-    status: {
-      available: "Neue USDB-Fassung",
-      unknown: "Unterschied zur aktuellen USDB-Fassung (Erstabgleich)",
-      error: "Prüfung fehlgeschlagen",
-    },
+  },
+  usdb: {
+    heading: "USDB-Updates",
+    intro:
+      "Vergleicht deine Songs mit der aktuellen Fassung auf USDB. Die Prüfung läuft im Hintergrund weiter, auch wenn du den Bereich verlässt.",
+    scope:
+      "Geprüft werden die Songs mit USDB-ID, die zum Suchfeld passen; leer heißt alle. Songs, die in den letzten 30 Tagen geprüft wurden, überspringt die Prüfung; „Neu prüfen“ nimmt sie wieder mit.",
+    filterPlaceholder: "USDB-Prüfung eingrenzen (Interpret, Titel) …",
+    check: (n: number) => `USDB-Updates prüfen (${n.toLocaleString(LOCALE)})`,
+    resume: "Fortsetzen",
+    resumeHint: "Macht an der Stelle weiter, an der die Prüfung angehalten wurde.",
+    cancel: "Abbrechen",
+    cancelling: "Wird nach dem laufenden Abruf beendet …",
+    recheck: "Neu prüfen",
+    recheckHint:
+      "Prüft alle Songs im Umfang erneut, auch die in den letzten 30 Tagen geprüften.",
+    autoApply: "Automatisch übernehmen",
+    autoApplyHint:
+      "Eindeutige Updates (nur Raster, nur Metadaten, behobene Fehler) übernimmt die App sofort. Ausgeschaltet entsteht nur ein Bericht; die eindeutigen Fälle lassen sich dann gesammelt übernehmen.",
+    noSongs: "Im Umfang ist kein Song mit USDB-ID.",
+    progress: (
+      done: number,
+      total: number,
+      autoApplied: number,
+      needsReview: number,
+      errors: number,
+    ) =>
+      `${done.toLocaleString(LOCALE)} von ${total.toLocaleString(LOCALE)} · ${autoApplied.toLocaleString(LOCALE)} automatisch übernommen · ${needsReview.toLocaleString(LOCALE)} zu prüfen · ${errors.toLocaleString(LOCALE)} Fehler`,
+    skipped: (n: number) =>
+      `${n.toLocaleString(LOCALE)} nicht erreichbar, übersprungen`,
+    current: (artist: string, title: string) => `Gerade: ${artist} – ${title}`,
+    stopped: (done: number, total: number) =>
+      `Angehalten bei ${done.toLocaleString(LOCALE)} von ${total.toLocaleString(LOCALE)}.`,
+    loginRequired:
+      "Die USDB-Anmeldung fehlt oder ist abgelaufen, deshalb ist die Prüfung angehalten. Der Punkt „USDB“ in der Seitenleiste zeigt den Stand; die App meldet sich beim nächsten Start neu an. Danach mit „Fortsetzen“ weitermachen – die Prüfung macht an der gespeicherten Stelle weiter.",
+    filterLabel: "Nach Kategorie filtern",
+    filterAll: "Alle offenen",
+    filterErrors: "Fehler",
+    filterApplied: "Übernommen",
+    counter: (label: string, n: number) =>
+      `${label} (${n.toLocaleString(LOCALE)})`,
+    category: {
+      identical: "Unverändert",
+      localEdited: "Von dir bearbeitet",
+      gridOnly: "Nur Raster",
+      metadataOnly: "Nur Metadaten",
+      fixesErrors: "Behebt Fehler",
+      timing: "Timing geändert",
+      content: "Inhalt geändert",
+    } satisfies Record<UsdbCategory, string>,
+    unambiguous: "eindeutig",
+    unambiguousHint:
+      "Diese Änderung hätte die App mit „Automatisch übernehmen“ selbst übernommen.",
+    empty: "Keine offenen USDB-Updates.",
+    emptyFilter: "In diesem Filter ist nichts offen.",
+    selectAllInFilter: (n: number) =>
+      `Alle im Filter auswählen (${n.toLocaleString(LOCALE)})`,
+    clearSelection: "Auswahl aufheben",
+    selectRow: (artist: string, title: string) => `${artist} – ${title} auswählen`,
+    selected: (n: number) => `${n.toLocaleString(LOCALE)} ausgewählt`,
+    apply: "Übernehmen",
+    keepLocal: "Lokale Fassung behalten",
+    applyHint:
+      "Ersetzt die Noten und die Kopfzeilen, die USDB hat; lokale Zusatzzeilen bleiben. Ändert das Update das Timing, lädt die App Video und Ton neu. Die alte song.txt und ersetzte Medien kommen in den Papierkorb der App.",
+    keepLocalHint:
+      "Lässt die Dateien unverändert und merkt sich die USDB-Fassung als Ausgangsstand. Erst eine spätere Änderung auf USDB erscheint wieder.",
+    working: "Wird ausgeführt …",
+    busyHint: "Bitte warten, bis die laufende Aktion fertig ist.",
+    batchResult: (done: number, reclassified: number, failed: number) =>
+      [
+        `${done.toLocaleString(LOCALE)} erledigt`,
+        reclassified > 0
+          ? `${reclassified.toLocaleString(LOCALE)} inzwischen geändert und neu eingeordnet`
+          : "",
+        failed > 0 ? `${failed.toLocaleString(LOCALE)} fehlgeschlagen` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    moreFacts: (n: number) => `+${n.toLocaleString(LOCALE)} weitere`,
+    showDetail: (artist: string, title: string) =>
+      `Details zu ${artist} – ${title}`,
+    loadingDetail: "Die Texte werden von USDB geladen …",
+    noFacts: "Keine Einzelheiten gespeichert.",
+    checkedAt: (date: string) => `Geprüft: ${date}`,
     baseVersion: "Gespeicherte USDB-Ausgangsfassung",
+    noBase:
+      "Keine gespeicherte Ausgangsfassung: Der Song wurde geladen, bevor die App sie speicherte.",
     localVersion: "Meine lokale Fassung",
-    conflict:
-      "Konflikt: Sowohl die lokale Fassung als auch USDB unterscheiden sich von der gespeicherten Ausgangsfassung. Bitte vor dem Übernehmen vergleichen.",
-    unknownBaseHint:
-      "Ohne gespeicherte Ausgangsfassung lässt sich nicht feststellen, ob USDB seit dem Download geändert wurde.",
-    replaceHint:
-      "Die folgende Fassung ersetzt Noten und Timing. Lokale Mediendateien bleiben zugeordnet. Eigene Notenkorrekturen werden ersetzt; zuvor entsteht eine datierte Sicherung von song.txt.",
-    applying: "Wird übernommen …",
-    apply: "Diese Fassung übernehmen und Original sichern",
-    keepLocal: "Lokale Fassung behalten und USDB ab jetzt beobachten",
+    proposedVersion: "Vorschlag: so sieht die Datei nach dem Übernehmen aus",
+    log: {
+      hint: "Rückgängig stellt die alte song.txt und ersetzte Medien aus dem Papierkorb wieder her – nur, wenn der Song seitdem nicht geändert wurde.",
+      empty: "Noch keine Übernahmen.",
+      auto: "automatisch",
+      manual: "von Hand",
+      undo: "Rückgängig",
+      undoAll: (n: number) =>
+        `Alle rückgängig machen (${n.toLocaleString(LOCALE)})`,
+      confirmUndoAll: (n: number) =>
+        n === 1
+          ? "1 Übernahme wirklich rückgängig machen?"
+          : `${n.toLocaleString(LOCALE)} Übernahmen wirklich rückgängig machen?`,
+      at: (date: string) => `übernommen ${date}`,
+    },
+    fact: {
+      notesAdded: (n: number) =>
+        `+${n.toLocaleString(LOCALE)} ${n === 1 ? "Note" : "Noten"}`,
+      notesRemoved: (n: number) =>
+        `−${n.toLocaleString(LOCALE)} ${n === 1 ? "Note" : "Noten"}`,
+      pitchChanged: (n: number) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "Tonhöhe" : "Tonhöhen"}`,
+      syllableChanged: (n: number) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "Silbe" : "Silben"}`,
+      breaksMoved: (n: number) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "Zeilenumbruch" : "Zeilenumbrüche"} verschoben`,
+      lengthChanged: (n: number) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "Notenlänge" : "Notenlängen"} geändert`,
+      notesMoved: (n: number) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "Note" : "Noten"} verschoben`,
+      typeChanged: (n: number, from: string, to: string) =>
+        `${n.toLocaleString(LOCALE)} × ${from} → ${to}`,
+      gapShift: (ms: number) =>
+        `GAP ${ms > 0 ? "+" : ""}${ms.toLocaleString(LOCALE)} ms`,
+      onsetShift: (meanMs: number, maxMs: number) =>
+        `Einsätze verschoben: Ø ${meanMs.toLocaleString(LOCALE)} ms, max. ${maxMs.toLocaleString(LOCALE)} ms`,
+      bpm: (from: number, to: number) =>
+        `BPM ${from.toLocaleString(LOCALE)} → ${to.toLocaleString(LOCALE)}`,
+      metadata: (key: string, from?: string, to?: string) =>
+        `#${key}: ${from ?? "(fehlt)"} → ${to ?? "(fehlt)"}`,
+      timingHeader: (key: string, from?: string, to?: string) =>
+        `#${key}: ${from ?? "(fehlt)"} → ${to ?? "(fehlt)"}`,
+      localHeaderRemoved: (key: string) =>
+        `Die lokale Kopfzeile #${key} würde entfernt`,
+      errorFixed: (issue: string) => `Behebt: ${issue}`,
+      errorAdded: (issue: string) => `Neuer Fehler: ${issue}`,
+      localUnreadable: "Lokale Datei fehlerhaft",
+    },
+    issue: {
+      trackedMissing: "Songordner fehlt",
+      duplicateEntry: "doppelter Eintrag",
+      endMarkerMissing: "Abschlussmarkierung E fehlt",
+      artistTitleMissing: "ARTIST oder TITLE fehlt",
+      bpmInvalid: "BPM ungültig",
+      gapInvalid: "GAP ungültig",
+      audioMissing: "AUDIO/MP3 fehlt",
+      mediaMissing: "Mediendatei fehlt",
+      noteInvalid: "ungültige Noten",
+      noteOverlap: "überlappende Noten",
+      unreadable: "Datei nicht lesbar",
+    } satisfies Record<LibraryIssueCode, string>,
+    noteType: {
+      ":": "Normal",
+      "*": "Golden",
+      F: "Freestyle",
+      R: "Rap",
+      G: "Golden Rap",
+    } satisfies Record<NoteType, string>,
   },
   errors: {
     context: {
@@ -777,6 +914,7 @@ export const de = {
       binaries: "Tools",
       repair: "Reparatur",
       stems: "Spuren trennen",
+      usdbUpdates: "USDB-Updates",
     } as Record<string, string>,
     code: {
       creationBusy:

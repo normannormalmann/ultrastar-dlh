@@ -582,4 +582,17 @@ a.btn {
 .library-duplicate-folders > div { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px; background: var(--mantle); border-radius: 6px; overflow-wrap: anywhere; }
 .library-tools li { margin-bottom: 8px; overflow-wrap: anywhere; }
 .library-update-preview { max-height: 240px; overflow: auto; background: var(--mantle); padding: 12px; }
+.usdb-updates { margin-top: 24px; }
+.usdb-auto-apply { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.usdb-login-required { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--red); border-radius: 8px; }
+.usdb-login-required svg { flex-shrink: 0; margin-top: 2px; color: var(--red); }
+.usdb-rows { list-style: none; margin: 8px 0; padding: 0; }
+.usdb-rows > li.usdb-row { margin: 0; padding: 8px 0; border-top: 1px solid var(--surface0); }
+.usdb-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.usdb-row-summary { margin: 2px 0 0 28px; }
+.usdb-row-detail { margin: 8px 0 0 28px; }
+.usdb-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1px solid var(--surface1); border-radius: 999px; font-size: 12px; }
+.usdb-badge.is-ok { border-color: var(--green); }
+.usdb-badge.is-error { border-color: var(--red); }
+.usdb-load-more { height: 1px; }
 .search-preview { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px; margin-bottom: 12px; background: var(--mantle); border-radius: 8px; }

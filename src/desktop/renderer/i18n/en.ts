@@ -607,15 +607,8 @@ export const en: Katalog = {
     label: "Library check",
     inspect: "Check validity & duplicates",
     inspecting: "Checking the library …",
-    checkUpdates: (n) => `Check for USDB updates (${n})`,
-    stopCheck: "Stop checking",
-    usdbProgress: (current, total, running) =>
-      `USDB: ${current} / ${total}${running ? " …" : " checked"}`,
     intro:
       "Finds broken song files, missing media and duplicate entries, and offers what can be fixed automatically.",
-    usdbFilterPlaceholder: "Narrow the USDB check (artist, title)…",
-    scope:
-      "The file check covers the whole library. The USDB check covers the songs with a known USDB ID that match the search field; empty means all.",
     summary: (scanned, issues, duplicates) =>
       `${scanned} ${scanned === 1 ? "song" : "songs"} checked · ${issues} ${issues === 1 ? "finding" : "findings"} · ${duplicates} ${duplicates === 1 ? "possible duplicate group" : "possible duplicate groups"}`,
     noIssues: "No errors found in the checked files.",
@@ -734,23 +727,151 @@ export const en: Katalog = {
       },
       reasonUnknown: (code: string) => `Unknown error (${code}).`,
     },
-    noUpdates: "No USDB changes were found for the checked songs.",
-    status: {
-      available: "New USDB version",
-      unknown: "Differs from the current USDB version (first comparison)",
-      error: "Check failed",
+  },
+  usdb: {
+    heading: "USDB updates",
+    intro:
+      "Compares your songs with their current version on USDB. The check keeps running in the background when you leave this page.",
+    scope:
+      "Checks the songs with a USDB id that match the search field; empty means all. Songs checked in the last 30 days are skipped; “Check again” includes them.",
+    filterPlaceholder: "Narrow the USDB check (artist, title)…",
+    check: (n) => `Check for USDB updates (${n.toLocaleString(LOCALE)})`,
+    resume: "Resume",
+    resumeHint: "Continues where the check was stopped.",
+    cancel: "Cancel",
+    cancelling: "Stopping after the current request …",
+    recheck: "Check again",
+    recheckHint:
+      "Checks every song in scope again, including those checked in the last 30 days.",
+    autoApply: "Apply automatically",
+    autoApplyHint:
+      "The app applies unambiguous updates (grid only, metadata only, fixed errors) right away. Switched off, the check only reports; the unambiguous cases can then be applied together.",
+    noSongs: "No song with a USDB id in scope.",
+    progress: (done, total, autoApplied, needsReview, errors) =>
+      `${done.toLocaleString(LOCALE)} of ${total.toLocaleString(LOCALE)} · ${autoApplied.toLocaleString(LOCALE)} applied automatically · ${needsReview.toLocaleString(LOCALE)} to review · ${errors.toLocaleString(LOCALE)} ${errors === 1 ? "error" : "errors"}`,
+    skipped: (n) => `${n.toLocaleString(LOCALE)} unreachable, skipped`,
+    current: (artist, title) => `Now: ${artist} – ${title}`,
+    stopped: (done, total) =>
+      `Stopped at ${done.toLocaleString(LOCALE)} of ${total.toLocaleString(LOCALE)}.`,
+    loginRequired:
+      "The USDB login is missing or has expired, so the check has stopped. The “USDB” dot in the sidebar shows the state; the app logs in again on its next start. Then use “Resume” – the check continues where it stopped.",
+    filterLabel: "Filter by category",
+    filterAll: "All open",
+    filterErrors: "Errors",
+    filterApplied: "Applied",
+    counter: (label, n) => `${label} (${n.toLocaleString(LOCALE)})`,
+    category: {
+      identical: "Unchanged",
+      localEdited: "Edited by you",
+      gridOnly: "Grid only",
+      metadataOnly: "Metadata only",
+      fixesErrors: "Fixes errors",
+      timing: "Timing changed",
+      content: "Content changed",
     },
+    unambiguous: "unambiguous",
+    unambiguousHint:
+      "With “Apply automatically” on, the app would have applied this change by itself.",
+    empty: "No open USDB updates.",
+    emptyFilter: "Nothing open in this filter.",
+    selectAllInFilter: (n) =>
+      `Select all in filter (${n.toLocaleString(LOCALE)})`,
+    clearSelection: "Clear selection",
+    selectRow: (artist, title) => `Select ${artist} – ${title}`,
+    selected: (n) => `${n.toLocaleString(LOCALE)} selected`,
+    apply: "Apply",
+    keepLocal: "Keep local version",
+    applyHint:
+      "Replaces the notes and the headers USDB has; local extra lines stay. If the update changes the timing, the app downloads video and audio again. The old song.txt and replaced media go to the app's trash.",
+    keepLocalHint:
+      "Leaves the files as they are and remembers the USDB version as the baseline. Only a later change on USDB shows up again.",
+    working: "Working …",
+    busyHint: "Please wait until the running action has finished.",
+    batchResult: (done, reclassified, failed) =>
+      [
+        `${done.toLocaleString(LOCALE)} done`,
+        reclassified > 0
+          ? `${reclassified.toLocaleString(LOCALE)} changed meanwhile and classified again`
+          : "",
+        failed > 0 ? `${failed.toLocaleString(LOCALE)} failed` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    moreFacts: (n) => `+${n.toLocaleString(LOCALE)} more`,
+    showDetail: (artist, title) => `Details of ${artist} – ${title}`,
+    loadingDetail: "Loading the texts from USDB …",
+    noFacts: "No details stored.",
+    checkedAt: (date) => `Checked: ${date}`,
     baseVersion: "Stored USDB base version",
+    noBase:
+      "No stored base version: the song was downloaded before the app kept one.",
     localVersion: "My local version",
-    conflict:
-      "Conflict: both the local version and USDB differ from the stored base version. Please compare before applying.",
-    unknownBaseHint:
-      "Without a stored base version there is no telling whether USDB changed since the download.",
-    replaceHint:
-      "The following version replaces notes and timing. Local media files stay assigned. Your own note corrections are replaced; a dated backup of song.txt is made first.",
-    applying: "Applying …",
-    apply: "Apply this version and back up the original",
-    keepLocal: "Keep the local version and watch USDB from now on",
+    proposedVersion: "Proposal: the file after applying",
+    log: {
+      hint: "Undo puts the old song.txt and replaced media back from the trash – only if the song has not changed since.",
+      empty: "Nothing applied yet.",
+      auto: "automatic",
+      manual: "manual",
+      undo: "Undo",
+      undoAll: (n) => `Undo all (${n.toLocaleString(LOCALE)})`,
+      confirmUndoAll: (n) =>
+        n === 1
+          ? "Really undo 1 update?"
+          : `Really undo ${n.toLocaleString(LOCALE)} updates?`,
+      at: (date) => `applied ${date}`,
+    },
+    fact: {
+      notesAdded: (n) =>
+        `+${n.toLocaleString(LOCALE)} ${n === 1 ? "note" : "notes"}`,
+      notesRemoved: (n) =>
+        `−${n.toLocaleString(LOCALE)} ${n === 1 ? "note" : "notes"}`,
+      pitchChanged: (n) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "pitch" : "pitches"}`,
+      syllableChanged: (n) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "syllable" : "syllables"}`,
+      breaksMoved: (n) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "line break" : "line breaks"} moved`,
+      lengthChanged: (n) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "note length" : "note lengths"} changed`,
+      notesMoved: (n) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "note" : "notes"} moved`,
+      typeChanged: (n, from, to) =>
+        `${n.toLocaleString(LOCALE)} × ${from} → ${to}`,
+      gapShift: (ms) =>
+        `GAP ${ms > 0 ? "+" : ""}${ms.toLocaleString(LOCALE)} ms`,
+      onsetShift: (meanMs, maxMs) =>
+        `Onsets moved: avg ${meanMs.toLocaleString(LOCALE)} ms, max ${maxMs.toLocaleString(LOCALE)} ms`,
+      bpm: (from, to) =>
+        `BPM ${from.toLocaleString(LOCALE)} → ${to.toLocaleString(LOCALE)}`,
+      metadata: (key, from, to) =>
+        `#${key}: ${from ?? "(missing)"} → ${to ?? "(missing)"}`,
+      timingHeader: (key, from, to) =>
+        `#${key}: ${from ?? "(missing)"} → ${to ?? "(missing)"}`,
+      localHeaderRemoved: (key) => `The local header #${key} would be removed`,
+      errorFixed: (issue) => `Fixes: ${issue}`,
+      errorAdded: (issue) => `New error: ${issue}`,
+      localUnreadable: "Local file is faulty",
+    },
+    issue: {
+      trackedMissing: "song folder missing",
+      duplicateEntry: "duplicate entry",
+      endMarkerMissing: "end marker E missing",
+      artistTitleMissing: "ARTIST or TITLE missing",
+      bpmInvalid: "invalid BPM",
+      gapInvalid: "invalid GAP",
+      audioMissing: "AUDIO/MP3 missing",
+      mediaMissing: "media file missing",
+      noteInvalid: "invalid notes",
+      noteOverlap: "overlapping notes",
+      unreadable: "file unreadable",
+    },
+    noteType: {
+      ":": "normal",
+      "*": "golden",
+      F: "freestyle",
+      R: "rap",
+      G: "golden rap",
+    },
   },
   errors: {
     context: {
@@ -762,6 +883,7 @@ export const en: Katalog = {
       binaries: "Tools",
       repair: "Repair",
       stems: "Separate tracks",
+      usdbUpdates: "USDB updates",
     } as Record<string, string>,
     code: {
       creationBusy:

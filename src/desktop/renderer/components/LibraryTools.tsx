@@ -7,7 +7,6 @@ import {
   Wrench,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import type { ResolvedEntry } from "../../shared/ipcContract.ts";
 import type {
   LibraryIssue,
   LibraryReport,
@@ -382,17 +381,7 @@ const SongDuplicates = ({
   );
 };
 
-export const LibraryTools = ({
-  usdbFilter,
-}: {
-  /**
-   * The (filtered) songs the USDB update check will cover; unused until
-   * the update panel moves in.
-   */
-  entries: ResolvedEntry[];
-  /** Narrows the songs the USDB update check covers. */
-  usdbFilter?: ReactNode;
-}) => {
+export const LibraryTools = () => {
   const t = useT();
   const [report, setReport] = useState<LibraryReport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -548,8 +537,6 @@ export const LibraryTools = ({
         </button>
         <InspectStatus />
       </div>
-      <div className="row">{usdbFilter}</div>
-      <p className="muted">{t.library.scope}</p>
       {error && (
         <p role="alert" className="editor-error">
           {error}

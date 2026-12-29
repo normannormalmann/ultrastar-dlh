@@ -612,15 +612,8 @@ export const es: Katalog = {
     label: "Revisión de la biblioteca",
     inspect: "Comprobar validez y duplicados",
     inspecting: "Revisando la biblioteca …",
-    checkUpdates: (n) => `Buscar actualizaciones en USDB (${n})`,
-    stopCheck: "Detener la comprobación",
-    usdbProgress: (current, total, running) =>
-      `USDB: ${current} / ${total}${running ? " …" : " comprobadas"}`,
     intro:
       "Encuentra archivos de canciones dañados, medios que faltan y entradas duplicadas, y ofrece lo que se puede corregir automáticamente.",
-    usdbFilterPlaceholder: "Limitar la comprobación de USDB (artista, título)…",
-    scope:
-      "La comprobación de archivos abarca toda la biblioteca. USDB comprueba las canciones con un ID de USDB conocido que coinciden con el campo de búsqueda; vacío significa todas.",
     summary: (scanned, issues, duplicates) =>
       `${scanned} ${scanned === 1 ? "canción revisada" : "canciones revisadas"} · ${issues} ${issues === 1 ? "aviso" : "avisos"} · ${duplicates} ${duplicates === 1 ? "posible grupo de duplicados" : "posibles grupos de duplicados"}`,
     noIssues: "No se encontraron errores en los archivos revisados.",
@@ -739,23 +732,154 @@ export const es: Katalog = {
       },
       reasonUnknown: (code: string) => `Error desconocido (${code}).`,
     },
-    noUpdates: "No se encontraron cambios de USDB en las canciones comprobadas.",
-    status: {
-      available: "Nueva versión en USDB",
-      unknown: "Diferencia con la versión actual de USDB (primera comparación)",
-      error: "La comprobación ha fallado",
+  },
+  usdb: {
+    heading: "Actualizaciones de USDB",
+    intro:
+      "Compara tus canciones con su versión actual en USDB. La comprobación sigue en segundo plano aunque salgas de esta sección.",
+    scope:
+      "Se comprueban las canciones con ID de USDB que coinciden con el campo de búsqueda; vacío significa todas. Las comprobadas en los últimos 30 días se omiten; «Volver a comprobar» las incluye.",
+    filterPlaceholder: "Limitar la comprobación de USDB (artista, título)…",
+    check: (n) =>
+      `Buscar actualizaciones en USDB (${n.toLocaleString(LOCALE)})`,
+    resume: "Continuar",
+    resumeHint: "Sigue donde se detuvo la comprobación.",
+    cancel: "Cancelar",
+    cancelling: "Se detendrá tras la consulta en curso …",
+    recheck: "Volver a comprobar",
+    recheckHint:
+      "Vuelve a comprobar todas las canciones del alcance, también las de los últimos 30 días.",
+    autoApply: "Aplicar automáticamente",
+    autoApplyHint:
+      "La aplicación aplica en el acto las actualizaciones inequívocas (solo cuadrícula, solo metadatos, errores corregidos). Desactivado, solo se genera un informe; los casos inequívocos se pueden aplicar después en bloque.",
+    noSongs: "No hay ninguna canción con ID de USDB en el alcance.",
+    progress: (done, total, autoApplied, needsReview, errors) =>
+      `${done.toLocaleString(LOCALE)} de ${total.toLocaleString(LOCALE)} · ${autoApplied.toLocaleString(LOCALE)} aplicadas automáticamente · ${needsReview.toLocaleString(LOCALE)} por revisar · ${errors.toLocaleString(LOCALE)} ${errors === 1 ? "error" : "errores"}`,
+    skipped: (n) => `${n.toLocaleString(LOCALE)} inaccesibles, omitidas`,
+    current: (artist, title) => `Ahora: ${artist} – ${title}`,
+    stopped: (done, total) =>
+      `Detenida en ${done.toLocaleString(LOCALE)} de ${total.toLocaleString(LOCALE)}.`,
+    loginRequired:
+      "Falta el inicio de sesión en USDB o ha caducado, por eso la comprobación se ha detenido. El punto «USDB» de la barra lateral muestra el estado; la aplicación vuelve a iniciar sesión en el próximo arranque. Después pulsa «Continuar»: la comprobación sigue donde se quedó.",
+    filterLabel: "Filtrar por categoría",
+    filterAll: "Todas las pendientes",
+    filterErrors: "Errores",
+    filterApplied: "Aplicadas",
+    counter: (label, n) => `${label} (${n.toLocaleString(LOCALE)})`,
+    category: {
+      identical: "Sin cambios",
+      localEdited: "Editada por ti",
+      gridOnly: "Solo cuadrícula",
+      metadataOnly: "Solo metadatos",
+      fixesErrors: "Corrige errores",
+      timing: "Sincronización cambiada",
+      content: "Contenido cambiado",
     },
+    unambiguous: "inequívoca",
+    unambiguousHint:
+      "Con «Aplicar automáticamente» activado, la aplicación habría aplicado este cambio por sí sola.",
+    empty: "No hay actualizaciones de USDB pendientes.",
+    emptyFilter: "No hay nada pendiente en este filtro.",
+    selectAllInFilter: (n) =>
+      `Seleccionar todo el filtro (${n.toLocaleString(LOCALE)})`,
+    clearSelection: "Quitar la selección",
+    selectRow: (artist, title) => `Seleccionar ${artist} – ${title}`,
+    selected: (n) =>
+      `${n.toLocaleString(LOCALE)} ${n === 1 ? "seleccionada" : "seleccionadas"}`,
+    apply: "Aplicar",
+    keepLocal: "Conservar la versión local",
+    applyHint:
+      "Sustituye las notas y las cabeceras que tiene USDB; las líneas locales adicionales se conservan. Si la actualización cambia la sincronización, la aplicación vuelve a descargar vídeo y audio. El song.txt antiguo y los medios sustituidos van a la papelera de la aplicación.",
+    keepLocalHint:
+      "Deja los archivos como están y guarda la versión de USDB como referencia. Solo un cambio posterior en USDB vuelve a aparecer.",
+    working: "En curso …",
+    busyHint: "Espera a que termine la acción en curso.",
+    batchResult: (done, reclassified, failed) =>
+      [
+        `${done.toLocaleString(LOCALE)} hechas`,
+        reclassified > 0
+          ? `${reclassified.toLocaleString(LOCALE)} cambiadas entretanto y clasificadas de nuevo`
+          : "",
+        failed > 0 ? `${failed.toLocaleString(LOCALE)} fallidas` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    moreFacts: (n) => `+${n.toLocaleString(LOCALE)} más`,
+    showDetail: (artist, title) => `Detalles de ${artist} – ${title}`,
+    loadingDetail: "Cargando los textos desde USDB …",
+    noFacts: "No hay detalles guardados.",
+    checkedAt: (date) => `Comprobada: ${date}`,
     baseVersion: "Versión base de USDB guardada",
+    noBase:
+      "No hay versión base guardada: la canción se descargó antes de que la aplicación la guardara.",
     localVersion: "Mi versión local",
-    conflict:
-      "Conflicto: tanto la versión local como USDB difieren de la versión base guardada. Compara antes de aplicar.",
-    unknownBaseHint:
-      "Sin una versión base guardada no se puede saber si USDB ha cambiado desde la descarga.",
-    replaceHint:
-      "La siguiente versión sustituye las notas y la sincronización. Los archivos multimedia locales siguen asignados. Tus correcciones de notas se sustituyen; antes se crea una copia de seguridad fechada de song.txt.",
-    applying: "Aplicando …",
-    apply: "Aplicar esta versión y guardar el original",
-    keepLocal: "Conservar la versión local y vigilar USDB desde ahora",
+    proposedVersion: "Propuesta: el archivo tras aplicar",
+    log: {
+      hint: "Deshacer restaura el song.txt antiguo y los medios sustituidos desde la papelera, solo si la canción no ha cambiado desde entonces.",
+      empty: "Todavía no se ha aplicado nada.",
+      auto: "automática",
+      manual: "manual",
+      undo: "Deshacer",
+      undoAll: (n) => `Deshacer todo (${n.toLocaleString(LOCALE)})`,
+      confirmUndoAll: (n) =>
+        n === 1
+          ? "¿Deshacer de verdad 1 actualización?"
+          : `¿Deshacer de verdad ${n.toLocaleString(LOCALE)} actualizaciones?`,
+      at: (date) => `aplicada ${date}`,
+    },
+    fact: {
+      notesAdded: (n) =>
+        `+${n.toLocaleString(LOCALE)} ${n === 1 ? "nota" : "notas"}`,
+      notesRemoved: (n) =>
+        `−${n.toLocaleString(LOCALE)} ${n === 1 ? "nota" : "notas"}`,
+      pitchChanged: (n) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "tono" : "tonos"}`,
+      syllableChanged: (n) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "sílaba" : "sílabas"}`,
+      breaksMoved: (n) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "salto de línea movido" : "saltos de línea movidos"}`,
+      lengthChanged: (n) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "duración de nota cambiada" : "duraciones de nota cambiadas"}`,
+      notesMoved: (n) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "nota movida" : "notas movidas"}`,
+      typeChanged: (n, from, to) =>
+        `${n.toLocaleString(LOCALE)} × ${from} → ${to}`,
+      gapShift: (ms) =>
+        `GAP ${ms > 0 ? "+" : ""}${ms.toLocaleString(LOCALE)} ms`,
+      onsetShift: (meanMs, maxMs) =>
+        `Entradas desplazadas: media ${meanMs.toLocaleString(LOCALE)} ms, máx. ${maxMs.toLocaleString(LOCALE)} ms`,
+      bpm: (from, to) =>
+        `BPM ${from.toLocaleString(LOCALE)} → ${to.toLocaleString(LOCALE)}`,
+      metadata: (key, from, to) =>
+        `#${key}: ${from ?? "(falta)"} → ${to ?? "(falta)"}`,
+      timingHeader: (key, from, to) =>
+        `#${key}: ${from ?? "(falta)"} → ${to ?? "(falta)"}`,
+      localHeaderRemoved: (key) =>
+        `Se eliminaría la cabecera local #${key}`,
+      errorFixed: (issue) => `Corrige: ${issue}`,
+      errorAdded: (issue) => `Error nuevo: ${issue}`,
+      localUnreadable: "Archivo local defectuoso",
+    },
+    issue: {
+      trackedMissing: "falta la carpeta de la canción",
+      duplicateEntry: "entrada duplicada",
+      endMarkerMissing: "falta la marca final E",
+      artistTitleMissing: "falta ARTIST o TITLE",
+      bpmInvalid: "BPM no válido",
+      gapInvalid: "GAP no válido",
+      audioMissing: "falta AUDIO/MP3",
+      mediaMissing: "falta un archivo multimedia",
+      noteInvalid: "notas no válidas",
+      noteOverlap: "notas superpuestas",
+      unreadable: "archivo ilegible",
+    },
+    noteType: {
+      ":": "normal",
+      "*": "dorada",
+      F: "libre",
+      R: "rap",
+      G: "rap dorado",
+    },
   },
   errors: {
     context: {
@@ -767,6 +891,7 @@ export const es: Katalog = {
       binaries: "Herramientas",
       repair: "Reparación",
       stems: "Separar pistas",
+      usdbUpdates: "Actualizaciones de USDB",
     } as Record<string, string>,
     code: {
       creationBusy:
