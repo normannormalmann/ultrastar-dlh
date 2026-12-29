@@ -127,6 +127,39 @@ describe("applyVideoGapShift", () => {
   });
 });
 
+describe("review fixes", () => {
+  test("a negative original GAP round-trips", () => {
+    const text = song(["#VIDEOGAP:1", "#GAP:-500"]);
+    expect(roundTrip(text, 1)).toContain("#GAP:500\n");
+  });
+
+  test("removal works after GAP was lowered below the offset", () => {
+    const applied = applyVideoGapShift(song(havana), 148.2);
+    const lowered = applied.replace("#GAP:158000", "#GAP:1000");
+    expect(removeVideoGapShift(lowered).text).toContain("#GAP:-147200\n");
+  });
+
+  test("removal refuses another VIDEOGAP with a different value", () => {
+    const text = song(["#DLHVIDEOGAP:5", "#VIDEOGAP:7", "#GAP:5000"]);
+    expect(() => removeVideoGapShift(text)).toThrow(unsupported);
+  });
+
+  test("removal merges another VIDEOGAP with the same value", () => {
+    const text = song(["#DLHVIDEOGAP:5", "#VIDEOGAP:5,0", "#GAP:5000"]);
+    expect(removeVideoGapShift(text).text).toBe(
+      song(["#VIDEOGAP:5", "#GAP:0"]),
+    );
+  });
+
+  test.each(["7", "0", "x"])(
+    "apply refuses a file VIDEOGAP of %s for an offset of 5",
+    (value) => {
+      const text = song([`#VIDEOGAP:${value}`, "#GAP:9800"]);
+      expect(() => applyVideoGapShift(text, 5)).toThrow(unsupported);
+    },
+  );
+});
+
 describe("removeVideoGapShift", () => {
   test("without marker the text is untouched", () => {
     const text = song(havana);

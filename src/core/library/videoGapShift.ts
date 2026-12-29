@@ -69,6 +69,7 @@ const shiftValue = (
   seconds: number,
   unit: number,
   fallback: string,
+  applying: boolean,
 ): string => {
   const move = (value: string, by: number): string => {
     const number = toNumber(value);
@@ -79,7 +80,9 @@ const shiftValue = (
     return formatLike(micros / unit, value, fallback);
   };
   const shifted = move(header.value, seconds);
-  if (header.key === "GAP" && (toNumber(shifted) ?? 0) < 0) {
+  // Only applying is limited: removal must work on any file, also one whose
+  // GAP was negative before or has been lowered since.
+  if (applying && header.key === "GAP" && (toNumber(shifted) ?? 0) < 0) {
     throw codedError("usdbVideoStartsLate");
   }
   if (move(shifted, -seconds) !== header.value) {
@@ -93,13 +96,14 @@ const shiftTimeline = (
   lines: string[],
   headers: readonly HeaderLine[],
   seconds: number,
+  applying: boolean,
 ): void => {
   const bpm = headers.find((h) => h.key === "BPM")?.value ?? "";
   const fallback = bpm.includes(",") ? "," : ".";
   for (const header of headers) {
     const unit = SHIFTED_UNITS[header.key];
     if (unit === undefined) continue;
-    const value = shiftValue(header, seconds, unit, fallback);
+    const value = shiftValue(header, seconds, unit, fallback, applying);
     lines[header.index] = `${header.prefix}${value}${header.eol}`;
   }
 };
@@ -122,17 +126,16 @@ export const applyVideoGapShift = (text: string, seconds: number): string => {
     !gap ||
     headers.some((h) => h.key === SHIFT_HEADER) ||
     videoGaps.length > 1 ||
+    // The marker stands for the file's own value; another one would be lost.
+    (videoGap && toNumber(videoGap.value) !== seconds) ||
     // Removal writes "#VIDEOGAP:", so any other spelling would not survive.
     (videoGap && videoGap.prefix.replace("\uFEFF", "") !== "#VIDEOGAP:");
   if (unusable) throw codedError("usdbShiftUnsupported");
 
-  shiftTimeline(lines, headers, seconds);
+  shiftTimeline(lines, headers, seconds, true);
 
   if (videoGap) {
-    // Keep the original text of the value where it says the same thing.
-    const value =
-      toNumber(videoGap.value) === seconds ? videoGap.value : String(seconds);
-    lines[videoGap.index] = renamed(videoGap, SHIFT_HEADER, value);
+    lines[videoGap.index] = renamed(videoGap, SHIFT_HEADER, videoGap.value);
   } else {
     const eol = gap.eol || "\n";
     lines[gap.index] += gap.eol ? "" : eol;
@@ -153,11 +156,15 @@ export const removeVideoGapShift = (
     throw codedError("usdbShiftUnsupported", SHIFT_HEADER);
   }
 
-  shiftTimeline(lines, headers, -seconds);
-  // A VIDEOGAP added next to the marker would otherwise end up twice.
-  for (const header of headers) {
-    if (header.key === "VIDEOGAP") lines[header.index] = "";
+  // A VIDEOGAP added next to the marker would end up twice: drop a repetition,
+  // but never throw away a different value.
+  const extras = headers.filter((h) => h.key === "VIDEOGAP");
+  if (extras.some((h) => toNumber(h.value) !== seconds)) {
+    throw codedError("usdbShiftUnsupported", "VIDEOGAP");
   }
+
+  shiftTimeline(lines, headers, -seconds, false);
+  for (const header of extras) lines[header.index] = "";
   lines[marker.index] = renamed(marker, "VIDEOGAP", marker.value);
   return { text: lines.join(""), seconds };
 };
