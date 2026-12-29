@@ -233,6 +233,12 @@ describe("mergeUsdbUpdate with a folded video offset", () => {
     expect(head(text, "DLHVIDEOGAP")).toBe("148,2");
   });
 
+  test("a text-only timing update keeps the offset of the media in the folder", () => {
+    const { text } = mergeUsdbUpdate(shifted, usdb.replace("#GAP:9800", "#GAP:9900"));
+    expect(head(text, "GAP")).toBe("158100");
+    expect(head(text, "DLHVIDEOGAP")).toBe("148,2");
+  });
+
   test("folds the offset of new media into the timeline", () => {
     const { text } = mergeUsdbUpdate(shifted, usdb, {
       file: "new.mp4",

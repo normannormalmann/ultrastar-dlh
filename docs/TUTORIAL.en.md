@@ -297,26 +297,27 @@ Songs on USDB get improved over time. Below the check tools on the **Library che
 - **Interrupting:** **Cancel** stops after the current request, **Resume** continues from there. After restarting the app, start the check again with the same button and the same search text; it picks up at the saved position. So a run started with **Check again** continues only via **Check again**.
 - **Already checked:** songs checked within the last 30 days are skipped. **Check again** includes them.
 - **Login expired:** the check stops. The **USDB** dot in the sidebar shows the state; restart the app so it signs in again, then carry on.
-- **Separating tracks:** the two cannot run at the same time.
+- **No connection:** if five requests in a row fail (no internet, USDB unreachable), the check stops and says so. Earlier results of the affected songs stay; **Resume** checks them again.
+- **Not at the same time:** separating tracks, downloads (including "load the entire database") and the video repair do not run alongside the check or an apply. That keeps it at one USDB request per second, and no repair downloads into a folder an update is rebuilding. The app tells you what it is waiting for.
 
 **Categories.** Every open difference gets a category. The counters above the list filter by it, plus **All open**, **Errors** and **Applied**.
 
 | Category | Meaning |
 | :--- | :--- |
-| **Grid only** | The notes sit on a different time grid but sound practically the same. |
+| **Grid only** | The notes sit on a different time grid but sound practically the same. Applying does not change your file; the app only remembers the USDB version. If USDB changes more later, that update brings the new grid along. |
 | **Metadata only** | Only details such as genre or year changed. |
 | **Fixes errors** | The new version fixes errors in your file. |
 | **Timing changed** | The notes sit differently against the audio. |
 | **Content changed** | For example different pitches, syllables or notes. |
 | **Edited by you** | You changed notes or timing yourself, for instance in the editor, or the same detail differently from USDB. |
 
-**Apply automatically** (on by default): unambiguous changes to grid, metadata or errors are applied at once; they are marked **unambiguous**. Everything else waits for you. Switched off, you only get a report.
+**Apply automatically** (off by default): when switched on, the app applies unambiguous changes to grid, metadata or errors at once; they are marked **unambiguous**. Everything else waits for you. Switched off, which includes the first run, you only get a report and the check changes no file. If unambiguous updates are waiting afterwards, the panel shows how many and offers two buttons: **Apply all unambiguous now** and **Always apply automatically from now on** (switches the setting on).
 
 The app never overwrites your own changes by itself. If you changed notes or timing, the song lands in **Edited by you** and is never applied automatically. A detail you changed (genre, year, title …) stays as long as USDB did not change that same detail; if both changed it differently, the song waits for your decision. A song currently open in the editor is left alone too. This protection needs the stored USDB base version. Older downloads without it are compared with USDB directly, and the app cannot reliably detect your own changes there. If USDB replaces an existing detail with a different one (a different genre, say), the song is not unambiguous and waits for you, in the same category. For such songs only details missing from your file that USDB adds, pure grid changes and fixed errors are applied automatically; look at the others before applying.
 
 **Deciding.** The arrow on a row shows what changed, plus the stored USDB base version, your local version and the proposal. Choose **Apply** or **Keep local version**, one by one or for all selected rows (**Select all in filter**). **Apply** replaces the notes and the headers USDB has; your additional lines and headers only you changed stay. **Keep local version** leaves the files as they are. The kept version is not offered again as long as USDB does not change the song. When USDB changes it again, the song is checked again, and your changes are protected as described above.
 
-The app downloads video and sound again only for updates in the **Timing changed** category that move GAP, note onsets, start or end. It then checks that the new video is long enough; otherwise everything stays as it was. In all other categories only the text is replaced. When video and sound are downloaded again, separated vocal and instrumental tracks move to the trash as well; recreate them with [Separating tracks](#separating-tracks) if you need them.
+**Reload video and sound.** Applying always replaces only the text, **Timing changed** included. The text is matched to the video already in the folder (its folded-in offset stays). If an update moves GAP, note onsets, start or end, the song's details also show **Reload video and sound**. Only with this box ticked does **Apply** on that song download the video linked on USDB again; applying several songs at once always takes the text only. The app then checks that the new video is long enough; otherwise everything stays as it was. When video and sound are downloaded again, the old media and separated vocal and instrumental tracks move to the trash; recreate the tracks with [Separating tracks](#separating-tracks) if you need them. If another song file in the same folder (a duet, say) uses the same media, the app reloads nothing and says so; apply the text only, or split the folder first.
 
 **Undo.** The log is under **Applied**. **Undo** restores the old song file and replaced media for one song, **Undo all** for all of them. This only works if the song has not been changed since and the old files are still in the trash.
 
