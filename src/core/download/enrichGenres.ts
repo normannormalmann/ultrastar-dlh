@@ -2,8 +2,11 @@ import { pathKey, safeSongFile } from "../library/inspect.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
 import { readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { decodeSongBytes, songFileName } from "../edit/songFile.ts";
-import { encodeSongLike } from "../library/videoGapFix.ts";
+import {
+  decodeSongBytes,
+  encodeSongText,
+  songFileName,
+} from "../edit/songFile.ts";
 import { Effect } from "effect";
 import type { GenreLookupResult } from "../api/genres/provider.ts";
 import {
@@ -55,7 +58,7 @@ export const patchGenre = async (songDir: string, genre: string): Promise<void> 
     const bytes = await readFile(path);
     const text = decodeSongBytes(bytes).text;
     const next = applyHeader(text, "GENRE", genre);
-    if (next !== text) await atomicWrite(path, encodeSongLike(bytes, next));
+    if (next !== text) await atomicWrite(path, encodeSongText(next, bytes));
   });
 };
 

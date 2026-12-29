@@ -31,7 +31,11 @@ import {
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { ParsedLyrics } from "../api/usdb/lyrics.ts";
 import { codedError, codedMessage } from "../codedError.ts";
-import { decodeSongBytes, mediaInside } from "../edit/songFile.ts";
+import {
+  decodeSongBytes,
+  encodeSongText,
+  mediaInside,
+} from "../edit/songFile.ts";
 import {
   beatToMs,
   headerNumber,
@@ -435,7 +439,9 @@ const applyLocked = async (
     req.media ? { file: VIDEO_FILE, videoGap: req.media.videoGap } : undefined,
     req.baseText,
   ).text;
-  const newRevision = revisionOf(newText);
+  // In the old file's encoding; every revision below is of these bytes.
+  const newBytes = encodeSongText(newText, localBytes);
+  const newRevision = revisionOf(newBytes);
 
   let media: string[] = [];
   let stems: string[] = [];
@@ -524,7 +530,7 @@ const applyLocked = async (
     // file an editor or player holds open is reported as such.
     try {
       await atomicWrite(copyPath, localBytes);
-      await atomicWrite(songPath, newText);
+      await atomicWrite(songPath, newBytes);
     } catch (error) {
       throw isLockError(error) ? codedError("fileLocked") : error;
     }

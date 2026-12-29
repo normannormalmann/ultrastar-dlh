@@ -19,14 +19,12 @@ import {
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { Effect } from "effect";
 import {
-  BOM,
   headerValue,
   parseSongTxt,
   SongTxtError,
   type SongTxtErrorCode,
   serializeSongTxt,
   type SongTxt,
-  withoutHeader,
   withTrack,
 } from "./songTxt.ts";
 import {
@@ -93,6 +91,115 @@ export const decodeSongBytes = (
       converted: true,
     };
   }
+};
+
+const BOM_BYTES = [0xef, 0xbb, 0xbf] as const;
+
+const startsWithBom = (bytes: Uint8Array): boolean =>
+  BOM_BYTES.every((byte, index) => bytes[index] === byte);
+
+/** Character to byte for Windows-1252, the reverse of its decoder. */
+let cp1252: Map<string, number> | null = null;
+
+/** null when a character has no Windows-1252 byte. */
+const encodeCp1252 = (text: string): Uint8Array | null => {
+  if (!cp1252) {
+    const decoder = new TextDecoder("windows-1252");
+    cp1252 = new Map();
+    for (let byte = 0; byte < 256; byte++)
+      cp1252.set(decoder.decode(new Uint8Array([byte])), byte);
+  }
+  const chars = [...text];
+  const bytes = new Uint8Array(chars.length);
+  for (const [index, char] of chars.entries()) {
+    const byte = cp1252.get(char);
+    if (byte === undefined) return null;
+    bytes[index] = byte;
+  }
+  return bytes;
+};
+
+const ENCODING_LINE = /^\uFEFF?#\s*ENCODING\s*:([^\r\n]*)/i;
+const claimsUtf8 = (value: string): boolean => /^\s*utf-?8\s*$/i.test(value);
+const claimsCp1252 = (value: string): boolean =>
+  /^\s*(cp-?1252|windows-?1252|latin-?1|iso-?8859-?1)\s*$/i.test(value);
+
+/** Lines with their line ending; the header block ends at the first other non-empty line. */
+const headerBlockEnd = (lines: string[]): number => {
+  let last = -1;
+  for (const [index, line] of lines.entries()) {
+    const bare = line.replace(/^\uFEFF/, "");
+    if (bare.startsWith("#")) last = index;
+    else if (bare.trim() !== "") break;
+  }
+  return last;
+};
+
+/**
+ * `text` without the #ENCODING lines `drop` rejects; with `#ENCODING:<add>`
+ * after the last header when `add` is given and no #ENCODING line is left.
+ */
+const withEncodingLines = (
+  text: string,
+  drop: (value: string) => boolean,
+  add?: string,
+): string => {
+  const lines = text
+    .split(/(?<=\n)/)
+    .filter((line) => {
+      const m = ENCODING_LINE.exec(line);
+      return !m || !drop(m[1] as string);
+    });
+  if (add !== undefined && !lines.some((line) => ENCODING_LINE.test(line))) {
+    const at = headerBlockEnd(lines);
+    const before = lines[at] ?? "";
+    const eol = /\r?\n$/.exec(before)?.[0] ?? (text.includes("\r\n") ? "\r\n" : "\n");
+    if (at >= 0 && !/\n$/.test(before)) lines[at] = before + eol;
+    lines.splice(at + 1, 0, `#ENCODING:${add}${eol}`);
+  }
+  return lines.join("");
+};
+
+/**
+ * `text` as bytes for a file that was `like` before, so a rewrite never
+ * changes the file's encoding behind the user's back:
+ * - Windows-1252 stays Windows-1252 (also an ASCII file that claims it in
+ *   #ENCODING); a CP1252 claim the old file had is kept or put back, a
+ *   UTF-8 claim goes. A character Windows-1252 cannot hold makes it UTF-8
+ *   with BOM, without the now wrong claim.
+ * - UTF-8 keeps its BOM or its lack of one; a non-UTF-8 claim goes.
+ * - `utf8` (the editor's policy): always UTF-8, a converted file gets a BOM.
+ * A BOM in front of a Windows-1252 body is kept.
+ */
+export const encodeSongText = (
+  text: string,
+  like: Uint8Array,
+  options: { utf8?: boolean } = {},
+): Uint8Array => {
+  const old = decodeSongBytes(like);
+  const hadBom = startsWithBom(like);
+  const body = text.startsWith("\uFEFF") ? text.slice(1) : text;
+  const oldClaim = old.text
+    .split(/\r?\n/)
+    .map((line) => ENCODING_LINE.exec(line)?.[1])
+    .find((value) => value !== undefined);
+  const asciiOnly = like.every((byte) => byte < 0x80);
+  const cpLike =
+    old.converted || (oldClaim !== undefined && claimsCp1252(oldClaim) && asciiOnly);
+  if (cpLike && !options.utf8) {
+    const restore =
+      oldClaim !== undefined && !claimsUtf8(oldClaim) ? oldClaim.trim() : undefined;
+    const bytes = encodeCp1252(withEncodingLines(body, claimsUtf8, restore));
+    if (bytes) return hadBom ? new Uint8Array([...BOM_BYTES, ...bytes]) : bytes;
+  }
+  const utf8 = new TextEncoder().encode(
+    withEncodingLines(body, (value) => !claimsUtf8(value)),
+  );
+  // Converted from Windows-1252: without a BOM, games that guess the
+  // encoding may keep reading it as Windows-1252.
+  return hadBom || old.converted || (cpLike && !options.utf8)
+    ? new Uint8Array([...BOM_BYTES, ...utf8])
+    : utf8;
 };
 
 /** Which text file of a folder is its song (resolveSongFile). */
@@ -322,23 +429,16 @@ export const saveEditedSong = (
     if (hash(aktuell) !== revision) {
       return yield* Effect.fail<SongFileError>({ code: "changedOnDisk" });
     }
-    const { bom, converted } = decodeSongBytes(aktuell);
-    // Always written as UTF-8, so any other #ENCODING would make the game
-    // decode it wrongly - also on a second save, or for an ASCII-only file
-    // that claimed CP1252 and now gets its first umlaut.
     // Inside the try: song comes over IPC and may not even have headers.
     const text = yield* Effect.try({
-      try: () =>
-        serializeSongTxt(
-          /^\s*utf-?8\s*$/i.test(headerValue(song, "ENCODING") ?? "utf8")
-            ? song
-            : withoutHeader(song, "ENCODING"),
-        ),
+      try: () => serializeSongTxt(song),
       catch: alsFehler,
     });
-    // A converted file gets a BOM: without it, games that guess the
-    // encoding may keep reading it as Windows-1252.
-    const neu = Buffer.from((bom || converted ? BOM : "") + text, "utf8");
+    // Always written as UTF-8 (encodeSongText's utf8 policy): any other
+    // #ENCODING goes, so the game does not decode it wrongly - also on a
+    // second save, or for an ASCII-only file that claimed CP1252 and now gets
+    // its first umlaut. A converted file gets a BOM.
+    const neu = encodeSongText(text, aktuell, { utf8: true });
     const tmp = `${pfad}.${randomUUID()}.tmp`;
     yield* Effect.tryPromise({
       try: async () => {

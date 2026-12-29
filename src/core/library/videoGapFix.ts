@@ -8,8 +8,12 @@
 
 import { lstat, readFile, rm } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import { codedError, codedMessage } from "../codedError.ts";
-import { decodeSongBytes, songFileName } from "../edit/songFile.ts";
+import { codedMessage } from "../codedError.ts";
+import {
+  decodeSongBytes,
+  encodeSongText,
+  songFileName,
+} from "../edit/songFile.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
 import { safeSongFile } from "./inspect.ts";
 import {
@@ -20,8 +24,6 @@ import {
 } from "./trash.ts";
 import { applyVideoGapShift, pendingVideoGap } from "./videoGapShift.ts";
 
-const BOM = new Uint8Array([0xef, 0xbb, 0xbf]);
-
 export type VideoGapFixRequest = {
   /** Real path of the library root the folder lies in. */
   root: string;
@@ -29,45 +31,6 @@ export type VideoGapFixRequest = {
   songDir: string;
   now?: () => Date;
   trashFs?: TrashFs;
-};
-
-/** Character to byte for Windows-1252, the reverse of its decoder. */
-let cp1252: Map<string, number> | null = null;
-const encodeCp1252 = (text: string): Uint8Array => {
-  if (!cp1252) {
-    const decoder = new TextDecoder("windows-1252");
-    cp1252 = new Map();
-    for (let byte = 0; byte < 256; byte++)
-      cp1252.set(decoder.decode(new Uint8Array([byte])), byte);
-  }
-  const bytes = new Uint8Array(text.length);
-  for (const [index, char] of [...text].entries()) {
-    const byte = cp1252.get(char);
-    // Only digits and header names change, so this cannot happen; refuse
-    // rather than write a different file.
-    if (byte === undefined) throw codedError("usdbShiftUnsupported");
-    bytes[index] = byte;
-  }
-  return bytes;
-};
-
-/**
- * `text` (decoded from `oldBytes` with decodeSongBytes) in the encoding the
- * old file had: UTF-8 or Windows-1252, with its BOM if it had one. A BOM in
- * front of a Windows-1252 body is kept too, although decodeSongBytes does not
- * report it for such a file.
- */
-export const encodeSongLike = (oldBytes: Uint8Array, text: string): Uint8Array => {
-  const decoded = decodeSongBytes(oldBytes);
-  const body = decoded.converted
-    ? encodeCp1252(text)
-    : new TextEncoder().encode(text);
-  const hadBom = BOM.every((byte, index) => oldBytes[index] === byte);
-  if (!hadBom) return body;
-  const bytes = new Uint8Array(BOM.length + body.length);
-  bytes.set(BOM);
-  bytes.set(body, BOM.length);
-  return bytes;
 };
 
 const header = (text: string, name: string): string =>
@@ -99,9 +62,9 @@ export const fixVideoGap = async (
     const decoded = decodeSongBytes(oldBytes);
     const seconds = pendingVideoGap(decoded.text);
     if (seconds === null) return "unchanged";
-    const newBytes = encodeSongLike(
-      oldBytes,
+    const newBytes = encodeSongText(
       applyVideoGapShift(decoded.text, seconds),
+      oldBytes,
     );
 
     const ts = (req.now?.() ?? new Date()).getTime();

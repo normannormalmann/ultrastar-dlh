@@ -1,8 +1,12 @@
 import { scanSongFiles, safeSongFile, pathKey } from "../library/inspect.ts";
 import { readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
-import { decodeSongBytes, SONG_FILE, songFileName } from "../edit/songFile.ts";
-import { encodeSongLike } from "../library/videoGapFix.ts";
+import {
+  decodeSongBytes,
+  encodeSongText,
+  SONG_FILE,
+  songFileName,
+} from "../edit/songFile.ts";
 import {
   applyVideoGapShift,
   pendingVideoGap,
@@ -193,7 +197,7 @@ export const writeLinkVideoGap = async (
     const bytes = await readFile(path);
     const text = decodeSongBytes(bytes).text;
     const next = withLinkVideoGap(text, gap);
-    if (next !== text) await atomicWrite(path, encodeSongLike(bytes, next));
+    if (next !== text) await atomicWrite(path, encodeSongText(next, bytes));
   });
 };
 

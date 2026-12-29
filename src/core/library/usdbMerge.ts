@@ -99,11 +99,9 @@ export const mergeUsdbUpdate = (
   let song: SongTxt = {
     headers: [
       ...fromRemote,
-      // ENCODING is dropped: the merged file is written as UTF-8.
-      ...local.headers.filter(({ key }) => {
-        const upper = key.toUpperCase();
-        return upper !== "ENCODING" && !remoteKeys.has(upper);
-      }),
+      // ENCODING stays too: the apply writes the file in its old encoding
+      // (encodeSongText) and keeps the header consistent with it.
+      ...local.headers.filter(({ key }) => !remoteKeys.has(key.toUpperCase())),
     ],
     tracks: remote.tracks,
     eol: local.eol,

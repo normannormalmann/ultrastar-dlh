@@ -11,6 +11,7 @@ import { type SongTxt, type Track, withTrack } from "./songTxt.ts";
 import {
   BACKUP_FILE,
   decodeSongBytes,
+  encodeSongText,
   loadSongForEdit,
   looksLikeSongHead,
   mediaInside,
@@ -276,5 +277,66 @@ describe("resolveSongFile keeps the name as on disk", () => {
     const names = await readdir(dir);
     expect(names).toContain("SONG.TXT");
     expect(names).not.toContain("song.txt");
+  });
+});
+
+describe("encodeSongText", () => {
+  const cp = (s: string) => new Uint8Array(Buffer.from(s, "latin1"));
+  const utf8 = (s: string) => new TextEncoder().encode(s);
+  const withBom = (b: Uint8Array) => new Uint8Array([0xef, 0xbb, 0xbf, ...b]);
+
+  it("keeps a Windows-1252 file Windows-1252, its #ENCODING included", () => {
+    const old = cp("#TITLE:Gr\xfc\xdfe\n#ENCODING:CP1252\n: 0 4 5 S\xfc\nE\n");
+    const text = "#TITLE:Gr\u00fc\u00dfe\n#ENCODING:CP1252\n: 0 4 5 \u00dcber\nE\n";
+    expect([...encodeSongText(text, old)]).toEqual([
+      ...cp("#TITLE:Gr\xfc\xdfe\n#ENCODING:CP1252\n: 0 4 5 \xdcber\nE\n"),
+    ]);
+  });
+
+  it("puts a lost #ENCODING of a Windows-1252 file back", () => {
+    const old = cp("#TITLE:A\r\n#ENCODING:CP1252\r\n#BPM:1\r\n: 0 4 5 \xfc\r\nE\r\n");
+    const out = encodeSongText("#TITLE:A\r\n#BPM:2\r\n: 0 4 5 \u00fc\r\nE\r\n", old);
+    expect(Buffer.from(out).toString("latin1")).toBe(
+      "#TITLE:A\r\n#BPM:2\r\n#ENCODING:CP1252\r\n: 0 4 5 \xfc\r\nE\r\n",
+    );
+  });
+
+  it("drops a UTF-8 claim when writing Windows-1252", () => {
+    const old = cp("#TITLE:\xc4\n: 0 4 5 a\nE\n");
+    const out = encodeSongText("#TITLE:\u00c4\n#ENCODING:UTF8\n: 0 4 5 a\nE\n", old);
+    expect(Buffer.from(out).toString("latin1")).toBe("#TITLE:\xc4\n: 0 4 5 a\nE\n");
+  });
+
+  it("falls back to UTF-8 with BOM when a character has no Windows-1252 byte", () => {
+    const old = cp("#TITLE:\xc4\n#ENCODING:CP1252\n: 0 4 5 a\nE\n");
+    const out = encodeSongText("#TITLE:\u00c4\n#ENCODING:CP1252\n: 0 4 5 \u3042\nE\n", old);
+    expect([...out.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(new TextDecoder().decode(out.subarray(3))).toBe(
+      "#TITLE:\u00c4\n: 0 4 5 \u3042\nE\n",
+    );
+  });
+
+  it("keeps a BOM and keeps plain UTF-8 plain", () => {
+    const text = "#TITLE:\u00c4\n: 0 4 5 a\nE\n";
+    expect([...encodeSongText(text, withBom(utf8("#TITLE:x\n")))]).toEqual([
+      ...withBom(utf8(text)),
+    ]);
+    expect([...encodeSongText(text, utf8("#TITLE:x\n"))]).toEqual([...utf8(text)]);
+  });
+
+  it("keeps an ASCII file that claims CP1252 in CP1252", () => {
+    const old = utf8("#TITLE:A\n#ENCODING:CP1252\n: 0 4 5 a\nE\n");
+    const out = encodeSongText("#TITLE:\u00c4\n#ENCODING:CP1252\n: 0 4 5 a\nE\n", old);
+    expect(Buffer.from(out).toString("latin1")).toBe(
+      "#TITLE:\xc4\n#ENCODING:CP1252\n: 0 4 5 a\nE\n",
+    );
+  });
+
+  it("utf8 mode converts like the editor: BOM, no foreign #ENCODING", () => {
+    const old = cp("#TITLE:\xc4\n#ENCODING:CP1252\n: 0 4 5 a\nE\n");
+    const out = encodeSongText("#TITLE:\u00c4\n#ENCODING:CP1252\n: 0 4 5 a\nE\n", old, {
+      utf8: true,
+    });
+    expect([...out]).toEqual([...withBom(utf8("#TITLE:\u00c4\n: 0 4 5 a\nE\n"))]);
   });
 });

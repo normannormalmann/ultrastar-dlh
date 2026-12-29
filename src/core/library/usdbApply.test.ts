@@ -1104,3 +1104,69 @@ describe("song file names exactly as on disk", () => {
     expect(await readFile(join(songDir, name), "utf8")).toContain(": 0 8 12 new");
   });
 });
+
+describe("applyUsdbUpdate keeps the song file's encoding", () => {
+  const umlautRemote = parseLyrics(
+    `<textarea>${lines(
+      "#ARTIST:\u00c4rzte",
+      "#TITLE:Schrei",
+      "#BPM:200",
+      "#GAP:1000",
+      ": 0 4 5 \u00dc",
+      ": 4 4 5 ber",
+      "E",
+    )}</textarea>`,
+  )!;
+  const writeBytes = async (bytes: Uint8Array) => {
+    await writeFile(join(songDir, "song.txt"), bytes);
+    return revisionOf(bytes);
+  };
+
+  test("a Windows-1252 file stays Windows-1252 with its #ENCODING; undo restores the exact bytes", async () => {
+    const old = Buffer.from(
+      "#ARTIST:\xc4rzte\n#TITLE:Schrei\n#ENCODING:CP1252\n#BPM:200\n#GAP:1000\n#MP3:a.mp3\n: 0 4 5 \xdc\n: 4 4 5 old\nE\n",
+      "latin1",
+    );
+    const rev = await writeBytes(old);
+    const result = await applyUsdbUpdate(request(rev, { remote: umlautRemote }), deps());
+    const written = await readFile(join(songDir, "song.txt"));
+    expect(written.toString("latin1")).toBe(
+      "#ARTIST:\xc4rzte\n#TITLE:Schrei\n#BPM:200\n#GAP:1000\n#ENCODING:CP1252\n#MP3:a.mp3\n: 0 4 5 \xdc\n: 4 4 5 ber\nE\n",
+    );
+    expect(result.writtenRevision).toBe(revisionOf(written));
+    expect(await undoUsdbApply(root, songDir, appliedEntry(result))).toBe("undone");
+    expect([...(await readFile(join(songDir, "song.txt")))]).toEqual([...old]);
+  });
+
+  test("a UTF-8 file keeps its BOM", async () => {
+    const old = Buffer.concat([
+      Buffer.from([0xef, 0xbb, 0xbf]),
+      Buffer.from(lines("#ARTIST:\u00c4rzte", "#TITLE:Schrei", "#BPM:200", "#GAP:1000", ": 0 4 5 \u00dc", ": 4 4 5 old", "E")),
+    ]);
+    const rev = await writeBytes(old);
+    const result = await applyUsdbUpdate(request(rev, { remote: umlautRemote }), deps());
+    const written = await readFile(join(songDir, "song.txt"));
+    expect([...written.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(written.subarray(3).toString("utf8")).toContain(": 4 4 5 ber");
+    expect(result.writtenRevision).toBe(revisionOf(written));
+  });
+
+  test("a character Windows-1252 cannot hold makes the file UTF-8 with BOM", async () => {
+    const cjk = parseLyrics(
+      `<textarea>${lines("#ARTIST:\u00c4rzte", "#TITLE:Schrei", "#BPM:200", "#GAP:1000", ": 0 4 5 \u3042", ": 4 4 5 ber", "E")}</textarea>`,
+    )!;
+    const old = Buffer.from(
+      "#ARTIST:\xc4rzte\n#TITLE:Schrei\n#ENCODING:CP1252\n#BPM:200\n#GAP:1000\n: 0 4 5 \xdc\n: 4 4 5 old\nE\n",
+      "latin1",
+    );
+    const rev = await writeBytes(old);
+    const result = await applyUsdbUpdate(request(rev, { remote: cjk }), deps());
+    const written = await readFile(join(songDir, "song.txt"));
+    expect([...written.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const text = written.subarray(3).toString("utf8");
+    expect(text).toContain("\u3042");
+    expect(text).toContain("#ARTIST:\u00c4rzte");
+    expect(text).not.toContain("#ENCODING");
+    expect(result.writtenRevision).toBe(revisionOf(written));
+  });
+});

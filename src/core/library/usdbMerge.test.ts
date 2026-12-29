@@ -111,13 +111,13 @@ describe("mergeUsdbUpdate", () => {
     expect(text.replace(/\r\n/g, "")).not.toContain("\n");
   });
 
-  test("matches header keys case-insensitively and drops ENCODING", () => {
+  test("matches header keys case-insensitively and keeps the local ENCODING", () => {
     const { text } = mergeUsdbUpdate(
       lines("#Title:Old", "#Encoding:CP1252", "#BPM:100", ": 0 1 1 a", "E"),
       lines("#TITLE:New", "#ENCODING:UTF8", "#BPM:100", ": 0 1 1 a", "E"),
     );
     expect(text).toBe(
-      lines("#TITLE:New", "#BPM:100", ": 0 1 1 a", "E"),
+      lines("#TITLE:New", "#BPM:100", "#Encoding:CP1252", ": 0 1 1 a", "E"),
     );
   });
 
