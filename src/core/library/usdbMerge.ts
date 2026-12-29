@@ -8,11 +8,12 @@ import {
   withoutHeader,
   type SongTxt,
 } from "../edit/songTxt.ts";
-import { LOCAL_HEADERS } from "./songHeaders.ts";
+import { LOCAL_HEADERS, STEM_HEADERS } from "./songHeaders.ts";
 import { metadataEditsSinceBase, moveLocalBeatHeaders } from "./usdbClassify.ts";
 import { applyVideoGapShift, removeVideoGapShift } from "./videoGapShift.ts";
 
-const parseBase = (text: string): SongTxt | null => {
+/** The base without a folded video offset; null if it cannot be read. */
+const parseUnshifted = (text: string): SongTxt | null => {
   try {
     return parseSongTxt(removeVideoGapShift(text).text);
   } catch {
@@ -33,7 +34,7 @@ const withMedia = (song: SongTxt, media: MergeMedia): SongTxt => {
   let result = withHeader(song, "MP3", media.file);
   result = withHeader(result, "VIDEO", media.file);
   // The old audio and stem tracks belong to the replaced media.
-  for (const key of ["AUDIO", "VOCALS", "INSTRUMENTAL"])
+  for (const key of ["AUDIO", ...STEM_HEADERS])
     result = withoutHeader(result, key);
   // Re-added rather than replaced: folding the offset needs the key spelled
   // "VIDEOGAP".
@@ -73,7 +74,7 @@ export const mergeUsdbUpdate = (
   const unshifted = removeVideoGapShift(localText);
   const local = parseSongTxt(unshifted.text);
   const remote = parseSongTxt(remoteText);
-  const base = baseText === undefined ? null : parseBase(baseText);
+  const base = baseText === undefined ? null : parseUnshifted(baseText);
   const kept = base
     ? metadataEditsSinceBase(local, remote, base).kept
     : new Set<string>();

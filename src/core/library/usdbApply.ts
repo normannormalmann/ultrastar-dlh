@@ -65,6 +65,12 @@ import {
   type TrashFs,
   type TrashOp,
 } from "./trash.ts";
+import {
+  FILE_HEADERS,
+  headerBlock,
+  MEDIA_HEADERS,
+  STEM_HEADERS,
+} from "./songHeaders.ts";
 import { mergeUsdbUpdate } from "./usdbMerge.ts";
 import type { UsdbAppliedEntry } from "./usdbStore.ts";
 import {
@@ -75,10 +81,6 @@ import {
 } from "./usdbUpdates.ts";
 
 const VIDEO_FILE = "video.mp4";
-const MEDIA_KEYS = ["MP3", "AUDIO", "VIDEO"];
-const STEM_KEYS = ["VOCALS", "INSTRUMENTAL"];
-/** Every header that names a file another song file of the folder may share. */
-const SHARED_KEYS = [...MEDIA_KEYS, ...STEM_KEYS, "COVER", "BACKGROUND"];
 const MIN_FREE_BYTES = 500 * 1024 * 1024;
 
 /** Names this module creates; a journal entry naming anything else is not acted on. */
@@ -212,7 +214,7 @@ const filesBehind = async (
   songDir: string,
   songFile: string,
   song: SongTxt,
-  keys: string[],
+  keys: readonly string[],
   skip: string[] = [],
 ): Promise<string[]> => {
   const found: string[] = [];
@@ -247,15 +249,9 @@ const filesOfOtherSongs = async (
       continue;
     }
     if (!looksLikeSongHead(bytes.subarray(0, 16 * 1024))) continue;
-    for (const raw of decodeSongBytes(bytes).text.split(/\r?\n/)) {
-      const line = raw.replace(/^\uFEFF/, "").trim();
-      if (line === "") continue;
-      if (!line.startsWith("#")) break;
-      const colon = line.indexOf(":");
-      if (colon < 0) continue;
-      const key = line.slice(1, colon).trim().toUpperCase();
-      if (!SHARED_KEYS.includes(key)) continue;
-      const path = mediaInside(songDir, line.slice(colon + 1));
+    for (const { key, value } of headerBlock(decodeSongBytes(bytes).text)) {
+      if (!FILE_HEADERS.includes(key)) continue;
+      const path = mediaInside(songDir, value);
       if (path) found.push(path);
     }
   }
@@ -444,12 +440,12 @@ const applyLocked = async (
   let stems: string[] = [];
   if (req.media) {
     const local = parseSongTxt(localText);
-    media = await filesBehind(songDir, songFile, local, MEDIA_KEYS);
+    media = await filesBehind(songDir, songFile, local, MEDIA_HEADERS);
     // A stray video.mp4 would be replaced by the new one: it goes too.
     const stray = join(songDir, VIDEO_FILE);
     if (!media.some((p) => samePath(p, stray)) && (await isFile(stray)))
       media.push(stray);
-    stems = await filesBehind(songDir, songFile, local, STEM_KEYS, media);
+    stems = await filesBehind(songDir, songFile, local, STEM_HEADERS, media);
     // Another song file of the folder still plays these: trashing them would
     // break it. The user decides (text only, or tidy the folder first).
     const shared = await filesOfOtherSongs(songDir, songFile);
@@ -828,7 +824,7 @@ export const undoUsdbApply = (
       try {
         const text = parseSongTxt(decodeSongBytes(current).text);
         inTheWay.push(
-          ...(await filesBehind(songDir, songFile, text, [...MEDIA_KEYS, ...STEM_KEYS])),
+          ...(await filesBehind(songDir, songFile, text, [...MEDIA_HEADERS, ...STEM_HEADERS])),
         );
       } catch {
         // Unparsable: only what blocks an origin goes.

@@ -19,7 +19,7 @@ import {
   timingOf,
 } from "../edit/songTxt.ts";
 import { inspectSongText, type LibraryIssueCode } from "./inspect.ts";
-import { LOCAL_HEADERS } from "./songHeaders.ts";
+import { LOCAL_HEADERS, MUSICAL_HEADERS } from "./songHeaders.ts";
 import { removeVideoGapShift } from "./videoGapShift.ts";
 
 export type UsdbCategory =
@@ -73,22 +73,6 @@ export type UsdbClassification = {
   unambiguous: boolean;
   facts: UsdbFact[];
 };
-
-/** Headers that feed the note timeline or the song's sections (upper case). */
-export const MUSICAL_HEADERS: ReadonlySet<string> = new Set([
-  "BPM",
-  "GAP",
-  "START",
-  "END",
-  "VIDEOGAP",
-  "PREVIEWSTART",
-  "MEDLEYSTARTBEAT",
-  "MEDLEYENDBEAT",
-  "CALCMEDLEY",
-  "RESOLUTION",
-  "NOTESGAP",
-  "RELATIVE",
-]);
 
 /** Errors in text and format: the only ones a USDB version can fix. */
 const TEXT_ERROR_CODES: ReadonlySet<LibraryIssueCode> = new Set<
@@ -561,10 +545,10 @@ const editedSinceBase = (
   return c.content || c.timing;
 };
 
-/** The parsed base; null if it cannot be read. */
-const parseBase = (baseText: string): SongTxt | null => {
+/** The parsed text; null if it cannot be read. */
+const parseOrNull = (text: string): SongTxt | null => {
   try {
-    return parseSongTxt(baseText);
+    return parseSongTxt(text);
   } catch {
     return null;
   }
@@ -613,7 +597,7 @@ export const classifyUsdbUpdate = (input: {
   }
   const remote = parseSongTxt(input.remoteText);
   // A base that cannot be read proves nothing; assume the worst.
-  const base = baseText === undefined ? undefined : parseBase(baseText);
+  const base = baseText === undefined ? undefined : parseOrNull(baseText);
   const edits = base
     ? metadataEditsSinceBase(local, remote, base)
     : { kept: new Set<string>(), conflicts: new Set<string>() };
