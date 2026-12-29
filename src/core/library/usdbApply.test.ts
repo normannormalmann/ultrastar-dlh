@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseLyrics } from "../api/usdb/lyrics.ts";
+import { resolveSongFile } from "../edit/songFile.ts";
 import { headerValue, parseSongTxt } from "../edit/songTxt.ts";
 import { listTrash, moveToTrash, placeBack, type TrashFs } from "./trash.ts";
 import {
@@ -961,5 +962,29 @@ describe("a song file by any name (#56)", () => {
     );
     expect(await recoverJournal(journalFile, [root])).toEqual([]);
     expect(await readFile(join(songDir, NAMED), "utf8")).toBe("NEW TEXT");
+  });
+});
+
+describe("song file names exactly as on disk", () => {
+  test("a USDB apply keeps SONG.TXT in its case", async () => {
+    await writeFile(join(songDir, "SONG.TXT"), ARCHIVE_SONG);
+    await writeFile(join(songDir, "song.mp3"), "OLD AUDIO");
+    const found = await resolveSongFile(songDir);
+    expect(found).toEqual({ kind: "found", name: "SONG.TXT" });
+    const rev = revisionOf(await readFile(join(songDir, "SONG.TXT")));
+    await applyUsdbUpdate(request(rev, { songFile: "SONG.TXT" }), deps());
+    const names = await readdir(songDir);
+    expect(names).toContain("SONG.TXT");
+    expect(names).not.toContain("song.txt");
+    expect(await readFile(join(songDir, "SONG.TXT"), "utf8")).toContain(": 0 8 12 new");
+  });
+
+  test("a name with a leading space is applied, not refused", async () => {
+    const name = " A - T.txt";
+    await writeFile(join(songDir, name), ARCHIVE_SONG);
+    expect(await resolveSongFile(songDir)).toEqual({ kind: "found", name });
+    const rev = revisionOf(await readFile(join(songDir, name)));
+    await applyUsdbUpdate(request(rev, { songFile: name }), deps());
+    expect(await readFile(join(songDir, name), "utf8")).toContain(": 0 8 12 new");
   });
 });

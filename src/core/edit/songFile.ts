@@ -9,7 +9,6 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   access,
   copyFile,
-  lstat,
   open,
   readdir,
   readFile,
@@ -185,20 +184,16 @@ export const resolveSongFileIn = async (
 
 /**
  * Which file of a song folder is the song, whatever it is called (issue
- * #56): see resolveSongFileIn. Links are never taken (safeSongFile guards
- * the reads anyway). An unreadable folder has no song.
+ * #56): see resolveSongFileIn. The name is returned exactly as it is on
+ * disk. Links are never taken (safeSongFile guards the reads anyway). An
+ * unreadable folder has no song.
  */
 export const resolveSongFile = async (
   dir: string,
 ): Promise<SongFileResolution> => {
-  // The common case without listing the folder: a plain song.txt (on
-  // Windows any spelling of it, which the file system treats as the same).
-  try {
-    if ((await lstat(join(dir, SONG_FILE))).isFile())
-      return { kind: "found", name: SONG_FILE };
-  } catch {
-    // Absent: list the folder below.
-  }
+  // Always listed, never assumed: on a case-insensitive file system
+  // "song.txt" would also open "SONG.TXT", and writing under the assumed
+  // spelling would rename the user's file.
   let names: string[];
   try {
     names = (await readdir(dir, { withFileTypes: true }))

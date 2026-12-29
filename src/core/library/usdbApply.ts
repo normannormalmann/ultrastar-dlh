@@ -69,7 +69,6 @@ const TEMP_VIDEO = /^video\.\d+\.part\.mp4$/;
 const isSongFileName = (name: string): boolean =>
   name.toLowerCase().endsWith(".txt") &&
   !/[\\/]/.test(name) &&
-  name.trim() === name &&
   name !== ".txt";
 
 /** "<songFile>.<digits>.old", nothing else. */

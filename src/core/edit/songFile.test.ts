@@ -1,7 +1,7 @@
 // src/core/edit/songFile.test.ts
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Either } from "effect";
@@ -260,5 +260,21 @@ describe("resolveSongFile (#56)", () => {
     expect(await readFile(join(dir, `${NAMED}.bak`), "utf8")).toBe(TXT);
     expect(existsSync(join(dir, SONG_FILE))).toBe(false);
     expect(existsSync(join(dir, BACKUP_FILE))).toBe(false);
+  });
+});
+
+describe("resolveSongFile keeps the name as on disk", () => {
+  it("SONG.TXT stays SONG.TXT through an editor save", async () => {
+    await rm(join(dir, SONG_FILE));
+    await writeFile(join(dir, "SONG.TXT"), TXT, "utf8");
+    const found = await resolveSongFile(dir);
+    expect(found).toEqual({ kind: "found", name: "SONG.TXT" });
+    if (found.kind !== "found") return;
+    const geladen = await Effect.runPromise(loadSongForEdit(dir, existsSync, found.name));
+    const neu = aendere(geladen.song, 0, { pitch: 9 });
+    await Effect.runPromise(saveEditedSong(dir, neu, geladen.revision, found.name));
+    const names = await readdir(dir);
+    expect(names).toContain("SONG.TXT");
+    expect(names).not.toContain("song.txt");
   });
 });
