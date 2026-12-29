@@ -29,7 +29,7 @@ mock.module("electron", () => ({
 }));
 
 const { state, reloadDownloadedEntries } = await import("./state.ts");
-const { processQueue, downloadSingle } = await import("./downloads.ts");
+const { processQueue, downloadSingle, setDownloadGuard } = await import("./downloads.ts");
 const { handlers } = await import("./ipc.ts");
 
 const previous = {
@@ -340,4 +340,22 @@ test("a redownload stays queued although the library has the song", async () => 
   await processQueue();
 
   expect(state.queue).toHaveLength(1);
+});
+
+test("a single download re-checks the USDB run right before it starts", async () => {
+  const path = join(base, "library");
+  await mkdir(path, { recursive: true });
+  configure(path);
+  state.cookie = "c";
+  // The run starts while the download still waits for the library.
+  const previous = setDownloadGuard(() => "usdbUpdatesRunning");
+  try {
+    expect(await downloadSingle(song(7, "Fernando"))).toBe(false);
+  } finally {
+    setDownloadGuard(previous);
+  }
+  expect(state.activeDownloads).toEqual([]);
+  expect(sent.filter((e) => e.channel === "event:error").map((e) => e.payload)).toMatchObject([
+    { code: "usdbUpdatesRunning" },
+  ]);
 });

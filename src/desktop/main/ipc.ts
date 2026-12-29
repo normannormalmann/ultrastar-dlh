@@ -107,6 +107,7 @@ import {
   isBulkFetchRunning,
   processQueue,
   requestQueueCancel,
+  setDownloadGuard,
 } from "./downloads.ts";
 import { createWorkExclusion } from "./workExclusion.ts";
 import {
@@ -339,6 +340,9 @@ const work = createWorkExclusion({
     state.activeDownloads.some((d) => d.status === "downloading"),
   repairBusy: () => repairRunning,
 });
+
+// Re-checked when a download is marked active (downloadSongItem).
+setDownloadGuard(() => work.blockerForDownloads());
 
 /**
  * Refuses a download or the video repair while the USDB run or a batch is
