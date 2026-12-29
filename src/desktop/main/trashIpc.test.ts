@@ -1,8 +1,9 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { moveToTrash } from "../../core/library/trash.ts";
+import { listTrash, moveToTrash } from "../../core/library/trash.ts";
+import { fixVideoGap } from "../../core/library/videoGapFix.ts";
 import { errorCodeOf } from "../shared/appErrors.ts";
 import { createTrashIpc } from "./trashIpc.ts";
 
@@ -92,3 +93,20 @@ test("delete removes the chosen ops or all of them", async () => {
   expect(changed()).toBe(2);
 });
 
+
+test("restoring a videoGapFix op swaps it with the current song.txt", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "ultrastar-trash-ipc-vg-")));
+  dirs.push(root);
+  const dir = join(root, "A - T");
+  await mkdir(dir);
+  const before = "#ARTIST:A\n#TITLE:T\n#BPM:300\n#GAP:1000\n#VIDEOGAP:2\n#MP3:v.mp4\n#VIDEO:v.mp4\n: 0 1 1 x\nE\n";
+  await writeFile(join(dir, "song.txt"), before);
+  await fixVideoGap({ root, songDir: dir });
+  const [op] = await listTrash(root);
+  const ipc = createTrashIpc({ onlineRoots: () => [{ id: "r1", path: root }], changed: () => {} });
+
+  const [result] = await ipc.restore("r1", [op?.id ?? ""]);
+
+  expect(result).toEqual({ opId: op?.id ?? "", restored: 1, blocked: [] });
+  expect(await readFile(join(dir, "song.txt"), "utf8")).toBe(before);
+});

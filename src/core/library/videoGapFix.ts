@@ -2,16 +2,21 @@
 // The library repair for songs downloaded before the video offset was folded
 // in on download: song.txt gets the offset in its timeline (videoGapShift.ts)
 // and the old text goes to the app trash, so the change can be taken back
-// from there. usdbSource.json stays as it is: it holds the USDB text, which
+// from there (restoreVideoGapFix). usdbSource.json stays as it is: it holds the USDB text, which
 // the update run compares without the shift.
 
-import { readFile, rm } from "node:fs/promises";
+import { lstat, readFile, rm } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { codedError, codedMessage } from "../codedError.ts";
 import { decodeSongBytes } from "../edit/songFile.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
 import { safeSongFile } from "./inspect.ts";
-import { moveToTrash, type TrashFs } from "./trash.ts";
+import {
+  listTrash,
+  moveToTrash,
+  restoreTrash,
+  type TrashFs,
+} from "./trash.ts";
 import { applyVideoGapShift, pendingVideoGap } from "./videoGapShift.ts";
 
 const SONG_FILE = "song.txt";
@@ -46,14 +51,19 @@ const encodeCp1252 = (text: string): Uint8Array => {
   return bytes;
 };
 
-/** The new text in the encoding the old file had (BOM, Windows-1252). */
-const encodeLike = (
-  decoded: ReturnType<typeof decodeSongBytes>,
-  text: string,
-): Uint8Array => {
-  if (decoded.converted) return encodeCp1252(text);
-  const body = new TextEncoder().encode(text);
-  if (!decoded.bom) return body;
+/**
+ * `text` (decoded from `oldBytes` with decodeSongBytes) in the encoding the
+ * old file had: UTF-8 or Windows-1252, with its BOM if it had one. A BOM in
+ * front of a Windows-1252 body is kept too, although decodeSongBytes does not
+ * report it for such a file.
+ */
+export const encodeSongLike = (oldBytes: Uint8Array, text: string): Uint8Array => {
+  const decoded = decodeSongBytes(oldBytes);
+  const body = decoded.converted
+    ? encodeCp1252(text)
+    : new TextEncoder().encode(text);
+  const hadBom = BOM.every((byte, index) => oldBytes[index] === byte);
+  if (!hadBom) return body;
   const bytes = new Uint8Array(BOM.length + body.length);
   bytes.set(BOM);
   bytes.set(body, BOM.length);
@@ -85,8 +95,8 @@ export const fixVideoGap = (
     const decoded = decodeSongBytes(oldBytes);
     const seconds = pendingVideoGap(decoded.text);
     if (seconds === null) return "unchanged";
-    const newBytes = encodeLike(
-      decoded,
+    const newBytes = encodeSongLike(
+      oldBytes,
       applyVideoGapShift(decoded.text, seconds),
     );
 
@@ -123,3 +133,44 @@ export const fixVideoGap = (
     }
     return "fixed";
   });
+
+/**
+ * Restores a videoGapFix trash operation. Its song.txt always has a
+ * successor (the fixed text, maybe edited since), which a plain restore
+ * would never overwrite: that successor goes into the trash first, as its
+ * own videoGapFix operation, so nothing is lost. If the restore is then
+ * blocked or fails, the successor comes back and the old state stands.
+ * `fs` is used for the restore of the chosen operation (for tests).
+ */
+export const restoreVideoGapFix = async (
+  root: string,
+  opId: string,
+  fs?: TrashFs,
+): Promise<{ restored: number; blocked: string[] }> => {
+  const op = (await listTrash(root)).find((o) => o.id === opId);
+  const [item] = op?.items ?? [];
+  if (!op || op.reason !== "videoGapFix" || op.items.length !== 1 || !item)
+    return restoreTrash(root, opId, fs);
+  const songPath = join(root, ...item.from.split("/"));
+  return serializeFile(songPath, async () => {
+    const present = await lstat(songPath).then(
+      (info) => info.isFile(),
+      () => false,
+    );
+    if (!present) return restoreTrash(root, opId, fs);
+    const current = await moveToTrash(root, { reason: "videoGapFix", song: op.song }, [
+      songPath,
+    ]);
+    const putBack = () => restoreTrash(root, current.id);
+    let result: { restored: number; blocked: string[] };
+    try {
+      result = await restoreTrash(root, opId, fs);
+    } catch (error) {
+      await putBack();
+      throw error;
+    }
+    // Blocked, or the stored file was gone: song.txt must not stay missing.
+    if (result.blocked.length > 0 || result.restored === 0) await putBack();
+    return result;
+  });
+};

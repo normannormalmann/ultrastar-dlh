@@ -94,3 +94,24 @@ test("the whole call is refused while the USDB run or the stems are busy", async
   );
   expect(await readFile(join(songDir, "song.txt"), "utf8")).toContain("#VIDEOGAP:2\n");
 });
+
+test("a run that turns busy midway stops and reports the remaining songs", async () => {
+  const second = join(root, "Second");
+  const third = join(root, "Third");
+  for (const dir of [second, third]) {
+    await mkdir(dir);
+    await writeFile(
+      join(dir, "song.txt"),
+      "#ARTIST:A\n#TITLE:B\n#BPM:300\n#GAP:1000\n#VIDEOGAP:2\n#MP3:video.mp4\n#VIDEO:video.mp4\nE\n",
+    );
+  }
+  let checks = 0;
+  const { api } = setup({ stemsRunning: () => ++checks > 2 });
+
+  expect(await api.fix([songDir, second, third])).toEqual([
+    { songDir, ok: true },
+    { songDir: second, ok: false, errorCode: "stemsRunning" },
+    { songDir: third, ok: false, errorCode: "stemsRunning" },
+  ]);
+  expect(await readFile(join(second, "song.txt"), "utf8")).toContain("#VIDEOGAP:2\n");
+});

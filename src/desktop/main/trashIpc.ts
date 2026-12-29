@@ -6,11 +6,8 @@
 
 import { realpath } from "node:fs/promises";
 import type { LibraryRoot } from "../../core/library/libraryRoots.ts";
-import {
-  deleteTrash,
-  listTrash,
-  restoreTrash,
-} from "../../core/library/trash.ts";
+import { deleteTrash, listTrash } from "../../core/library/trash.ts";
+import { restoreVideoGapFix } from "../../core/library/videoGapFix.ts";
 import { CodedError, errorCodeOf } from "../shared/appErrors.ts";
 import type {
   TrashRestoreResult,
@@ -63,7 +60,9 @@ export const createTrashIpc = (deps: TrashIpcDeps) => {
     try {
       for (const opId of opIds) {
         try {
-          results.push({ opId, ...(await restoreTrash(root, opId)) });
+          // A plain restore for every other reason; a videoGapFix op
+          // swaps places with the song.txt that followed it.
+          results.push({ opId, ...(await restoreVideoGapFix(root, opId)) });
         } catch (error) {
           results.push({
             opId,

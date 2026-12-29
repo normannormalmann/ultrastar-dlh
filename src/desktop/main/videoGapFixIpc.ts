@@ -40,17 +40,33 @@ export const createVideoGapFix = (deps: VideoGapFixDeps) => {
     return null;
   };
 
+  /** Why song.txt must not be written right now, or null. */
+  const busy = (): "usdbUpdatesRunning" | "stemsRunning" | null =>
+    deps.usdbBusy()
+      ? "usdbUpdatesRunning"
+      : deps.stemsRunning()
+        ? "stemsRunning"
+        : null;
+
   /**
    * Song by song; one that fails does not stop the others. The whole call
-   * is refused while the USDB run or the stem separation may write song.txt.
+   * is refused while the USDB run or the stem separation may write song.txt;
+   * if one of them starts during a long run, the songs not reached yet are
+   * reported with that code.
    */
   const fix = async (songDirs: string[]): Promise<VideoGapFixResult[]> => {
-    if (deps.usdbBusy()) throw new CodedError("usdbUpdatesRunning");
-    if (deps.stemsRunning()) throw new CodedError("stemsRunning");
+    const refused = busy();
+    if (refused) throw new CodedError(refused);
     const results: VideoGapFixResult[] = [];
     let trashed = false;
     try {
-      for (const songDir of songDirs) {
+      for (const [index, songDir] of songDirs.entries()) {
+        const stop = busy();
+        if (stop) {
+          for (const rest of songDirs.slice(index))
+            results.push({ songDir: rest, ok: false, errorCode: stop });
+          break;
+        }
         try {
           const where = await locate(songDir);
           if (!where) {

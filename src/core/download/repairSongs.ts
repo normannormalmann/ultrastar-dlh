@@ -1,5 +1,12 @@
 import { scanSongFiles, safeSongFile, pathKey } from "../library/inspect.ts";
 import { readFile, stat, writeFile } from "node:fs/promises";
+import { decodeSongBytes } from "../edit/songFile.ts";
+import { encodeSongLike } from "../library/videoGapFix.ts";
+import {
+  applyVideoGapShift,
+  pendingVideoGap,
+  removeVideoGapShift,
+} from "../library/videoGapShift.ts";
 import { join, dirname, relative, basename } from "node:path";
 import { Effect } from "effect";
 import type { YoutubeLink } from "../api/usdb/youtube.ts";
@@ -126,6 +133,50 @@ export const applyHeader = (
 export const applyVideoGap = (txt: string, gap: string): string =>
   applyHeader(txt, "VIDEOGAP", gap);
 
+/**
+ * The song text with the link's video offset, folded into the timeline like
+ * a download does (videoGapShift.ts). A song already marked with the same
+ * offset stays as it is; one marked with another offset has it taken out
+ * first, so it is never counted twice. When the new offset cannot be folded
+ * in (e.g. the video starts later than the singing), the plain #VIDEOGAP
+ * stays, as on download.
+ */
+export const withLinkVideoGap = (text: string, gap: string): string => {
+  const trimmed = gap.trim();
+  if (!/^-?\d+([.,]\d+)?$/.test(trimmed)) return applyVideoGap(text, gap);
+  const seconds = Number(trimmed.replace(",", "."));
+  let base = text;
+  try {
+    const removed = removeVideoGapShift(text);
+    if (removed.seconds !== null) {
+      if (removed.seconds === seconds) return text;
+      base = removed.text;
+    }
+  } catch {
+    // A marker that cannot be taken out: better no change than a second offset.
+    return text;
+  }
+  base = applyVideoGap(base, trimmed);
+  const pending = pendingVideoGap(base);
+  if (pending === null) return base;
+  try {
+    return applyVideoGapShift(base, pending);
+  } catch {
+    return base;
+  }
+};
+
+/** withLinkVideoGap on a song file, keeping its encoding and BOM. */
+export const writeLinkVideoGap = async (
+  path: string,
+  gap: string,
+): Promise<void> => {
+  const bytes = await readFile(path);
+  const text = decodeSongBytes(bytes).text;
+  const next = withLinkVideoGap(text, gap);
+  if (next !== text) await writeFile(path, encodeSongLike(bytes, next));
+};
+
 /** Stable negative hash so songs without a USDB apiId get a unique tracking id. */
 export function stableHash(s: string): number {
   let h = 0;
@@ -205,7 +256,8 @@ const repairSingleSong = (
     // Read artist/title from song.txt for fallback search
     const txtContent = yield* Effect.catchAll(
       Effect.tryPromise({
-        try: async () => readFile(join(songDir, "song.txt"), "utf8"),
+        try: async () =>
+          decodeSongBytes(await readFile(join(songDir, "song.txt"))).text,
         catch: (e) => (e instanceof Error ? e : new Error("read failed")),
       }),
       () => Effect.succeed(""),
@@ -271,9 +323,7 @@ const repairSingleSong = (
     if (videoGap) {
       yield* Effect.tryPromise({
         try: async () => {
-          const txtPath = join(songDir, "song.txt");
-          const txt = await readFile(txtPath, "utf8");
-          await writeFile(txtPath, applyVideoGap(txt, videoGap), "utf8");
+          await writeLinkVideoGap(join(songDir, "song.txt"), videoGap);
         },
         catch: (e) =>
           e instanceof Error ? e : new Error("videogap patch failed"),
