@@ -88,12 +88,6 @@ const FAILURE_LIMIT = 5;
 /** Progress and list-changed events: at most this often. */
 const EVENT_INTERVAL_MS = 150;
 
-const SONG_FILE = "song.txt";
-
-/** The applied log names a song file only when it is not song.txt, as before #56. */
-const songFileField = (name: string): { songFile?: string } =>
-  name === SONG_FILE ? {} : { songFile: name };
-
 export type UsdbUpdatesDeps = {
   /** The library entries (state.downloaded). */
   entries: () => ResolvedEntry[];
@@ -144,8 +138,8 @@ export type UsdbStartRequest = {
 
 /** The run on disk: files.run holds all but the position. */
 type RunState = {
-  /** Ties the position file to this key list; absent in files before 1.10.1. */
-  id?: string;
+  /** Ties the position file to this key list. */
+  id: string;
   scope: "all" | string[];
   recheck: boolean;
   keys: UsdbResultKey[];
@@ -153,7 +147,7 @@ type RunState = {
 };
 
 /** files.run: written once when a run starts. */
-type RunFile = Omit<RunState, "position"> & { position?: number };
+type RunFile = Omit<RunState, "position">;
 
 /** files.runPosition: rewritten after every song. */
 type RunPosition = { id: string; position: number };
@@ -175,13 +169,12 @@ const isRunFile = (v: unknown): v is RunFile => {
   if (typeof v !== "object" || v === null) return false;
   const s = v as Partial<RunFile>;
   return (
-    (s.id === undefined || typeof s.id === "string") &&
+    typeof s.id === "string" &&
     (s.scope === "all" ||
       (Array.isArray(s.scope) && s.scope.every((d) => typeof d === "string"))) &&
     typeof s.recheck === "boolean" &&
     Array.isArray(s.keys) &&
-    s.keys.every((k) => typeof k === "string") &&
-    (s.position === undefined || isPosition(s.position, s.keys))
+    s.keys.every((k) => typeof k === "string")
   );
 };
 
@@ -546,7 +539,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         rootId: e.rootId as string,
         writtenRevision: result.writtenRevision,
         baselineBefore: result.baselineBefore,
-        ...songFileField(checked.songFile),
+        songFile: checked.songFile,
       });
     const change = entryChangeOf(checked.classification);
     if (change) await deps.onEntryChanged(e.songDir, change);
@@ -586,8 +579,6 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     } catch {
       return null;
     }
-    // A file from before 1.10.1 carries its own position.
-    if (run.id === undefined) return { ...run, position: run.position ?? 0 };
     try {
       const saved = JSON.parse(
         await readFile(deps.files.runPosition, "utf8"),
@@ -604,7 +595,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     writeJson(deps.files.runPosition, {
       id: state.id,
       position: state.position,
-    } satisfies Partial<RunPosition>);
+    } satisfies RunPosition);
 
   /** Starts a new run on disk: the old position goes before the new keys arrive. */
   const saveNewRun = async (state: RunState): Promise<void> => {
@@ -664,11 +655,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
               .map(([key]) => key),
             position: 0,
           };
-    // A legacy run file gets an id, so its position can live apart.
-    if (!resumed || state.id === undefined) {
-      state.id ??= randomUUID();
-      await saveNewRun(state);
-    }
+    if (!resumed) await saveNewRun(state);
     progress.total = state.keys.length;
     progress.done = state.position;
     sendProgress({ phase: "run" });
@@ -1177,7 +1164,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         rootId: e.rootId as string,
         writtenRevision: r.writtenRevision,
         baselineBefore: r.baselineBefore,
-        ...songFileField(r.songFile),
+        songFile: r.songFile,
       });
       if (stored && stored.outcome !== "resolved") {
         await appendResult(deps.files.results, {

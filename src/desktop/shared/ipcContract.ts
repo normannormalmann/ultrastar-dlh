@@ -570,8 +570,8 @@ export type UltrastarApi = {
   usdbUpdatesKeepLocal: (keys: string[]) => Promise<UsdbBatchResult>;
   /** Undoes the last apply of one result key, or of every song. */
   usdbUpdatesUndo: (key: string | "all") => Promise<UsdbBatchResult>;
-  /** One library root's trash, or that of every online root. */
-  trashList: (rootId?: string) => Promise<TrashRootList[]>;
+  /** One library root's trash. */
+  trashList: (rootId: string) => Promise<TrashRootList[]>;
   /** Puts operations back, one result per op; never over existing files. */
   trashRestore: (
     rootId: string,

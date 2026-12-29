@@ -147,8 +147,8 @@ test("usdbUpdates:undo takes one result key or all", () => {
   expect(() => validateIpcPayload("usdbUpdates:undo", undefined)).toThrow();
 });
 
-test("trash:list takes nothing or a root id", () => {
-  expect(() => validateIpcPayload("trash:list", undefined)).not.toThrow();
+test("trash:list takes a root id", () => {
+  expect(() => validateIpcPayload("trash:list", undefined)).toThrow();
   expect(() => validateIpcPayload("trash:list", { rootId: "r1" })).not.toThrow();
   expect(() => validateIpcPayload("trash:list", { rootId: "" })).toThrow();
   expect(() => validateIpcPayload("trash:list", "r1")).toThrow();

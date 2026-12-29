@@ -91,7 +91,7 @@ export const MUSICAL_HEADERS: ReadonlySet<string> = new Set([
 ]);
 
 /** Errors in text and format: the only ones a USDB version can fix. */
-export const TEXT_ERROR_CODES: ReadonlySet<LibraryIssueCode> = new Set<
+const TEXT_ERROR_CODES: ReadonlySet<LibraryIssueCode> = new Set<
   LibraryIssueCode
 >([
   "endMarkerMissing",

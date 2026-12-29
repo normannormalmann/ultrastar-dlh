@@ -161,7 +161,7 @@ export const validateIpcPayload = (
       break;
     // The root comes as an id; main maps it to an online root's path.
     case "trash:list":
-      valid = value === undefined || (object(value) && nonEmpty(value.rootId));
+      valid = object(value) && nonEmpty(value.rootId);
       break;
     case "trash:restore":
       valid =

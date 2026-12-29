@@ -108,6 +108,7 @@ const request = (
 ): ApplyRequest => ({
   root,
   songDir,
+  songFile: "song.txt",
   apiId: 42,
   artist: "A",
   title: "T",
@@ -143,6 +144,7 @@ const appliedEntry = (
   rootId: "root",
   writtenRevision: result.writtenRevision,
   baselineBefore: result.baselineBefore,
+  songFile: "song.txt",
 });
 
 describe("applyUsdbUpdate", () => {
@@ -628,6 +630,7 @@ describe("recoverJournal", () => {
     over: Partial<ApplyJournalEntry>,
   ): ApplyJournalEntry => ({
     songDir,
+    songFile: "song.txt",
     step: "written",
     artist: "A",
     title: "T",
@@ -1025,7 +1028,7 @@ describe("a song file by any name (#56)", () => {
     expect((await readdir(songDir)).sort()).toEqual([NAMED, "song.mp3"]);
   });
 
-  test("an entry for song.txt is written without a name, as before", async () => {
+  test("an entry for song.txt is written with its name", async () => {
     const rev = await writeSong(ARCHIVE_SONG, { "song.mp3": "OLD AUDIO" });
     let entry: Record<string, unknown> | undefined;
     await applyUsdbUpdate(
@@ -1038,7 +1041,7 @@ describe("a song file by any name (#56)", () => {
         },
       }),
     );
-    expect(entry && "songFile" in entry).toBe(false);
+    expect(entry?.songFile).toBe("song.txt");
     expect(entry?.oldCopy).toBe("song.txt.5.old");
   });
 

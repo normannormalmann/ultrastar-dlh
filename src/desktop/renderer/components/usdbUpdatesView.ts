@@ -35,7 +35,7 @@ export const FILTER_ORDER: readonly UsdbFilter[] = [
 ];
 
 /** The list filter a stored result falls under. */
-export const filterOf = (row: UsdbResultRow): UsdbFilter =>
+const filterOf = (row: UsdbResultRow): UsdbFilter =>
   row.outcome === "error" ? "error" : (row.category ?? "content");
 
 /** Open results per filter; "all" counts every row, "applied" is the log. */

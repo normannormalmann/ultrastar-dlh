@@ -55,6 +55,7 @@ const entry = (over: Partial<ResolvedEntry>): ResolvedEntry =>
 const applied = (over: Partial<UsdbAppliedEntry>): UsdbAppliedEntry => ({
   at: "2026-12-29T10:00:00.000Z",
   key: "r/a#1",
+  songFile: "song.txt",
   category: "gridOnly",
   auto: true,
   trashOpIds: [],

@@ -38,7 +38,6 @@ import {
 
 /** The name new downloads write, and the one that always wins. */
 export const SONG_FILE = "song.txt";
-export const BACKUP_FILE = "song.txt.bak";
 
 export type SongFileErrorCode =
   | SongTxtErrorCode

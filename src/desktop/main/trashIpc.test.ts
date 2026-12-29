@@ -41,12 +41,11 @@ const setup = async () => {
   return { root, dir, text, media, ipc, changed: () => changed };
 };
 
-test("list names the ops per online root and skips unreachable ones", async () => {
+test("list names the ops of one online root", async () => {
   const { ipc, text, media } = await setup();
-  const all = await ipc.list();
+  const all = await ipc.list("r1");
   expect(all.map((l) => l.rootId)).toEqual(["r1"]);
   expect(all[0]?.ops.map((o) => o.id)).toEqual([text.id, media.id]);
-  expect((await ipc.list("r1"))[0]?.ops).toHaveLength(2);
 });
 
 test("a root that is not online is refused with libraryRootOffline", async () => {

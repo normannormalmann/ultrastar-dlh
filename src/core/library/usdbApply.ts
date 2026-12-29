@@ -18,7 +18,7 @@
 //
 // The song file keeps the name it has (resolveSongFile, issue #56): the
 // journal stores it, the copy is "<name>.<ts>.old" and the trash origin
-// "relDir/<name>". Journal entries without a name are song.txt.
+// "relDir/<name>".
 
 import {
   lstat,
@@ -64,7 +64,6 @@ import {
   USDB_SOURCE_FILE,
 } from "./usdbUpdates.ts";
 
-const SONG_FILE = "song.txt";
 const VIDEO_FILE = "video.mp4";
 const MEDIA_KEYS = ["MP3", "AUDIO", "VIDEO"];
 const STEM_KEYS = ["VOCALS", "INSTRUMENTAL"];
@@ -125,8 +124,8 @@ export type ApplyRequest = {
   root: string;
   /** Real path of the song folder, inside `root`. */
   songDir: string;
-  /** The folder's song file (resolveSongFile); song.txt when absent. */
-  songFile?: string;
+  /** The folder's song file (resolveSongFile). */
+  songFile: string;
   apiId: number;
   artist: string;
   title: string;
@@ -171,8 +170,8 @@ export type RecoveredEntry = {
 /** One open apply. File names are relative to songDir, with "/". */
 export type ApplyJournalEntry = {
   songDir: string;
-  /** The song file's name; absent in entries written before #56 (song.txt). */
-  songFile?: string;
+  /** The song file's name. */
+  songFile: string;
   step: "started" | "written";
   artist: string;
   title: string;
@@ -296,17 +295,12 @@ const requiredSeconds = (text: string): number => {
 
 // --- journal -------------------------------------------------------------
 
-/** The song file an entry is about. */
-const songFileOf = (entry: ApplyJournalEntry): string => entry.songFile ?? SONG_FILE;
-
 const isEntry = (value: unknown): value is ApplyJournalEntry => {
   if (!value || typeof value !== "object") return false;
   const e = value as Record<string, unknown>;
   const strings = (v: unknown) =>
     Array.isArray(v) && v.every((s) => typeof s === "string");
-  if (e.songFile !== undefined && (typeof e.songFile !== "string" || !isSongFileName(e.songFile)))
-    return false;
-  const songFile = (e.songFile as string | undefined) ?? SONG_FILE;
+  if (typeof e.songFile !== "string" || !isSongFileName(e.songFile)) return false;
   return (
     typeof e.songDir === "string" &&
     isAbsolute(e.songDir) &&
@@ -314,7 +308,7 @@ const isEntry = (value: unknown): value is ApplyJournalEntry => {
     typeof e.oldRevision === "string" &&
     typeof e.newRevision === "string" &&
     typeof e.oldCopy === "string" &&
-    isOldCopyOf(songFile, e.oldCopy) &&
+    isOldCopyOf(e.songFile, e.oldCopy) &&
     (e.tempVideo === undefined ||
       (typeof e.tempVideo === "string" && TEMP_VIDEO.test(e.tempVideo))) &&
     strings(e.oldMedia) &&
@@ -450,7 +444,7 @@ export const applyUsdbUpdate = (
   req: ApplyRequest,
   deps: ApplyDeps,
 ): Promise<ApplyResult> =>
-  serializeFile(join(req.songDir, req.songFile ?? SONG_FILE), () =>
+  serializeFile(join(req.songDir, req.songFile), () =>
     applyLocked(req, deps),
   );
 
@@ -458,8 +452,7 @@ const applyLocked = async (
   req: ApplyRequest,
   deps: ApplyDeps,
 ): Promise<ApplyResult> => {
-  const { root, songDir } = req;
-  const songFile = req.songFile ?? SONG_FILE;
+  const { root, songDir, songFile } = req;
   if (!isSongFileName(songFile)) throw new Error(`Not a song file name: ${songFile}`);
   const songPath = join(songDir, songFile);
   const localBytes = await readFile(songPath);
@@ -518,8 +511,7 @@ const applyLocked = async (
   };
   const entry: ApplyJournalEntry = {
     songDir,
-    // song.txt stays unnamed, as in journals from before #56.
-    ...(songFile === SONG_FILE ? {} : { songFile }),
+    songFile,
     step: "started",
     artist: req.artist,
     title: req.title,
@@ -633,7 +625,7 @@ const journalFiles = async (songDir: string, songFile: string, names: string[]) 
  */
 const rollBackStarted = async (root: string, entry: ApplyJournalEntry) => {
   const { songDir } = entry;
-  const songFile = songFileOf(entry);
+  const songFile = entry.songFile;
   const songPath = join(songDir, songFile);
   const copyPath = join(songDir, entry.oldCopy);
   const copy = await readOrNull(copyPath);
@@ -676,7 +668,7 @@ const findTextOp = async (
   entry: ApplyJournalEntry,
   relDir: string,
 ): Promise<string | null> => {
-  const origin = `${relDir}/${songFileOf(entry)}`.toLowerCase();
+  const origin = `${relDir}/${entry.songFile}`.toLowerCase();
   for (const op of [...(await listTrash(root))].reverse()) {
     const [item] = op.items;
     if (op.reason !== "usdbText" || op.items.length !== 1 || !item) continue;
@@ -719,7 +711,7 @@ const finishWritten = async (
   const { songDir } = entry;
   const relDir = relDirOf(root, songDir);
   const trashOpIds = [...(entry.trashOpIds ?? [])];
-  const songFile = songFileOf(entry);
+  const songFile = entry.songFile;
   const ctx: Moved = {
     root,
     song: { artist: entry.artist, title: entry.title, relDir },
@@ -829,7 +821,7 @@ export const recoverJournal = async (
     const real = { ...entry, songDir: found.songDir };
     try {
       const { outcome, trashOpIds } = await serializeFile(
-        join(entry.songDir, songFileOf(entry)),
+        join(entry.songDir, entry.songFile),
         async () =>
           entry.step === "written"
             ? finishWritten(root, real, (trashOpIds) =>
@@ -843,7 +835,7 @@ export const recoverJournal = async (
       const present = new Set((await listTrash(root)).map((o) => o.id));
       settled.push({
         songDir: found.songDir,
-        songFile: songFileOf(entry),
+        songFile: entry.songFile,
         root,
         apiId: entry.snapshot.apiId,
         outcome,
@@ -873,8 +865,8 @@ export const undoUsdbApply = (
   entry: UsdbAppliedEntry,
   fs?: TrashFs,
 ): Promise<"undone" | "changedSince"> =>
-  serializeFile(join(songDir, entry.songFile ?? SONG_FILE), async () => {
-    const songFile = entry.songFile ?? SONG_FILE;
+  serializeFile(join(songDir, entry.songFile), async () => {
+    const { songFile } = entry;
     const songPath = join(songDir, songFile);
     const current = await readOrNull(songPath);
     if (!current || revisionOf(current) !== entry.writtenRevision)

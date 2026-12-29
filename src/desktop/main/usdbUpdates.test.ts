@@ -367,13 +367,13 @@ describe("usdbUpdates run", () => {
     expect(JSON.parse(await readFile(join(b.songDir, "usdbSource.json"), "utf8")).apiId).toBe(2);
   });
 
-  test("an applied song.txt is logged without a file name, as before (#56)", async () => {
+  test("an applied song.txt is logged with its name (#56)", async () => {
     const a = await withBase(await addSong(1));
     const u = make([a], new Map([[1, remoteOf({ genre: "Rock" })]]));
     await u.start({ scope: "all", autoApply: true });
     expect(applies[0]!.songFile).toBe("song.txt");
     const [logged] = await loadApplied(files().applied);
-    expect(logged && "songFile" in logged).toBe(false);
+    expect(logged?.songFile).toBe("song.txt");
   });
 
   test("a folder with two song files is unavailable (#56)", async () => {
@@ -910,6 +910,7 @@ describe("usdbUpdates manual actions", () => {
       rootId: "r1",
       writtenRevision: "w2",
       baselineBefore: null,
+      songFile: "song.txt",
     });
     await u.logRecovered([entry(a, "finished"), entry(b, "finished"), entry(a, "conflict"), entry(b, "rolledBack")]);
     const log = await loadApplied(files().applied);

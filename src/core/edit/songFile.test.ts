@@ -9,7 +9,7 @@ import { markChecked, type NotePatch, shiftFrom, updateNote } from "./noteEdits.
 import { SYNC_HINTS_FILE } from "./syncHints.ts";
 import { type SongTxt, type Track, withTrack } from "./songTxt.ts";
 import {
-  BACKUP_FILE,
+  backupFileOf,
   decodeSongBytes,
   encodeSongText,
   loadSongForEdit,
@@ -19,6 +19,8 @@ import {
   SONG_FILE,
   saveEditedSong,
 } from "./songFile.ts";
+
+const BACKUP = backupFileOf(SONG_FILE);
 
 const TXT = "#TITLE:Lied\n#ARTIST:Wer\n#MP3:audio.mp3\n#BPM:300\n#GAP:0\n: 0 4 5 Hal\n: 4 4 7 lo\nE\n";
 
@@ -109,7 +111,7 @@ describe("saveEditedSong", () => {
       saveEditedSong(dir, neu, geladen.revision),
     );
     expect(await readFile(join(dir, SONG_FILE), "utf8")).toContain(": 0 4 9 Hal");
-    expect(await readFile(join(dir, BACKUP_FILE), "utf8")).toBe(TXT);
+    expect(await readFile(join(dir, BACKUP), "utf8")).toBe(TXT);
     expect((await lade()).revision).toBe(revision);
   });
 
@@ -120,7 +122,7 @@ describe("saveEditedSong", () => {
       Effect.either(saveEditedSong(dir, geladen.song, geladen.revision)),
     );
     expect(Either.isLeft(e) && e.left).toEqual({ code: "changedOnDisk" });
-    expect(existsSync(join(dir, BACKUP_FILE))).toBe(false);
+    expect(existsSync(join(dir, BACKUP))).toBe(false);
   });
 
   it("wandelt Windows-1252 in UTF-8 mit BOM und entfernt #ENCODING", async () => {
@@ -149,7 +151,7 @@ describe("saveEditedSong", () => {
     await Effect.runPromise(
       saveEditedSong(dir, aendere(geladen.song, 0, { pitch: 2 }), geladen.revision),
     );
-    expect(await readFile(join(dir, BACKUP_FILE), "utf8")).toBe(TXT);
+    expect(await readFile(join(dir, BACKUP), "utf8")).toBe(TXT);
   });
 
   it("entfernt #ENCODING:CP1252 auch bei einer reinen ASCII-Datei", async () => {
@@ -265,7 +267,7 @@ describe("resolveSongFile (#56)", () => {
     expect(await readFile(join(dir, NAMED), "utf8")).toContain(": 0 4 9 Hal");
     expect(await readFile(join(dir, `${NAMED}.bak`), "utf8")).toBe(TXT);
     expect(existsSync(join(dir, SONG_FILE))).toBe(false);
-    expect(existsSync(join(dir, BACKUP_FILE))).toBe(false);
+    expect(existsSync(join(dir, BACKUP))).toBe(false);
   });
 });
 

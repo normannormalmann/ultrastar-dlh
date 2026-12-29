@@ -1012,9 +1012,8 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       await usdbStartup;
       return usdbUpdates().undo(key);
     },
-    // trash:list without a payload covers every online root.
-    "trash:list": async (request?: { rootId: string }) =>
-      trash.list(request?.rootId),
+    "trash:list": async (request: { rootId: string }) =>
+      trash.list(request.rootId),
     // Not before the journal recovery: it may still move files in or out.
     "trash:restore": async (request: { rootId: string; opIds: string[] }) => {
       await usdbStartup;

@@ -30,21 +30,10 @@ export const createTrashIpc = (deps: TrashIpcDeps) => {
     return real;
   };
 
-  /**
-   * One root's trash, or that of every online root when rootId is
-   * undefined. A root that went offline since the last load is left out of
-   * the full list (and refused when named).
-   */
-  const list = async (rootId?: string): Promise<TrashRootList[]> => {
-    if (rootId !== undefined)
-      return [{ rootId, ops: await listTrash(await rootPath(rootId)) }];
-    const lists: TrashRootList[] = [];
-    for (const root of deps.onlineRoots()) {
-      const real = await realpath(root.path).catch(() => null);
-      if (real) lists.push({ rootId: root.id, ops: await listTrash(real) });
-    }
-    return lists;
-  };
+  /** One root's trash; a root that went offline since the last load is refused. */
+  const list = async (rootId: string): Promise<TrashRootList[]> => [
+    { rootId, ops: await listTrash(await rootPath(rootId)) },
+  ];
 
   /**
    * Restores op by op. A blocked op (an origin is taken) and a failed one

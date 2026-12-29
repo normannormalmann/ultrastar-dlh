@@ -57,6 +57,7 @@ const applied = (
   auto: true,
   trashOpIds: [`op-${apiId}`],
   rootId: "root",
+  songFile: "song.txt",
   writtenRevision: "new",
   baselineBefore: null,
   ...extra,

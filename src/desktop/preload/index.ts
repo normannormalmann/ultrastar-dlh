@@ -39,8 +39,7 @@ const api: UltrastarApi = {
   usdbUpdatesKeepLocal: (keys) =>
     ipcRenderer.invoke("usdbUpdates:keepLocal", keys),
   usdbUpdatesUndo: (key) => ipcRenderer.invoke("usdbUpdates:undo", key),
-  trashList: (rootId) =>
-    ipcRenderer.invoke("trash:list", rootId === undefined ? undefined : { rootId }),
+  trashList: (rootId) => ipcRenderer.invoke("trash:list", { rootId }),
   trashRestore: (rootId, opIds) =>
     ipcRenderer.invoke("trash:restore", { rootId, opIds }),
   trashDelete: (rootId, opIds) =>
