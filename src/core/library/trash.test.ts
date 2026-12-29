@@ -623,7 +623,7 @@ test("moveToTrash refuses a file reached through a linked folder", async () => {
 
 test.each([
   ["EBUSY", "US_ERR:fileLocked"],
-  ["EACCES", "EACCES"],
+  ["EACCES", "US_ERR:trashAccessDenied"],
 ])("a delete failing with %s keeps the index in step with the disk", async (code, message) => {
   const { root, dir } = await library();
   const first = await moveToTrash(root, { reason: "usdbText", song }, [
@@ -688,4 +688,18 @@ test("restoreTrashOver is blocked when the origin is not a file, and a failed co
   await rm(songPath);
   expect(await restoreTrashOver(root, op.id)).toEqual({ restored: 0, blocked: ["A - T/song.txt"] });
   expect((await listTrash(root)).map((o) => o.id)).toEqual([op.id]);
+});
+
+test("a denied access on restore and on delete is reported the same way", async () => {
+  const { root, dir } = await library();
+  const op = await moveToTrash(root, { reason: "usdbMedia", song }, [join(dir, "audio.mp3")]);
+  const denied = async () => {
+    throw Object.assign(new Error("denied"), { code: "EACCES" });
+  };
+  await expect(restoreTrash(root, op.id, { rename: denied, place: denied })).rejects.toThrow(
+    "US_ERR:trashAccessDenied",
+  );
+  await expect(deleteTrash(root, [op.id], { removeDir: denied })).rejects.toThrow(
+    "US_ERR:trashAccessDenied",
+  );
 });

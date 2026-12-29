@@ -5,14 +5,31 @@
 
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { codedError } from "../codedError.ts";
 
 /** The errno code of a file-system error ("ENOENT", ...), if any. */
 export const errnoCode = (error: unknown): string | undefined =>
   (error as NodeJS.ErrnoException | null | undefined)?.code;
 
-/** True for the errnos of a file another program holds open (Windows) or may not be changed. */
+/**
+ * True for the errnos of a file another program holds open: EBUSY, and
+ * EPERM, which Windows reports for a rename or delete of an open file.
+ * EACCES (no permission) is not a lock (codeFsError).
+ */
 export const isLockError = (error: unknown): boolean =>
-  ["EBUSY", "EPERM", "EACCES"].includes(errnoCode(error) ?? "");
+  ["EBUSY", "EPERM"].includes(errnoCode(error) ?? "");
+
+/**
+ * The one mapping of a file-system error for the user: a busy file is
+ * `fileLocked`, a denied access `trashAccessDenied`; anything else is
+ * returned as it is.
+ */
+export const codeFsError = (error: unknown): unknown =>
+  errnoCode(error) === "EACCES"
+    ? codedError("trashAccessDenied")
+    : isLockError(error)
+      ? codedError("fileLocked")
+      : error;
 
 /** True if a regular file (not a link) is at `path`. */
 export const isFile = (path: string): Promise<boolean> =>

@@ -50,8 +50,8 @@ import {
   serializeFile,
 } from "../storage/atomicFile.ts";
 import {
+  codeFsError,
   isFile,
-  isLockError,
   readOrNull,
   relativeSlashed,
   samePath,
@@ -530,7 +530,7 @@ const applyLocked = async (
       await atomicWrite(copyPath, localBytes);
       await atomicWrite(songPath, newBytes);
     } catch (error) {
-      throw isLockError(error) ? codedError("fileLocked") : error;
+      throw codeFsError(error);
     }
     await putEntry(deps.journalFile, { ...entry, step: "written" });
   } catch (error) {

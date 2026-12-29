@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  codeFsError,
   errnoCode,
   isFile,
   isFree,
@@ -43,6 +44,16 @@ test("errno helpers", () => {
   expect(errnoCode(null)).toBeUndefined();
   expect(isLockError(error)).toBe(true);
   expect(isLockError(Object.assign(new Error("x"), { code: "ENOENT" }))).toBe(false);
+  expect(isLockError(Object.assign(new Error("x"), { code: "EACCES" }))).toBe(false);
+});
+
+test("codeFsError: busy is fileLocked, a denied access is trashAccessDenied, the rest stays", () => {
+  const errno = (code: string) => Object.assign(new Error(code), { code });
+  expect((codeFsError(errno("EBUSY")) as Error).message).toBe("US_ERR:fileLocked");
+  expect((codeFsError(errno("EPERM")) as Error).message).toBe("US_ERR:fileLocked");
+  expect((codeFsError(errno("EACCES")) as Error).message).toBe("US_ERR:trashAccessDenied");
+  const other = errno("ENOENT");
+  expect(codeFsError(other)).toBe(other);
 });
 
 test("relativeSlashed and samePath", () => {

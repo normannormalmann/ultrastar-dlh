@@ -49,7 +49,6 @@ export const APP_ERROR_CODES = [
   // App trash (trashIpc.ts).
   "libraryRootOffline",
   "trashRestoreFailed",
-  "trashAccessDenied",
   // Library folders (Settings).
   "nested",
   "duplicate",

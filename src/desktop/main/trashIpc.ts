@@ -8,7 +8,7 @@ import { realpath } from "node:fs/promises";
 import type { LibraryRoot } from "../../core/library/libraryRoots.ts";
 import { deleteTrash, listTrash } from "../../core/library/trash.ts";
 import { restoreVideoGapFix } from "../../core/library/videoGapFix.ts";
-import { errnoCode, isLockError } from "../../core/storage/fsUtil.ts";
+import { codeFsError } from "../../core/storage/fsUtil.ts";
 import { CodedError, errorCodeOf } from "../shared/appErrors.ts";
 import type {
   TrashRestoreResult,
@@ -26,12 +26,7 @@ export type TrashIpcDeps = {
  * A raw file-system error of a whole trash call as a code: a denied access
  * and a busy file are told apart; anything else passes as it is.
  */
-export const codeTrashError = (error: unknown): unknown =>
-  errnoCode(error) === "EACCES"
-    ? new CodedError("trashAccessDenied")
-    : isLockError(error)
-      ? new CodedError("fileLocked")
-      : error;
+export const codeTrashError = (error: unknown): unknown => codeFsError(error);
 
 export const createTrashIpc = (deps: TrashIpcDeps) => {
   /** Real path of an online root; "libraryRootOffline" otherwise. */

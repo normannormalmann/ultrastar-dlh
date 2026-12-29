@@ -24,6 +24,7 @@ export const CORE_ERROR_CODES = [
   "usdbRollbackIncomplete",
   "usdbMediaShared",
   "usdbSongUnavailable",
+  "trashAccessDenied",
 ] as const;
 
 export type CoreErrorCode = (typeof CORE_ERROR_CODES)[number];

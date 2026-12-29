@@ -29,7 +29,6 @@ import {
   unlink,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
-import { codedError } from "../codedError.ts";
 import {
   atomicWrite,
   readJsonArray,
@@ -39,7 +38,7 @@ import {
   errnoCode,
   isFile,
   isFree,
-  isLockError,
+  codeFsError,
   lstatOrNull,
   relativeSlashed,
 } from "../storage/fsUtil.ts";
@@ -439,7 +438,7 @@ export const moveToTrash = async (
         result: undefined,
       }));
       if (stranded.length === 0) await dropEmptyOpDir(root, id);
-      throw isLockError(error) ? codedError("fileLocked") : error;
+      throw codeFsError(error);
     }
     await updateIndex(root, async (ops) => ({
       ops: ops.map((o) => (o.id === id ? { ...o, status: "done" as const } : o)),
@@ -495,7 +494,7 @@ export const restoreTrash = (
           await fs.rename(abs(root, done.from), abs(root, done.stored)).catch(() => {});
         if (errnoCode(error) === "EEXIST")
           return { ops, result: { restored: 0, blocked: [item.from] } };
-        throw isLockError(error) ? codedError("fileLocked") : error;
+        throw codeFsError(error);
       }
     }
     await removeOpFiles(root, op, foreign, removeTree);
@@ -557,7 +556,7 @@ export const restoreTrashOver = (
     try {
       await replace(stored, origin);
     } catch (error) {
-      throw isLockError(error) ? codedError("fileLocked") : error;
+      throw codeFsError(error);
     }
     await removeOpFiles(root, op, foreign, removeTree);
     return {
@@ -580,8 +579,8 @@ const leftover = async (root: string, op: StoredOp): Promise<StoredOp | null> =>
  * Deletes the chosen finished operations for good, or all of them. Crash
  * leftovers are settled first, so their files go back instead of away.
  * A failing operation does not stop the others: the index is written for
- * what really happened, then the first failure is thrown (`fileLocked` for
- * a busy file; a denied access stays as it is, to be told apart).
+ * what really happened, then the first failure is thrown, coded as every
+ * trash call codes it (codeFsError: `fileLocked`, `trashAccessDenied`).
  */
 export const deleteTrash = async (
   root: string,
@@ -613,7 +612,5 @@ export const deleteTrash = async (
   });
   if (!failure) return;
   const { error } = failure;
-  throw isLockError(error) && errnoCode(error) !== "EACCES"
-    ? codedError("fileLocked")
-    : error;
+  throw codeFsError(error);
 };
