@@ -1,5 +1,8 @@
-import type { UsdbUpdate } from "../../core/library/usdbUpdates.ts";
-import type { UsdbResult } from "../../core/library/usdbStore.ts";
+import type {
+  UsdbAppliedEntry,
+  UsdbResult,
+} from "../../core/library/usdbStore.ts";
+import type { TrashOp } from "../../core/library/trash.ts";
 import type { StemPlanProgress } from "../../core/library/stemRun.ts";
 import type { OriginalPitch } from "../../core/edit/originalVocal.ts";
 import type {
@@ -286,8 +289,6 @@ export const INVOKE_CHANNELS = [
   "app:getInitialState",
   "app:getEventState",
   "library:inspect",
-  "library:usdbCheck",
-  "library:usdbApply",
   "library:forgetEntry",
   "library:forgetDuplicates",
   "library:fixOverlaps",
@@ -339,6 +340,7 @@ export const INVOKE_CHANNELS = [
   "update:download",
   "update:install",
   "editor:load",
+  "editor:close",
   "editor:save",
   "editor:analyze",
   "editor:cancelAnalysis",
@@ -348,6 +350,17 @@ export const INVOKE_CHANNELS = [
   "stems:cancel",
   "melodymania:status",
   "melodymania:installMod",
+  "usdbUpdates:start",
+  "usdbUpdates:cancel",
+  "usdbUpdates:list",
+  "usdbUpdates:applied",
+  "usdbUpdates:detail",
+  "usdbUpdates:apply",
+  "usdbUpdates:keepLocal",
+  "usdbUpdates:undo",
+  "trash:list",
+  "trash:restore",
+  "trash:delete",
 ] as const;
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[number];
 
@@ -393,6 +406,7 @@ export const EVENT_CHANNELS = [
   "event:stemsFinished",
   "event:usdbUpdatesProgress",
   "event:usdbUpdatesChanged",
+  "event:trashChanged",
 ] as const;
 export type EventChannel = (typeof EVENT_CHANNELS)[number];
 
@@ -441,6 +455,38 @@ export type EventPayloads = {
   "event:usdbUpdatesProgress": UsdbUpdatesProgress | null;
   /** The result list changed; the renderer asks for it again. */
   "event:usdbUpdatesChanged": null;
+  /** The app trash of some library root changed; the renderer asks again. */
+  "event:trashChanged": null;
+};
+
+/** What usdbUpdates:start takes. */
+export type UsdbUpdatesStartRequest = {
+  /** "all" or the songDirs of the filtered list. */
+  scope: "all" | string[];
+  /** Take unambiguous updates over by itself; off: a report only. */
+  autoApply: boolean;
+  /** Check every song in scope, not only those due (30-day rule). */
+  recheck?: boolean;
+};
+
+/** The three texts of one listed update, fetched fresh from USDB. */
+export type UsdbUpdateDetail = {
+  baseText?: string;
+  localText: string;
+  proposedText: string;
+};
+
+/** The finished trash operations of one online library root. */
+export type TrashRootList = { rootId: string; ops: TrashOp[] };
+
+/** What trash:restore did with one operation. */
+export type TrashRestoreResult = {
+  opId: string;
+  restored: number;
+  /** Origins (root-relative) already taken: nothing of the op was moved. */
+  blocked: string[];
+  /** Error code when the restore failed outright (e.g. "fileLocked"). */
+  error?: string;
 };
 
 /** A stored check result as the update list shows it; no full texts. */
@@ -487,15 +533,35 @@ export type UltrastarApi = {
     channel: C,
   ) => Promise<EventPayloads[C] | undefined>;
   libraryInspect: () => Promise<LibraryReport>;
-  libraryUsdbCheck: (
-    songDir: string,
-  ) => Promise<UsdbUpdate & { proposedText?: string }>;
-  libraryUsdbApply: (request: {
-    songDir: string;
-    localRevision: string;
-    remoteRevision: string;
-    keepLocal?: boolean;
-  }) => Promise<void>;
+  /**
+   * Runs (or resumes) the USDB update check; resolves when the run has
+   * ended. Ignored while a run is active; rejects with "stemsRunning" or
+   * "usdbLoginRequired".
+   */
+  usdbUpdatesStart: (request: UsdbUpdatesStartRequest) => Promise<void>;
+  /** The request in flight may finish; then the run stops, its state kept. */
+  usdbUpdatesCancel: () => Promise<void>;
+  /** Stored results that are still open; no full texts. */
+  usdbUpdatesList: () => Promise<UsdbResultRow[]>;
+  /** The applied log, oldest first. */
+  usdbUpdatesApplied: () => Promise<UsdbAppliedEntry[]>;
+  /** Base, local and proposed text of one result key. */
+  usdbUpdatesDetail: (key: string) => Promise<UsdbUpdateDetail>;
+  /** Takes the listed updates over (result keys). */
+  usdbUpdatesApply: (keys: string[]) => Promise<UsdbBatchResult>;
+  /** Keeps the local files and stores USDB's version as the new baseline. */
+  usdbUpdatesKeepLocal: (keys: string[]) => Promise<UsdbBatchResult>;
+  /** Undoes the last apply of one result key, or of every song. */
+  usdbUpdatesUndo: (key: string | "all") => Promise<UsdbBatchResult>;
+  /** One library root's trash, or that of every online root. */
+  trashList: (rootId?: string) => Promise<TrashRootList[]>;
+  /** Puts operations back, one result per op; never over existing files. */
+  trashRestore: (
+    rootId: string,
+    opIds: string[],
+  ) => Promise<TrashRestoreResult[]>;
+  /** Deletes operations for good. */
+  trashDelete: (rootId: string, opIds: string[] | "all") => Promise<void>;
   searchPreview: (song: Song) => Promise<string>;
   search: (req: SearchRequest) => Promise<Page>;
   downloadSingle: (song: Song) => Promise<void>;
@@ -575,6 +641,11 @@ export type UltrastarApi = {
   genresCancel: () => Promise<void>;
   /** Opens song.txt in a library folder for the correction editor. */
   editorLoad: (songDir: string) => Promise<EditorLoadResult>;
+  /**
+   * The editor no longer shows this folder (closed or switched songs).
+   * Until then, the USDB update run leaves the song alone.
+   */
+  editorClose: (songDir: string) => Promise<void>;
   /** Writes it back; the first save keeps the original as song.txt.bak. */
   editorSave: (req: EditorSaveRequest) => Promise<EditorSaveResult>;
   /** Scans the configured library; read-only, also while a run is active. */

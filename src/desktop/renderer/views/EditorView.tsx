@@ -108,6 +108,9 @@ export const EditorView: FC<EditorViewProps> = ({
     });
     return () => {
       aktiv = false;
+      // Closed or switched to another song: the USDB update run may touch
+      // this folder again.
+      void window.ultrastar.editorClose(songDir).catch(() => {});
     };
   }, [songDir]);
 

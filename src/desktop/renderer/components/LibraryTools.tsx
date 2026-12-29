@@ -6,20 +6,13 @@ import {
   RefreshCw,
   Wrench,
 } from "lucide-react";
-import {
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useState } from "react";
 import type { ResolvedEntry } from "../../shared/ipcContract.ts";
 import type {
   LibraryIssue,
   LibraryReport,
   LibrarySong,
 } from "../../../core/library/inspect.ts";
-import type { UsdbUpdate } from "../../../core/library/usdbUpdates.ts";
 import { thrownErrorText } from "../errorText.ts";
 import { type Katalog, useT } from "../i18n/index.tsx";
 import { useIpcEvent } from "../hooks.ts";
@@ -35,7 +28,6 @@ import {
 } from "./issueGroups.ts";
 import { StemTools } from "./StemTools.tsx";
 
-type Update = UsdbUpdate & { proposedText?: string };
 
 /** One finding as a sentence in the UI language. */
 const issueText = (t: Katalog, issue: LibraryIssue): string =>
@@ -391,9 +383,12 @@ const SongDuplicates = ({
 };
 
 export const LibraryTools = ({
-  entries,
   usdbFilter,
 }: {
+  /**
+   * The (filtered) songs the USDB update check will cover; unused until
+   * the update panel moves in.
+   */
   entries: ResolvedEntry[];
   /** Narrows the songs the USDB update check covers. */
   usdbFilter?: ReactNode;
@@ -402,36 +397,16 @@ export const LibraryTools = ({
   const [report, setReport] = useState<LibraryReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [updates, setUpdates] = useState<Update[]>([]);
-  const [progress, setProgress] = useState<{
-    current: number;
-    total: number;
-  } | null>(null);
-  const [checking, setChecking] = useState(false);
   const [fixing, setFixing] = useState(false);
   const [redownloading, setRedownloading] = useState(false);
   const [fixResult, setFixResult] = useState<string | null>(null);
   const [redownloadResult, setRedownloadResult] = useState<string | null>(
     null,
   );
-  const [applying, setApplying] = useState<string | null>(null);
   const [forgetting, setForgetting] = useState(false);
   const [cleaned, setCleaned] = useState<number | null>(null);
   // Also true when the run was started before the view was left.
   const inspecting = useIpcEvent("event:inspectProgress", null) !== null;
-  const cancel = useRef(false);
-  useEffect(
-    () => () => {
-      cancel.current = true;
-    },
-    [],
-  );
-
-  // Offline folders cannot be checked; they would only show up as errors.
-  const usdbSongs = useMemo(
-    () => entries.filter((e) => e.apiId > 0 && !e.offline),
-    [entries],
-  );
 
   const inspect = async () => {
     setBusy(true);
@@ -446,33 +421,6 @@ export const LibraryTools = ({
     } finally {
       setBusy(false);
     }
-  };
-  const checkUpdates = async () => {
-    cancel.current = false;
-    setChecking(true);
-    setUpdates([]);
-    setError("");
-    const songs = usdbSongs;
-    setProgress({ current: 0, total: songs.length });
-    for (const [index, song] of songs.entries()) {
-      if (cancel.current) break;
-      try {
-        const result = await window.ultrastar.libraryUsdbCheck(song.songDir);
-        if (!cancel.current && result.status !== "current")
-          setUpdates((previous) => [...previous, result]);
-      } catch (e) {
-        if (!cancel.current)
-          setUpdates((previous) => [
-            ...previous,
-            { ...song, status: "error", message: thrownErrorText(t, e) },
-          ]);
-      }
-      if (cancel.current) break;
-      setProgress({ current: index + 1, total: songs.length });
-      // Keep a large archive from hammering USDB.
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-    setChecking(false);
   };
   // No confirmation: only the list entry goes, never a file.
   const forget = async (songDir: string) => {
@@ -587,26 +535,6 @@ export const LibraryTools = ({
     report?.issues.filter((issue) => issue.code === "duplicateEntry") ?? [];
   const issues =
     report?.issues.filter((issue) => issue.code !== "duplicateEntry") ?? [];
-  const apply = async (update: Update, keepLocal = false) => {
-    if (!update.localRevision || !update.remoteRevision) return;
-    setApplying(update.songDir);
-    setError("");
-    try {
-      await window.ultrastar.libraryUsdbApply({
-        songDir: update.songDir,
-        localRevision: update.localRevision,
-        remoteRevision: update.remoteRevision,
-        keepLocal,
-      });
-      setUpdates((previous) =>
-        previous.filter((item) => item.songDir !== update.songDir),
-      );
-    } catch (e) {
-      setError(thrownErrorText(t, e));
-    } finally {
-      setApplying(null);
-    }
-  };
   return (
     <section className="library-tools" aria-label={t.library.label}>
       <div className="row">
@@ -620,33 +548,7 @@ export const LibraryTools = ({
         </button>
         <InspectStatus />
       </div>
-      <div className="row">
-        {usdbFilter}
-        <button
-          type="button"
-          className="btn"
-          disabled={checking}
-          onClick={() => void checkUpdates()}
-        >
-          {t.library.checkUpdates(usdbSongs.length)}
-        </button>
-        {checking && (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              cancel.current = true;
-            }}
-          >
-            {t.library.stopCheck}
-          </button>
-        )}
-        {progress && (
-          <span role="status">
-            {t.library.usdbProgress(progress.current, progress.total, checking)}
-          </span>
-        )}
-      </div>
+      <div className="row">{usdbFilter}</div>
       <p className="muted">{t.library.scope}</p>
       {error && (
         <p role="alert" className="editor-error">
@@ -704,67 +606,6 @@ export const LibraryTools = ({
           )}
         </details>
       )}
-      {progress && !checking && updates.length === 0 && (
-        <p>{t.library.noUpdates}</p>
-      )}
-      {updates.map((update) => (
-        <details key={update.songDir}>
-          <summary>
-            {update.artist} – {update.title}:{" "}
-            {update.status === "available"
-              ? t.library.status.available
-              : update.status === "unknown"
-                ? t.library.status.unknown
-                : t.library.status.error}
-          </summary>
-          <p>{update.songDir}</p>
-          {update.message && <p>{update.message}</p>}
-          {update.baseText && (
-            <details>
-              <summary>{t.library.baseVersion}</summary>
-              <pre className="library-update-preview">{update.baseText}</pre>
-            </details>
-          )}
-          {update.localText && (
-            <details>
-              <summary>{t.library.localVersion}</summary>
-              <pre className="library-update-preview">{update.localText}</pre>
-            </details>
-          )}
-          {update.conflict && <p role="alert">{t.library.conflict}</p>}
-          {update.proposedText && (
-            <>
-              <p>
-                {update.status === "unknown"
-                  ? `${t.library.unknownBaseHint} `
-                  : ""}
-                {t.library.replaceHint}
-              </p>
-              <pre className="library-update-preview">
-                {update.proposedText}
-              </pre>
-              <button
-                type="button"
-                className="btn"
-                disabled={applying !== null}
-                onClick={() => void apply(update)}
-              >
-                {applying === update.songDir
-                  ? t.library.applying
-                  : t.library.apply}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                disabled={applying !== null}
-                onClick={() => void apply(update, true)}
-              >
-                {t.library.keepLocal}
-              </button>
-            </>
-          )}
-        </details>
-      ))}
       <StemTools />
     </section>
   );

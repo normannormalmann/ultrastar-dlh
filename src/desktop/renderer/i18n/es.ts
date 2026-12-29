@@ -780,8 +780,6 @@ export const es: Katalog = {
       previewBusy: "Ya se está cargando una vista previa.",
       previewNotFound: "No se encontró ninguna vista previa en YouTube.",
       usdbLoginRequired: "Inicia sesión primero en USDB.",
-      usdbUnknownSong: "No es una canción conocida de USDB.",
-      usdbCheckFirst: "Comprueba primero la versión actual de USDB.",
       nested: "Esta carpeta está dentro de una carpeta de la biblioteca o contiene una. Las canciones se contarían dos veces.",
       duplicate: "Esta carpeta ya está en la biblioteca.",
       lastRoot: "La última carpeta de la biblioteca no se puede quitar.",
@@ -821,6 +819,8 @@ export const es: Katalog = {
       editorOpen: "La canción está abierta en el editor. Cierra primero el editor.",
       stemsRunning: "Termina o cancela primero la separación de pistas.",
       usdbUpdatesRunning: "Termina o cancela primero la búsqueda de actualizaciones de USDB.",
+      libraryRootOffline: "Esta carpeta de la biblioteca no está accesible en este momento.",
+      trashRestoreFailed: "No se pudieron recuperar estos archivos de la papelera.",
       archiveImportBusy:
         "No se puede importar mientras haya descargas, una reparación o la búsqueda de géneros en curso. Espera e inténtalo de nuevo.",
       repairBusy:

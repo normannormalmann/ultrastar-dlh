@@ -20,9 +20,12 @@ import {
 import {
   creations,
   raeumeCoverWaisen,
+  recoverUsdbUpdates,
   registerIpcHandlers,
   stems,
+  usdbUpdates,
 } from "./ipc.ts";
+import { clearEditorOpen } from "./editor.ts";
 import { MEDIA_SCHEME, serveMedia } from "./editorMedia.ts";
 import { broadcast, initializeState, loadStartConfig, state } from "./state.ts";
 import { initUpdater } from "./updater.ts";
@@ -103,6 +106,8 @@ const createWindow = (): BrowserWindow => {
   });
 
   if (platz) win.once("ready-to-show", () => win.showInactive());
+  // A (re)loaded renderer shows no editor; a reload skips editor:close.
+  win.webContents.on("did-start-loading", clearEditorOpen);
 
   // Open external links in the system browser, not in the app window
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -156,7 +161,11 @@ if (primaryInstance)
     // Also before the window: it carries the UI language (see loadStartConfig).
     await loadStartConfig();
     createWindow();
-    void initializeState().then(() => {
+    const stateReady = initializeState();
+    // The USDB handlers wait for this; it runs even if the load failed, so
+    // they never wait forever (no online roots: nothing to recover).
+    void stateReady.then(recoverUsdbUpdates, recoverUsdbUpdates);
+    void stateReady.then(() => {
       // Spec: missing tools are installed automatically on first launch
       const { ytDlpAvailable, ffmpegAvailable } = state.status;
       if (
@@ -197,6 +206,9 @@ app.on("before-quit", (event) => {
     await Promise.all([
       creations.shutdown(),
       stems.shutdown(),
+      // Its state is written after every song; this lets the song in
+      // flight finish first.
+      usdbUpdates().shutdown(),
       shutdownVocalAnalysis(),
     ]);
     await flushWrites();

@@ -13,7 +13,7 @@ import type {
   EditorSaveResult,
   FixOverlapsResult,
 } from "../shared/ipcContract.ts";
-import { safeSongFile } from "../../core/library/inspect.ts";
+import { pathKey, safeSongFile } from "../../core/library/inspect.ts";
 import { fixSongOverlaps } from "../../core/library/fixOverlaps.ts";
 import {
   ORIGINAL_PITCH_FILE,
@@ -62,6 +62,61 @@ export const realSongDir = async (
   )
     ? ordner
     : null;
+};
+
+/**
+ * Folders the editor shows right now, as pathKey of the real folder and of
+ * the spelling the renderer used. The USDB update run leaves these alone.
+ */
+const openFolders: { real: string; asked: string }[] = [];
+/** Opens and closes resolve paths asynchronously; this keeps their order. */
+let openQueue: Promise<void> = Promise.resolve();
+
+const enqueue = (task: () => Promise<void>): Promise<void> => {
+  const run = openQueue.then(task, task);
+  openQueue = run.catch(() => {});
+  return run;
+};
+
+/** editor:load: the folder counts as open until markEditorClosed. */
+export const markEditorOpen = (
+  roots: readonly string[],
+  songDir: unknown,
+): Promise<void> =>
+  enqueue(async () => {
+    const real = await realSongDir(roots, songDir);
+    if (real === null) return;
+    const entry = { real: pathKey(real), asked: pathKey(songDir as string) };
+    if (!openFolders.some((f) => f.real === entry.real && f.asked === entry.asked))
+      openFolders.push(entry);
+  });
+
+/** editor:close: releases every record of that real folder. */
+export const markEditorClosed = (
+  roots: readonly string[],
+  songDir: unknown,
+): Promise<void> =>
+  enqueue(async () => {
+    const real = await realSongDir(roots, songDir);
+    const keys = new Set([
+      ...(real === null ? [] : [pathKey(real)]),
+      ...(typeof songDir === "string" && songDir !== "" ? [pathKey(songDir)] : []),
+    ]);
+    for (let i = openFolders.length - 1; i >= 0; i--) {
+      const f = openFolders[i] as (typeof openFolders)[number];
+      if (keys.has(f.real) || keys.has(f.asked)) openFolders.splice(i, 1);
+    }
+  });
+
+/** True while the editor shows this folder (either spelling). */
+export const isEditorOpen = (dir: string): boolean => {
+  const key = pathKey(dir);
+  return openFolders.some((f) => f.real === key || f.asked === key);
+};
+
+/** A fresh renderer has no editor open. */
+export const clearEditorOpen = (): void => {
+  openFolders.length = 0;
 };
 
 export const loadForEditor = async (

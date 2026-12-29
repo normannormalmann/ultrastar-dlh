@@ -791,8 +791,6 @@ export const de = {
       previewBusy: "Eine Vorschau wird bereits geladen.",
       previewNotFound: "Keine YouTube-Vorschau gefunden.",
       usdbLoginRequired: "Bitte zuerst bei USDB anmelden.",
-      usdbUnknownSong: "Kein bekannter USDB-Song.",
-      usdbCheckFirst: "Bitte zuerst die aktuelle USDB-Fassung prüfen.",
       nested: "Dieser Ordner liegt in einem Bibliotheksordner oder enthält einen. Songs würden sonst doppelt gezählt.",
       duplicate: "Dieser Ordner ist schon in der Bibliothek.",
       lastRoot: "Der letzte Bibliotheksordner lässt sich nicht entfernen.",
@@ -833,6 +831,8 @@ export const de = {
       editorOpen: "Der Song ist im Editor geöffnet. Bitte den Editor zuerst schließen.",
       stemsRunning: "Bitte zuerst das Trennen der Spuren abschließen oder abbrechen.",
       usdbUpdatesRunning: "Bitte zuerst die Suche nach USDB-Updates abschließen oder abbrechen.",
+      libraryRootOffline: "Dieser Bibliotheksordner ist gerade nicht erreichbar.",
+      trashRestoreFailed: "Diese Dateien ließen sich nicht aus dem Papierkorb zurückholen.",
       archiveImportBusy:
         "Import nicht möglich, während Downloads, eine Reparatur oder Genre-Anreicherung laufen. Bitte warten und erneut versuchen.",
       repairBusy:

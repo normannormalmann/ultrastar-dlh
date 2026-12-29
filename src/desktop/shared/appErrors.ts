@@ -35,8 +35,6 @@ export const APP_ERROR_CODES = [
   "previewBusy",
   "previewNotFound",
   "usdbLoginRequired",
-  "usdbUnknownSong",
-  "usdbCheckFirst",
   "melodyManiaMissing",
   // USDB update run (usdbUpdates.ts).
   "usdbRemoteUnreadable",
@@ -46,6 +44,9 @@ export const APP_ERROR_CODES = [
   "editorOpen",
   "stemsRunning",
   "usdbUpdatesRunning",
+  // App trash (trashIpc.ts).
+  "libraryRootOffline",
+  "trashRestoreFailed",
   // Library folders (Settings).
   "nested",
   "duplicate",

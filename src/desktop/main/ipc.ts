@@ -13,11 +13,17 @@ import {
   safeSongFile,
   pathKey,
 } from "../../core/library/inspect.ts";
+import { getLyricsById } from "../../core/api/usdb/lyrics.ts";
+import { downloadYoutubeVideoWithProgress } from "../../core/api/youtube/download.ts";
+import { probeDurationStandard } from "../../core/create/media.ts";
 import {
-  checkUsdbSong,
-  applyUsdbCandidate,
-  type UsdbCandidate,
-} from "../../core/library/usdbUpdates.ts";
+  applyUsdbUpdate,
+  recoverJournal,
+  undoUsdbApply,
+} from "../../core/library/usdbApply.ts";
+import { compactResults } from "../../core/library/usdbStore.ts";
+import { createTrashIpc } from "./trashIpc.ts";
+import { createUsdbUpdates } from "./usdbUpdates.ts";
 import { stableHash } from "../../core/download/repairSongs.ts";
 import { Effect } from "effect";
 import { app, dialog, type IpcMain, shell } from "electron";
@@ -32,6 +38,7 @@ import type {
   InvokeChannel,
   EventChannel,
   SearchRequest,
+  UsdbUpdatesStartRequest,
 } from "../shared/ipcContract.ts";
 import { scanAndRepairVideos } from "../../core/download/repairSongs.ts";
 import { importArchive } from "../../core/download/importArchive.ts";
@@ -124,7 +131,10 @@ import type { EditorSaveRequest, Song } from "../shared/ipcContract.ts";
 import { CodedError } from "../shared/appErrors.ts";
 import {
   fixOverlapsInLibrary,
+  isEditorOpen,
   loadForEditor,
+  markEditorClosed,
+  markEditorOpen,
   saveFromEditor,
   realSongDir,
 } from "./editor.ts";
@@ -145,7 +155,6 @@ const useChosenDir = (path: string): string => {
   chosenDirs.delete(key);
   return chosen;
 };
-const usdbCandidates = new Map<string, UsdbCandidate>();
 let previewPending: Promise<string> | null = null;
 
 let repairRunning = false;
@@ -283,6 +292,140 @@ export const stems = createStems({
 });
 state.onLibraryReload(() => stems.forgetPlan());
 
+const userDataFile = (name: string): string =>
+  join(app.getPath("userData"), name);
+
+/** The USDB update run's files in userData (spec, point 9). */
+const usdbFiles = () => ({
+  results: userDataFile("usdbUpdates.jsonl"),
+  applied: userDataFile("usdbApplied.jsonl"),
+  run: userDataFile("usdbRun.json"),
+  journal: userDataFile("usdbJournal.json"),
+});
+
+const trashChanged = (): void => broadcast("event:trashChanged", null);
+
+/** USDB links may be a bare video id, like in downloadSong. */
+const youtubeUrlOf = (link: string): string =>
+  /^(https?:)?\/\//.test(link) ? link : `https://youtu.be/${link}`;
+
+const freeBytes = async (dir: string): Promise<number | null> => {
+  try {
+    const { statfs } = await import("node:fs/promises");
+    const s = await statfs(dir);
+    return s.bavail * s.bsize;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The wired USDB update run: the session cookie and USDB client of the
+ * rest of the app, the yt-dlp download of a song download, the journal
+ * and logs in userData. Every apply and undo may change a root's trash.
+ * Built on first use: index.ts sets the userData path only after this
+ * module has been loaded.
+ */
+const wireUsdbUpdates = () =>
+  createUsdbUpdates({
+    entries: () => state.downloaded,
+    rootPath: (rootId) =>
+      state.onlineRootList.find((root) => root.id === rootId)?.path ?? null,
+    resolveDir: (songDir) => realSongDir(state.onlineRootPaths(), songDir),
+    cookie: () => state.cookie || null,
+    fetchLyrics: (apiId, cookie) =>
+      Effect.runPromise(getLyricsById(apiId, cookie)),
+    fetchLinks: (apiId, cookie) =>
+      Effect.runPromise(getYoutubeLinksById(apiId, cookie)),
+    apply: async (req) => {
+      try {
+        return await applyUsdbUpdate(req, {
+          downloadVideo: (link, target, signal) =>
+            Effect.runPromise(
+              downloadYoutubeVideoWithProgress(
+                youtubeUrlOf(link),
+                target,
+                () => {},
+                state.browser,
+                state.videoQuality,
+                signal,
+              ),
+            ),
+          probeDuration: probeDurationStandard,
+          freeBytes,
+          journalFile: usdbFiles().journal,
+        });
+      } finally {
+        trashChanged();
+      }
+    },
+    undo: async (...args) => {
+      try {
+        return await undoUsdbApply(...args);
+      } finally {
+        trashChanged();
+      }
+    },
+    files: usdbFiles(),
+    stemsRunning: () => stems.isRunning(),
+    editorOpen: isEditorOpen,
+    onEntryChanged: async (songDir, change) => {
+      const key = pathKey(songDir);
+      const entry = state.downloaded.find((e) => pathKey(e.songDir) === key);
+      if (!entry) return;
+      const { offline: _offline, missing: _missing, ...stored } = entry;
+      await state.upsertDownloaded({ ...stored, ...change });
+    },
+    broadcast,
+  });
+let wiredUsdbUpdates: ReturnType<typeof wireUsdbUpdates> | null = null;
+export const usdbUpdates = (): ReturnType<typeof wireUsdbUpdates> =>
+  (wiredUsdbUpdates ??= wireUsdbUpdates());
+
+let releaseUsdbStartup!: () => void;
+/** Settles once the journal recovery at start is through (or failed). */
+const usdbStartup = new Promise<void>((resolve) => {
+  releaseUsdbStartup = resolve;
+});
+
+/**
+ * At app start, once the library roots are known and before any USDB run
+ * or manual action: finishes or rolls back applies a crash interrupted,
+ * logs the finished ones as undoable, and compacts the result log. Every
+ * failure is logged only; startup goes on.
+ */
+export const recoverUsdbUpdates = async (): Promise<void> => {
+  try {
+    const files = usdbFiles();
+    try {
+      const recovered = await recoverJournal(
+        files.journal,
+        state.onlineRootPaths(),
+      );
+      for (const entry of recovered)
+        if (entry.outcome !== "finished")
+          console.warn(
+            `USDB journal: ${entry.outcome} for ${entry.songDir}`,
+          );
+      await usdbUpdates().logRecovered(recovered);
+      if (recovered.length > 0) trashChanged();
+    } catch (error) {
+      console.error("USDB journal recovery failed", error);
+    }
+    await compactResults(files.results).catch((error: unknown) => {
+      console.error("Compacting the USDB results failed", error);
+    });
+  } finally {
+    releaseUsdbStartup();
+  }
+};
+
+/** The app trash per library root, see trashIpc.ts. */
+const trash = createTrashIpc({
+  onlineRoots: () => state.onlineRootList,
+  changed: trashChanged,
+});
+
 // biome-ignore lint/suspicious/noExplicitAny: central IPC boundary, types are per-channel in the contract
 export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
   {
@@ -379,69 +522,6 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       } finally {
         previewPending = null;
       }
-    },
-    "library:usdbCheck": async (songDir: string) => {
-      if (!state.cookie) throw new CodedError("usdbLoginRequired");
-      const entry = state.downloaded.find(
-        (e) => pathKey(e.songDir) === pathKey(songDir),
-      );
-      const folder = await realSongDir(state.onlineRootPaths(), songDir);
-      if (
-        !entry ||
-        entry.apiId <= 0 ||
-        !folder ||
-        !(await safeSongFile(folder, "song.txt"))
-      )
-        throw new CodedError("usdbUnknownSong");
-      const result = await Effect.runPromise(
-        checkUsdbSong(folder, entry.apiId, state.cookie),
-      );
-      if (result.changed !== false)
-        usdbCandidates.set(folder, result.candidate);
-      else usdbCandidates.delete(folder);
-      return {
-        songDir,
-        artist: entry.artist,
-        title: entry.title,
-        status:
-          result.changed === null
-            ? "unknown"
-            : result.changed
-              ? "available"
-              : "current",
-        localRevision: result.candidate.localRevision,
-        remoteRevision: result.candidate.remoteRevision,
-        localChanged: result.localChanged,
-        conflict: result.conflict,
-        localText: result.changed === false ? undefined : result.localText,
-        baseText: result.changed === false ? undefined : result.baseText,
-        proposedText:
-          result.changed === false ? undefined : result.candidate.text,
-      };
-    },
-    "library:usdbApply": async (request: {
-      songDir: string;
-      localRevision: string;
-      remoteRevision: string;
-      keepLocal?: boolean;
-    }) => {
-      const folder = await realSongDir(
-        state.onlineRootPaths(),
-        request.songDir,
-      );
-      const candidate = folder ? usdbCandidates.get(folder) : null;
-      if (
-        !folder ||
-        !candidate ||
-        candidate.localRevision !== request.localRevision ||
-        candidate.remoteRevision !== request.remoteRevision ||
-        !(await safeSongFile(folder, "song.txt"))
-      )
-        throw new CodedError("usdbCheckFirst");
-      await Effect.runPromise(
-        applyUsdbCandidate(folder, candidate, request.keepLocal),
-      );
-      usdbCandidates.delete(folder);
     },
     "app:getInitialState": async (): Promise<InitialState> => ({
       config: state.config,
@@ -839,18 +919,57 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     "update:check": async () => checkForUpdate(),
     "update:download": async () => downloadUpdate(),
     "update:install": async () => installUpdate(),
-    "editor:load": async (songDir: unknown) =>
-      loadForEditor(state.onlineRootPaths(), songDir),
+    "editor:load": async (songDir: unknown) => {
+      await markEditorOpen(state.onlineRootPaths(), songDir);
+      return loadForEditor(state.onlineRootPaths(), songDir);
+    },
+    "editor:close": async (songDir: string) =>
+      markEditorClosed(state.onlineRootPaths(), songDir),
     "editor:save": async (req: EditorSaveRequest) =>
       saveFromEditor(state.onlineRootPaths(), req),
     "stems:plan": async () => stems.plan(),
     "stems:lastPlan": async () => stems.lastPlan(),
-    "stems:start": async () => stems.start(),
+    // Both runs write song.txt; neither starts while the other runs.
+    "stems:start": async () => {
+      if (usdbUpdates().isRunning()) throw new CodedError("usdbUpdatesRunning");
+      return stems.start();
+    },
     "stems:cancel": async () => {
       stems.cancel();
     },
     "melodymania:status": async () => melodyManiaStatus(),
     "melodymania:installMod": async () => melodyManiaInstallMod(),
+    "usdbUpdates:start": async (request: UsdbUpdatesStartRequest) => {
+      await usdbStartup;
+      return usdbUpdates().start(request);
+    },
+    "usdbUpdates:cancel": async () => {
+      usdbUpdates().cancel();
+    },
+    "usdbUpdates:list": async () => usdbUpdates().list(),
+    "usdbUpdates:applied": async () => usdbUpdates().applied(),
+    "usdbUpdates:detail": async (key: string) => usdbUpdates().detail(key),
+    "usdbUpdates:apply": async (keys: string[]) => {
+      await usdbStartup;
+      return usdbUpdates().apply(keys);
+    },
+    "usdbUpdates:keepLocal": async (keys: string[]) => {
+      await usdbStartup;
+      return usdbUpdates().keepLocal(keys);
+    },
+    "usdbUpdates:undo": async (key: string) => {
+      await usdbStartup;
+      return usdbUpdates().undo(key);
+    },
+    // trash:list without a payload covers every online root.
+    "trash:list": async (request?: { rootId: string }) =>
+      trash.list(request?.rootId),
+    "trash:restore": async (request: { rootId: string; opIds: string[] }) =>
+      trash.restore(request.rootId, request.opIds),
+    "trash:delete": async (request: {
+      rootId: string;
+      opIds: string[] | "all";
+    }) => trash.remove(request.rootId, request.opIds),
   };
 
 export const registerIpcHandlers = (ipcMain: IpcMain): void => {

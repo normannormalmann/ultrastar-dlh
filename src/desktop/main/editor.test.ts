@@ -122,3 +122,50 @@ describe("fixOverlapsInLibrary", () => {
     });
   });
 });
+
+describe("open editor folders", () => {
+  it("records a folder on open and releases it on close", async () => {
+    const { markEditorOpen, markEditorClosed, isEditorOpen, clearEditorOpen } =
+      await import("./editor.ts");
+    clearEditorOpen();
+    const song = join(bibliothek, "Song");
+    expect(isEditorOpen(song)).toBe(false);
+    await markEditorOpen([bibliothek], song);
+    expect(isEditorOpen(song)).toBe(true);
+    // Compared on resolved paths: another spelling of the same folder.
+    expect(isEditorOpen(join(bibliothek, ".", "Song"))).toBe(true);
+    await markEditorClosed([bibliothek], song);
+    expect(isEditorOpen(song)).toBe(false);
+  });
+
+  it("names the real folder behind a junction", async () => {
+    const { markEditorOpen, isEditorOpen, clearEditorOpen } = await import(
+      "./editor.ts"
+    );
+    clearEditorOpen();
+    await markEditorOpen([wurzel], join(bibliothek, "Abzweig"));
+    expect(isEditorOpen(draussen)).toBe(true);
+    expect(isEditorOpen(join(bibliothek, "Abzweig"))).toBe(true);
+    clearEditorOpen();
+  });
+
+  it("ignores folders outside the library", async () => {
+    const { markEditorOpen, isEditorOpen, clearEditorOpen } = await import(
+      "./editor.ts"
+    );
+    clearEditorOpen();
+    await markEditorOpen([bibliothek], draussen);
+    expect(isEditorOpen(draussen)).toBe(false);
+  });
+
+  it("keeps the order of open and close", async () => {
+    const { markEditorOpen, markEditorClosed, isEditorOpen, clearEditorOpen } =
+      await import("./editor.ts");
+    clearEditorOpen();
+    const song = join(bibliothek, "Song");
+    const opened = markEditorOpen([bibliothek], song);
+    const closed = markEditorClosed([bibliothek], song);
+    await Promise.all([opened, closed]);
+    expect(isEditorOpen(song)).toBe(false);
+  });
+});

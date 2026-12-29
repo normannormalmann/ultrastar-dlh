@@ -775,8 +775,6 @@ export const en: Katalog = {
       previewBusy: "A preview is already loading.",
       previewNotFound: "No YouTube preview found.",
       usdbLoginRequired: "Please log in to USDB first.",
-      usdbUnknownSong: "Not a known USDB song.",
-      usdbCheckFirst: "Please check the current USDB version first.",
       nested: "This folder lies inside a library folder or contains one. Songs would be counted twice.",
       duplicate: "This folder is already in the library.",
       lastRoot: "The last library folder cannot be removed.",
@@ -816,6 +814,8 @@ export const en: Katalog = {
       editorOpen: "The song is open in the editor. Please close the editor first.",
       stemsRunning: "Please finish or cancel the track separation first.",
       usdbUpdatesRunning: "Please finish or cancel the USDB update check first.",
+      libraryRootOffline: "This library folder is not reachable right now.",
+      trashRestoreFailed: "These files could not be restored from the trash.",
       archiveImportBusy:
         "Import is not possible while downloads, a repair or genre enrichment are running. Please wait and try again.",
       repairBusy:
