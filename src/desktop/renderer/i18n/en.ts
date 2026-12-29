@@ -906,6 +906,10 @@ export const en: Katalog = {
       timingHeader: (key, from, to) =>
         `#${key}: ${from ?? "(missing)"} → ${to ?? "(missing)"}`,
       localHeaderRemoved: (key) => `The local header #${key} would be removed`,
+      beatHeaderRounded: (key, from, to) =>
+        `#${key} moves noticeably on the new grid (${from} → ${to})`,
+      beatHeaderDropped: (key, from) =>
+        `#${key}:${from} would lie outside the song and is dropped`,
       errorFixed: (issue) => `Fixes: ${issue}`,
       errorAdded: (issue) => `New error: ${issue}`,
       localUnreadable: "Local file is faulty",

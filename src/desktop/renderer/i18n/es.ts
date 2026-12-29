@@ -915,6 +915,10 @@ export const es: Katalog = {
         `#${key}: ${from ?? "(falta)"} → ${to ?? "(falta)"}`,
       localHeaderRemoved: (key) =>
         `Se eliminaría la cabecera local #${key}`,
+      beatHeaderRounded: (key, from, to) =>
+        `#${key} se desplaza de forma apreciable en la nueva cuadrícula (${from} → ${to})`,
+      beatHeaderDropped: (key, from) =>
+        `#${key}:${from} quedaría fuera de la canción y se elimina`,
       errorFixed: (issue) => `Corrige: ${issue}`,
       errorAdded: (issue) => `Error nuevo: ${issue}`,
       localUnreadable: "Archivo local defectuoso",

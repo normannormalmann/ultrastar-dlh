@@ -11,6 +11,7 @@ import {
   beatToMs,
   type EditNote,
   headerValue,
+  msToBeat,
   type NoteType,
   parseSongTxt,
   type SongTxt,
@@ -56,6 +57,13 @@ export type UsdbFact =
    */
   | { code: "timingHeader"; key: string; from?: string; to?: string }
   | { code: "localHeaderRemoved"; key: string }
+  /**
+   * A beat header only the local file has, moved to USDB's grid: rounding to
+   * a whole beat shifts it by more than half a beat of the old grid.
+   */
+  | { code: "beatHeaderRounded"; key: string; from: string; to: string }
+  /** A beat header only the local file has that falls outside the song on USDB's grid. */
+  | { code: "beatHeaderDropped"; key: string; from: string }
   | { code: "errorFixed" | "errorAdded"; issue: LibraryIssueCode }
   | { code: "localUnreadable" };
 
@@ -118,6 +126,59 @@ const MAX_TOLERANCE_MS = 25;
 const MAX_MEAN_SHIFT_MS = 5;
 /** Float noise from beat conversions, not a shift. */
 const EPSILON_MS = 1e-6;
+
+/** What a local-only beat header becomes on the merged grid (undefined: it goes). */
+export type BeatHeaderMove = {
+  key: string;
+  from: string;
+  to: string | undefined;
+  /** Set when the move is more than a conversion: rounded far, or dropped. */
+  fact?: UsdbFact;
+};
+
+/**
+ * The beat headers (MEDLEYSTARTBEAT, MEDLEYENDBEAT) only `local` has, as
+ * they must read once the notes and BPM/GAP come from `remote`: converted
+ * through the millisecond timeline and rounded to the nearest beat. Empty
+ * when the timeline is the same or one side has no usable BPM. A header that
+ * lands before the first beat or after the end of the last note goes.
+ */
+export const moveLocalBeatHeaders = (
+  local: SongTxt,
+  remote: SongTxt,
+): BeatHeaderMove[] => {
+  const t1 = timingOf(local);
+  const t2 = timingOf(remote);
+  if (!t1 || !t2 || (t1.bpm === t2.bpm && t1.gap === t2.gap)) return [];
+  const l = headerMap(local);
+  const r = headerMap(remote);
+  let lastEnd = 0;
+  for (const track of remote.tracks)
+    for (const note of track.notes)
+      lastEnd = Math.max(lastEnd, note.beat + note.length);
+  const moves: BeatHeaderMove[] = [];
+  for (const key of BEAT_HEADERS) {
+    const from = l.get(key);
+    if (from === undefined || r.has(key)) continue;
+    const beat = numberOf(from);
+    if (!Number.isFinite(beat)) continue;
+    const ms = beatToMs(t1, beat);
+    const rounded = Math.round(msToBeat(t2, ms));
+    if (rounded < 0 || rounded > lastEnd) {
+      moves.push({ key, from, to: undefined, fact: { code: "beatHeaderDropped", key, from } });
+      continue;
+    }
+    const to = String(rounded);
+    const off = Math.abs(beatToMs(t2, rounded) - ms) > beatMs(t1.bpm) / 2 + EPSILON_MS;
+    moves.push({
+      key,
+      from,
+      to,
+      ...(off ? { fact: { code: "beatHeaderRounded" as const, key, from, to } } : {}),
+    });
+  }
+  return moves;
+};
 
 /** One singer's notes in order, and after which of them a line ends. */
 type Voice = { notes: EditNote[]; breaks: Set<number> };
@@ -244,6 +305,8 @@ const compare = (
   afterText: string,
   after: SongTxt,
   skip: ReadonlySet<string> = new Set(),
+  /** Headers only `before` has stay (the merge keeps them): no difference. */
+  keepsOwnHeaders = false,
 ): Comparison => {
   const facts: UsdbFact[] = [];
   let content = false;
@@ -369,6 +432,7 @@ const compare = (
     const to = afterHeaders.get(key);
     const musical = MUSICAL_HEADERS.has(key);
     if (from === to) continue;
+    if (to === undefined && keepsOwnHeaders) continue;
     if (
       musical &&
       from !== undefined &&
@@ -438,8 +502,10 @@ const editedSinceBase = (
   localText: string,
   local: SongTxt,
 ): boolean => {
+  // The grid alone is no edit: a gridOnly update keeps the local file on its
+  // grid and only stores USDB's version as the base.
   const c = compare(baseText, base, localText, local);
-  return c.content || c.timing || c.grid;
+  return c.content || c.timing;
 };
 
 /** The parsed base; null if it cannot be read. */
@@ -498,7 +564,7 @@ export const classifyUsdbUpdate = (input: {
   const edits = base
     ? metadataEditsSinceBase(local, remote, base)
     : { kept: new Set<string>(), conflicts: new Set<string>() };
-  const c = compare(localText, local, input.remoteText, remote, edits.kept);
+  const c = compare(localText, local, input.remoteText, remote, edits.kept, true);
   if (c.unchanged)
     return { category: "identical", unambiguous: false, facts: c.facts };
   if (
@@ -510,23 +576,33 @@ export const classifyUsdbUpdate = (input: {
   )
     return { category: "localEdited", unambiguous: false, facts: c.facts };
 
+  // gridOnly means nothing but the grid: the update then leaves the file as
+  // it is. Anything else that changes rewrites it, the grid included.
   const category: UsdbCategory = c.content
     ? "content"
     : c.timing
       ? "timing"
-      : c.grid
-        ? "gridOnly"
-        : c.metadata
-          ? "metadataOnly"
-          : c.fixed.length > 0
-            ? "fixesErrors"
+      : c.metadata
+        ? "metadataOnly"
+        : c.fixed.length > 0
+          ? "fixesErrors"
+          : c.grid
+            ? "gridOnly"
             : // Only errors the update would add: worse, never automatic.
               "content";
+  // Local-only beat headers follow a rewrite; reported where that is more
+  // than a conversion.
+  const moved =
+    category === "gridOnly"
+      ? []
+      : moveLocalBeatHeaders(local, remote).flatMap((m) => (m.fact ? [m.fact] : []));
+  const facts = [...c.facts, ...moved];
   const unambiguous =
     (category === "gridOnly" ||
       category === "metadataOnly" ||
       category === "fixesErrors") &&
     !c.blocked &&
+    moved.length === 0 &&
     !(base === undefined && c.replacesMetadata);
-  return { category, unambiguous, facts: c.facts };
+  return { category, unambiguous, facts };
 };

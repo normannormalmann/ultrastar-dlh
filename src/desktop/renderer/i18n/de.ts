@@ -940,6 +940,10 @@ export const de = {
         `#${key}: ${from ?? "(fehlt)"} → ${to ?? "(fehlt)"}`,
       localHeaderRemoved: (key: string) =>
         `Die lokale Kopfzeile #${key} würde entfernt`,
+      beatHeaderRounded: (key: string, from: string, to: string) =>
+        `#${key} rutscht beim Umrechnen auf das neue Raster spürbar (${from} → ${to})`,
+      beatHeaderDropped: (key: string, from: string) =>
+        `#${key}:${from} läge außerhalb des Songs und fällt weg`,
       errorFixed: (issue: string) => `Behebt: ${issue}`,
       errorAdded: (issue: string) => `Neuer Fehler: ${issue}`,
       localUnreadable: "Lokale Datei fehlerhaft",

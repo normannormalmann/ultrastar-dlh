@@ -140,14 +140,22 @@ describe("classifyUsdbUpdate", () => {
     expect(r.unambiguous).toBe(false);
   });
 
-  test("a local header USDB does not have is never unambiguous", () => {
+  test("a header only the local file has is kept, not reported", () => {
     const r = classifyUsdbUpdate({
       localText: song(),
       remoteText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#MP3:song.mp3"] }),
     });
+    expect(r).toEqual({ category: "identical", unambiguous: false, facts: [] });
+  });
+
+  test("a local-only header does not block an otherwise unambiguous update", () => {
+    const r = classifyUsdbUpdate({
+      localText: song({ headers: [...HEADERS, "#PREVIEWSTART:12.5"] }),
+      remoteText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Pop", "#YEAR:1999"] }),
+    });
     expect(r.category).toBe("metadataOnly");
-    expect(r.unambiguous).toBe(false);
-    expect(r.facts).toContainEqual({ code: "localHeaderRemoved", key: "GENRE" });
+    expect(r.unambiguous).toBe(true);
+    expect(codes(r.facts)).toEqual(["metadata"]);
   });
 
   test("local headers like #MP3 and #VIDEO are not compared", () => {
@@ -526,5 +534,86 @@ describe("classifyUsdbUpdate with a folded video offset", () => {
         unambiguous: false,
         facts: [{ code: "localUnreadable" }],
       });
+  });
+});
+
+describe("local-only beat headers on a new grid", () => {
+  const local =
+    "#ARTIST:A\n#TITLE:T\n#BPM:300\n#GAP:1000\n#MEDLEYSTARTBEAT:40\n#MP3:a.mp3\n: 0 4 5 la\n: 8 4 5 la\n: 40 4 5 x\nE\n";
+  const finer =
+    "#ARTIST:A\n#TITLE:T\n#BPM:600\n#GAP:1000\n: 0 8 5 la\n: 16 8 5 la\n: 80 8 5 x\nE\n";
+
+  test("a grid change alone is gridOnly and unambiguous, nothing reported about the header", () => {
+    const r = classifyUsdbUpdate({ localText: local, remoteText: finer });
+    expect(r.category).toBe("gridOnly");
+    expect(r.unambiguous).toBe(true);
+    expect(codes(r.facts)).toEqual(["bpm"]);
+  });
+
+  test("USDB's own MEDLEYSTARTBEAT on the new grid is the same", () => {
+    const r = classifyUsdbUpdate({
+      localText: local,
+      remoteText: finer.replace("#GAP:1000\n", "#GAP:1000\n#MEDLEYSTARTBEAT:80\n"),
+    });
+    expect(r.category).toBe("gridOnly");
+  });
+
+  test("a grid change with new metadata is metadataOnly: the rewrite brings the grid", () => {
+    const r = classifyUsdbUpdate({
+      localText: local,
+      remoteText: finer.replace("#TITLE:T\n", "#TITLE:T\n#YEAR:1999\n"),
+    });
+    expect(r.category).toBe("metadataOnly");
+    expect(r.unambiguous).toBe(true);
+    expect(codes(r.facts)).toEqual(["bpm", "metadata"]);
+  });
+
+  test("rounding that moves the header more than half a beat is reported and blocks", () => {
+    const coarse = (extra: string) =>
+      `#ARTIST:A\n#TITLE:T\n${extra}#BPM:120\n#GAP:1000\n: 0 4 5 la\n: 4 4 5 la\n: 16 4 5 x\nE\n`;
+    const fine =
+      "#ARTIST:A\n#TITLE:T\n#BPM:300\n#GAP:1000\n#MEDLEYSTARTBEAT:41\n: 0 10 5 la\n: 10 10 5 la\n: 40 10 5 x\nE\n";
+    const r = classifyUsdbUpdate({ localText: fine, remoteText: coarse("#YEAR:1999\n") });
+    expect(r.category).toBe("metadataOnly");
+    expect(r.unambiguous).toBe(false);
+    expect(r.facts).toContainEqual({
+      code: "beatHeaderRounded",
+      key: "MEDLEYSTARTBEAT",
+      from: "41",
+      to: "16",
+    });
+  });
+
+  test("a header that falls outside the song is dropped with a fact", () => {
+    const r = classifyUsdbUpdate({
+      localText: local.replace("#MEDLEYSTARTBEAT:40", "#MEDLEYENDBEAT:400"),
+      remoteText: finer.replace("#TITLE:T\n", "#TITLE:T\n#YEAR:1999\n"),
+    });
+    expect(r.unambiguous).toBe(false);
+    expect(r.facts).toContainEqual({ code: "beatHeaderDropped", key: "MEDLEYENDBEAT", from: "400" });
+  });
+});
+
+describe("gridOnly baseline (the file keeps its grid)", () => {
+  test("a local file on the old grid of an unchanged base is not edited by you", () => {
+    const base = song({ bpm: 492, factor: 1.5, headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Pop"] });
+    const r = classifyUsdbUpdate({
+      baseText: base,
+      localText: song({ bpm: 328 }),
+      remoteText: song({ bpm: 492, factor: 1.5, headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Rock"] }),
+    });
+    expect(r.category).toBe("metadataOnly");
+    expect(r.unambiguous).toBe(true);
+  });
+
+  test("a real local edit on top of the old grid still is", () => {
+    const edited = NOTES.map((n, i): Note => (i === 2 ? [n[0], n[1], n[2], 11, n[4]] : n));
+    const base = song({ bpm: 492, factor: 1.5, headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Pop"] });
+    const r = classifyUsdbUpdate({
+      baseText: base,
+      localText: song({ bpm: 328, notes: edited }),
+      remoteText: song({ bpm: 492, factor: 1.5, headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Rock"] }),
+    });
+    expect(r.category).toBe("localEdited");
   });
 });

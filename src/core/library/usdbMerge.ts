@@ -9,7 +9,7 @@ import {
   type SongTxt,
 } from "../edit/songTxt.ts";
 import { LOCAL_HEADERS } from "./songHeaders.ts";
-import { metadataEditsSinceBase } from "./usdbClassify.ts";
+import { metadataEditsSinceBase, moveLocalBeatHeaders } from "./usdbClassify.ts";
 import { applyVideoGapShift, removeVideoGapShift } from "./videoGapShift.ts";
 
 const parseBase = (text: string): SongTxt | null => {
@@ -109,6 +109,12 @@ export const mergeUsdbUpdate = (
     relative: local.relative,
     trailer: local.trailer,
   };
+  // Beat headers only the local file has follow the notes to USDB's grid.
+  for (const move of moveLocalBeatHeaders(local, remote))
+    song =
+      move.to === undefined
+        ? withoutHeader(song, move.key)
+        : withHeader(song, move.key, move.to);
   if (media) song = withMedia(song, media);
   const merged = serializeSongTxt(song);
   const offset = media ? mediaOffset(media) : (unshifted.seconds ?? 0);

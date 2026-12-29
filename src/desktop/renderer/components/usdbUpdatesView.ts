@@ -165,6 +165,10 @@ export const factText = (t: Katalog, fact: UsdbFact): string => {
       return f[fact.code](fact.key, fact.from, fact.to);
     case "localHeaderRemoved":
       return f.localHeaderRemoved(fact.key);
+    case "beatHeaderRounded":
+      return f.beatHeaderRounded(fact.key, fact.from, fact.to);
+    case "beatHeaderDropped":
+      return f.beatHeaderDropped(fact.key, fact.from);
     case "errorFixed":
     case "errorAdded":
       return f[fact.code](t.usdb.issue[fact.issue]);
