@@ -17,8 +17,9 @@ Dieses Tutorial führt dich von der Installation bis zur fertig gepflegten Karao
 8. [Videos reparieren](#8-videos-reparieren)
 9. [Songs selbst erstellen](#9-songs-selbst-erstellen)
 10. [Noten korrigieren: der Korrektur-Editor](#10-noten-korrigieren-der-korrektur-editor)
-11. [Live-Vocals in Melody Mania](#11-live-vocals-in-melody-mania)
-12. [Problemlösung](#12-problemlösung)
+11. [Bibliothek prüfen, USDB-Updates und Papierkorb](#11-bibliothek-prüfen-usdb-updates-und-papierkorb)
+12. [Live-Vocals in Melody Mania](#12-live-vocals-in-melody-mania)
+13. [Problemlösung](#13-problemlösung)
 
 ---
 
@@ -81,7 +82,7 @@ Du hast schon Songs auf der Platte? Dann zuerst importieren — sonst kennt die 
 
 1. Stelle sicher, dass deine Sammlung unter **Einstellungen → Bibliothek** eingetragen ist (Kapitel 2).
 2. Öffne **Heruntergeladen** in der Seitenleiste → klicke **„Archiv importieren"**.
-3. Die App scannt alle Song-Ordner (auch eine Ebene verschachtelt, z.B. `ABBA\ABBA - Waterloo\`) und übernimmt jeden Ordner mit einer `song.txt` — **ohne irgendetwas herunterzuladen**. Bei großen Sammlungen (10.000+) dauert das einige Minuten; ein Fortschrittsbalken zeigt den Stand.
+3. Die App scannt alle Song-Ordner (auch eine Ebene verschachtelt, z.B. `ABBA\ABBA - Waterloo\`) und übernimmt jeden Ordner mit einer Songdatei (meist `song.txt`, es geht aber [jeder Name](#songdateien-mit-beliebigem-namen)) — **ohne irgendetwas herunterzuladen**. Bei großen Sammlungen (10.000+) dauert das einige Minuten; ein Fortschrittsbalken zeigt den Stand.
 4. Ergebnis-Meldung lesen: „N Songs importiert (davon X ohne Video — Reparatur ausführen) · M bereits vorhanden". Songs **ohne Video** erscheinen erst nach einer [Reparatur](#8-videos-reparieren) in der Liste, sind aber bereits gegen Doppel-Downloads geschützt.
 
 **Gut zu wissen:**
@@ -124,7 +125,7 @@ Für alles, was mehr als ein paar Songs sind:
 ![Queue mit Fehlgeschlagenen](screenshots/de/queue.png)
 
 3. Du kannst jederzeit **abbrechen** (nach dem laufenden Schwung) — die Queue bleibt gespeichert, auch über App-Neustarts und Abstürze hinweg. „▶" macht später einfach weiter.
-4. **Fehlgeschlagene Downloads** landen im aufklappbaren Bereich darunter (häufigste Ursache: YouTube-Bot-Schutz → siehe [Problemlösung](#12-problemlösung)). „↻ Erneut" legt sie wieder in die Queue; zusätzlich liegt im Songs-Ordner eine `failed-downloads.xlsx` mit allen Details.
+4. **Fehlgeschlagene Downloads** landen im aufklappbaren Bereich darunter (häufigste Ursache: YouTube-Bot-Schutz → siehe [Problemlösung](#13-problemlösung)). „↻ Erneut" legt sie wieder in die Queue; zusätzlich liegt im Songs-Ordner eine `failed-downloads.xlsx` mit allen Details.
 
 Unter den Downloads steht der Bereich **Erstellungen** für selbst gebaute Songs — mehr dazu in [Kapitel 9](#9-songs-selbst-erstellen).
 
@@ -266,29 +267,74 @@ Für ältere oder heruntergeladene Songs ergänzt **Originalgesang analysieren**
 
 Nach dem App-Update die **KI-Umgebung in den Einstellungen aktualisieren**. Das ersetzt auch die alten Modellabhängigkeiten. Die neue GPU-Installation verwendet Torch mit CUDA 13.2 und benötigt einen passenden NVIDIA-Treiber; CTranslate2 erhält zusätzlich seine CUDA-12-Bibliotheken. Ohne nutzbare GPU bleibt die CPU-Verarbeitung verfügbar.
 
-### Vorschau und Bibliotheksprüfung
+### Vorschau in der Suche
 
 In der Suche öffnet **Anhören** eine Audio-Vorschau des zugeordneten YouTube-Videos. Die Vorschau wird gestreamt und legt keinen Songordner an. Sie benötigt ein funktionierendes yt-dlp und ein erreichbares Video; YouTube kann einzelne Vorschauen blockieren.
 
-Die Bibliotheksprüfung hat einen eigenen Reiter in der Seitenleiste. Unter **Bibliothek prüfen → Gültigkeit & Duplikate prüfen** durchsucht die App auch verschachtelte Künstler- und Buchstabenordner. Geprüft werden `song.txt`, Pflichtangaben, Notenwerte, Überlappungen je Stimme, das abschließende `E` und referenzierte Medien. Auch reine Audio-Songs erscheinen in der Bibliothek. Die Prüfung findet häufige Importfehler; sie ersetzt keinen vollständigen Test in UltraStar Deluxe.
+## 11. Bibliothek prüfen, USDB-Updates und Papierkorb
 
-Die Hinweise erscheinen nach Art gruppiert, Fehler zuerst; jede Gruppe ist zunächst zugeklappt und zeigt im Kopf ihre Anzahl. Ein fehlendes Hintergrundbild wird nur gemeldet, wenn der Song kein Video hat – die Spiele zeigen sonst das Video. Bei **Überlappenden Noten** kürzt **Einfache Überlappungen korrigieren** nach einer Rückfrage jede Note, die in eine später beginnende nächste Note hineinragt. Der Song wird dabei wie beim Speichern im Editor neu geschrieben; die bisherige Fassung bleibt als `song.txt.bak` erhalten. **USDB-Updates prüfen** sieht den Song danach als lokal geändert. Noten, die gleichzeitig oder früher beginnen, bleiben stehen: Sie, ungültige Noten und nicht lesbare Dateien öffnest du mit **Im Editor öffnen**. Fehlt die Audiodatei, stellt **Neu herunterladen** die Songs erneut in die Warteschlange; der Download landet in einem neuen Ordner, der alte bleibt unverändert. Ordner, die nicht in der Bibliotheksliste stehen, kennt die App ohne USDB-Nummer nicht; solche Songs lädst du über die Suche neu. Bei fehlenden Medien hilft außerdem **Ordner öffnen**.
+### Bibliothek prüfen
 
-Auf USDB ist das Timing der Noten auf eine MP3 ohne Video-Vorspann abgestimmt. `#VIDEOGAP` sagt, um wie viele Sekunden das Video dagegen verschoben ist. Die App spielt Ton und Bild aus derselben Videodatei; deshalb rechnet sie diesen Versatz beim Download direkt in das Timing ein (`#GAP`, `#START`, `#END`, `#PREVIEWSTART`) und vermerkt ihn als `#DLHVIDEOGAP`. So bleibt erkennbar, was geändert wurde, und die Änderung lässt sich zurücknehmen. Ältere Downloads haben den Versatz noch nicht eingerechnet: Die Prüfung zeigt sie unter **Video-Versatz nicht eingerechnet**. **Versatz korrigieren** repariert einen Song, **Alle korrigieren** nach einer Rückfrage die ganze Gruppe. Die bisherige `song.txt` landet dabei im Papierkorb der App und lässt sich von dort zurückholen; die korrigierte Fassung wandert beim Zurückholen ihrerseits in den Papierkorb, geht also nicht verloren. Beginnt das Video später als der Gesang, ginge das nicht, ohne `#GAP` unter 0 zu drücken; solche Songs stehen unter **Video-Versatz nicht einrechenbar** und brauchen eine Anpassung von Hand im Editor.
+Die Bibliotheksprüfung hat einen eigenen Reiter in der Seitenleiste. Unter **Bibliothek prüfen → Gültigkeit & Duplikate prüfen** durchsucht die App auch verschachtelte Künstler- und Buchstabenordner. Geprüft werden die Songdatei, Pflichtangaben, Notenwerte, Überlappungen je Stimme, das abschließende `E` und referenzierte Medien. Auch reine Audio-Songs erscheinen in der Bibliothek. Die Prüfung findet häufige Importfehler; sie ersetzt keinen vollständigen Test in UltraStar Deluxe.
+
+Die Hinweise erscheinen nach Art gruppiert, Fehler zuerst; jede Gruppe ist zunächst zugeklappt und zeigt im Kopf ihre Anzahl. Ein fehlendes Hintergrundbild wird nur gemeldet, wenn der Song kein Video hat – die Spiele zeigen sonst das Video. Bei **Überlappenden Noten** kürzt **Einfache Überlappungen korrigieren** nach einer Rückfrage jede Note, die in eine später beginnende nächste Note hineinragt. Der Song wird dabei wie beim Speichern im Editor neu geschrieben; die bisherige Fassung bleibt als Sicherung (`.bak`) neben der Songdatei erhalten. **USDB-Updates prüfen** sieht den Song danach als lokal geändert. Noten, die gleichzeitig oder früher beginnen, bleiben stehen: Sie, ungültige Noten und nicht lesbare Dateien öffnest du mit **Im Editor öffnen**. Fehlt die Audiodatei, stellt **Neu herunterladen** die Songs erneut in die Warteschlange; der Download landet in einem neuen Ordner, der alte bleibt unverändert. Ordner, die nicht in der Bibliotheksliste stehen, kennt die App ohne USDB-Nummer nicht; solche Songs lädst du über die Suche neu. Bei fehlenden Medien hilft außerdem **Ordner öffnen**.
+
+Auf USDB ist das Timing der Noten auf eine MP3 ohne Video-Vorspann abgestimmt. `#VIDEOGAP` sagt, um wie viele Sekunden das Video dagegen verschoben ist. Die App spielt Ton und Bild aus derselben Videodatei; deshalb rechnet sie diesen Versatz beim Download direkt in das Timing ein (`#GAP`, `#START`, `#END`, `#PREVIEWSTART`) und vermerkt ihn als `#DLHVIDEOGAP`. So bleibt erkennbar, was geändert wurde, und die Änderung lässt sich zurücknehmen. Ältere Downloads haben den Versatz noch nicht eingerechnet: Die Prüfung zeigt sie unter **Video-Versatz nicht eingerechnet**. **Versatz korrigieren** repariert einen Song, **Alle korrigieren** nach einer Rückfrage die ganze Gruppe. Die bisherige Songdatei landet dabei im [Papierkorb](#papierkorb) der App und lässt sich von dort zurückholen; die korrigierte Fassung wandert beim Zurückholen ihrerseits in den Papierkorb, geht also nicht verloren. Beginnt das Video später als der Gesang, ginge das nicht, ohne `#GAP` unter 0 zu drücken; solche Songs stehen unter **Video-Versatz nicht einrechenbar** und brauchen eine Anpassung von Hand im Editor. Der Hinweis gilt für jeden Song, bei dem Ton und Bild aus derselben Datei kommen.
 
 Mögliche Duplikate werden nach Künstler und Titel gruppiert. Verschiedene Versionen oder Duette können denselben Namen tragen. Die Prüfung öffnet bei Bedarf die Ordner und löscht nichts automatisch.
 
-**USDB-Updates prüfen** vergleicht die Songs mit bekannter USDB-ID mit USDB; das Suchfeld daneben grenzt die Prüfung auf passende Interpreten oder Titel ein, leer prüft es alle. Bei neuen Downloads wird die Ausgangsfassung gespeichert. Bei älteren Downloads legt ein identischer Erstabgleich die Vergleichsbasis automatisch an; Mediennamen und reine Formatierungsunterschiede zählen dabei nicht. Abweichungen werden als Unterschied zur aktuellen USDB-Fassung angezeigt, ohne zu behaupten, wer sie verursacht hat. **Lokale Fassung behalten und USDB ab jetzt beobachten** speichert die aktuelle USDB-Fassung als Referenz und verändert deinen Songtext nicht. Bei späteren Änderungen stehen die gespeicherte Ausgangsfassung, deine lokale Fassung und der neue Vorschlag zum Vergleich bereit. Gleichzeitige lokale und entfernte Änderungen werden als Konflikt markiert. Die Prüfung lässt sich zwischen Songs stoppen.
+### Songdateien mit beliebigem Namen
 
-Bei einer angebotenen Fassung kannst du den neuen Text vor dem Übernehmen ansehen. Das Übernehmen ersetzt Noten und Timing, behält die lokalen Medienzuordnungen und sichert die bisherige Datei als `song.txt.<Zeitstempel>.bak`. Eigene Notenkorrekturen werden dabei ersetzt. Wurde die Datei seit der Prüfung bearbeitet, muss sie erneut geprüft werden. Videos und Cover werden bei diesem Vorgang nicht neu heruntergeladen.
+Die Songdatei muss nicht `song.txt` heißen: Die App findet sie auch unter einem Namen wie `Interpret - Titel.txt`. Liegt eine `song.txt` im Ordner, gilt diese. Die App ändert den Namen nie; neue Downloads heißen weiterhin `song.txt`.
 
-## 11. Live-Vocals in Melody Mania
+Enthält ein Ordner mehrere gültige Songdateien und keine davon heißt `song.txt`, meldet die Bibliotheksprüfung **Mehrere Songdateien im Ordner**. Die App weiß dann nicht, welche gilt, und lässt den Ordner aus, bis du das geklärt hast: Benenne die richtige in `song.txt` um oder entferne die anderen.
+
+### USDB-Updates
+
+Auf USDB werden Songs nachträglich verbessert. Unterhalb der Prüfwerkzeuge im Reiter **Bibliothek prüfen** vergleicht der Bereich **USDB-Updates** deine Songs mit der aktuellen Fassung: **USDB-Updates prüfen** nimmt alle Songs mit USDB-ID, oder nur die, die zum Suchfeld passen. Die Prüfung läuft im Hintergrund weiter, auch wenn du den Bereich verlässt.
+
+- **Dauer:** Die App fragt etwa einmal pro Sekunde bei USDB an; bei 29.000 Songs sind das rund 8 Stunden. Bittet USDB um weniger Anfragen, wird sie von selbst langsamer.
+- **Unterbrechen:** **Abbrechen** hält nach dem laufenden Abruf an, **Fortsetzen** macht dort weiter. Nach einem Neustart der App startest du die Prüfung mit demselben Suchfeld-Inhalt neu; sie beginnt an der gespeicherten Stelle.
+- **Schon geprüft:** Songs, die in den letzten 30 Tagen geprüft wurden, werden übersprungen. **Neu prüfen** nimmt sie wieder mit.
+- **Anmeldung abgelaufen:** Die Prüfung hält an. Der Punkt **USDB** in der Seitenleiste zeigt den Stand; starte die App neu, damit sie sich anmeldet, und mach dann weiter.
+- **Spuren trennen:** Beides gleichzeitig geht nicht.
+
+**Kategorien.** Jede offene Abweichung bekommt eine Kategorie. Die Zähler über der Liste filtern danach, dazu kommen **Alle offenen**, **Fehler** und **Übernommen**.
+
+| Kategorie | Bedeutung |
+| :--- | :--- |
+| **Nur Raster** | Die Noten sind anders aufs Zeitraster gelegt, klingen aber praktisch gleich. |
+| **Nur Metadaten** | Nur Angaben wie Genre oder Jahr haben sich geändert. |
+| **Behebt Fehler** | Die neue Fassung behebt Fehler in deiner Datei. |
+| **Timing geändert** | Die Noten liegen anders zum Ton. |
+| **Inhalt geändert** | Zum Beispiel andere Tonhöhen, Silben oder Noten. |
+| **Von dir bearbeitet** | Du hast den Song selbst verändert, etwa im Editor. |
+
+**Automatisch übernehmen** (standardmäßig an): Eindeutige Änderungen an Raster, Metadaten oder Fehlern übernimmt die App sofort; sie sind als **eindeutig** markiert. Alles andere wartet auf dich. Ausgeschaltet entsteht nur ein Bericht.
+
+Eigene Änderungen überschreibt die App nie von selbst. Ein Song, den sie als von dir bearbeitet erkennt, bleibt in **Von dir bearbeitet**, bis du entscheidest; auch ein Song, der gerade im Editor offen ist, wird nicht angefasst. Bei älteren Downloads ohne gespeicherte Ausgangsfassung kann die App eigene Änderungen nicht sicher erkennen; sieh dir solche Songs vor dem Übernehmen an.
+
+**Entscheiden.** Der Pfeil an einer Zeile zeigt, was sich geändert hat, dazu die gespeicherte USDB-Ausgangsfassung, deine lokale Fassung und den Vorschlag. Mit **Übernehmen** oder **Lokale Fassung behalten** entscheidest du, einzeln oder für alle ausgewählten Zeilen (**Alle im Filter auswählen**). **Übernehmen** ersetzt Noten und die Kopfzeilen, die USDB hat; deine zusätzlichen Zeilen bleiben. **Lokale Fassung behalten** ändert nichts, und der Song erscheint erst wieder, wenn er sich auf USDB erneut ändert.
+
+Ändert das Update das Timing, lädt die App Video und Ton neu und prüft, ob das neue Video lang genug ist; sonst bleibt alles beim Alten. In den übrigen Fällen wird nur der Text ersetzt. Werden Video und Ton neu geladen, wandern auch getrennte Gesangs- und Instrumentalspuren in den Papierkorb; erzeuge sie bei Bedarf mit [Spuren trennen](#spuren-trennen) neu.
+
+**Rückgängig.** Unter **Übernommen** steht das Protokoll. **Rückgängig** stellt bei einem Song die alte Songdatei und ersetzte Medien wieder her, **Alle rückgängig machen** bei allen. Das geht nur, wenn der Song seitdem nicht geändert wurde und die alten Dateien noch im Papierkorb liegen.
+
+### Papierkorb
+
+Ersetzte Dateien löscht die App nicht, sondern legt sie in ihren Papierkorb: in jedem Bibliotheksordner im Unterordner `.dlh-papierkorb`. Du findest alles unter **Papierkorb** in der Seitenleiste, mit Song, Dateien, Größe, Datum, Grund und Bibliotheksordner. Die Dateien belegen Platz, bis du sie endgültig löschst.
+
+- **Wiederherstellen** holt einen Vorgang zurück, **Auswahl wiederherstellen** mehrere. Liegt am alten Platz schon eine Datei mit diesem Namen, wird nichts überschrieben und der Eintrag bleibt im Papierkorb. Das ist nach einem USDB-Update der Normalfall: Nimm dafür **Rückgängig** unter **USDB-Updates**.
+- **Endgültig löschen** entfernt die ausgewählten Einträge, **Papierkorb leeren** alle. Vorher fragt die App nach und nennt Anzahl und Größe. Danach lassen sich die betroffenen Übernahmen nicht mehr rückgängig machen.
+- Nicht erreichbare Bibliotheksordner (abgesteckte Festplatte) werden nicht angezeigt und bleiben unberührt.
+
+## 12. Live-Vocals in Melody Mania
 
 Beim Singen in Melody Mania kannst du die Originalstimme live leiser, lauter oder ganz weg regeln: per Tastatur oder mit einem MIDI-Controller. Dafür braucht der Song getrennte Spuren, und im Spiel müssen zwei kleine Mods eingeschaltet sein. Beides erledigt die App.
 
 ### Spuren trennen
 
-**Spuren trennen** (Bibliothekswerkzeuge unter **Heruntergeladen**) erzeugt für jeden Song eine Gesangs- und eine Instrumentalspur als OGG und trägt sie als `#VOCALS` und `#INSTRUMENTAL` in die song.txt ein. **Umfang prüfen** zeigt vorher, wie viele Songs offen sind und wie viel Platz die Spuren etwa brauchen (rund 25 MB pro Song). Die Trennung läuft in höchster Qualität und braucht dafür ihre Zeit, ohne Grafikkarte deutlich länger. Sie setzt die eingerichtete KI-Umgebung voraus, arbeitet Song für Song und belegt dabei vorübergehend ca. 150 MB auf dem Systemlaufwerk. Du kannst jederzeit abbrechen; der nächste Lauf setzt dort fort. Songs, die schon Spuren haben, bleiben unberührt, und fehlgeschlagene Songs werden am Ende mit Grund aufgelistet. Beim Übernehmen einer USDB-Fassung bleiben die Spuren zugeordnet.
+**Spuren trennen** (Bibliothekswerkzeuge unter **Heruntergeladen**) erzeugt für jeden Song eine Gesangs- und eine Instrumentalspur als OGG und trägt sie als `#VOCALS` und `#INSTRUMENTAL` in die song.txt ein. **Umfang prüfen** zeigt vorher, wie viele Songs offen sind und wie viel Platz die Spuren etwa brauchen (rund 25 MB pro Song). Die Trennung läuft in höchster Qualität und braucht dafür ihre Zeit, ohne Grafikkarte deutlich länger. Sie setzt die eingerichtete KI-Umgebung voraus, arbeitet Song für Song und belegt dabei vorübergehend ca. 150 MB auf dem Systemlaufwerk. Du kannst jederzeit abbrechen; der nächste Lauf setzt dort fort. Songs, die schon Spuren haben, bleiben unberührt, und fehlgeschlagene Songs werden am Ende mit Grund aufgelistet. Beim Übernehmen eines [USDB-Updates](#usdb-updates) bleiben die Spuren zugeordnet, solange Video und Ton nicht neu geladen werden.
 
 ### Mods installieren und mit Tasten regeln
 
@@ -306,7 +352,7 @@ So richtest du den Controller ein:
 
 Wer nur die Tasten nutzen will, schaltet **MIDI-Regler nutzen** aus.
 
-## 12. Problemlösung
+## 13. Problemlösung
 
 **„YouTube bot protection blocked the download" / viele Fehlschläge hintereinander**
 YouTube blockiert anonyme Downloads. Lösung: In den Einstellungen den Browser wählen, in dem du bei YouTube **eingeloggt** bist, den Browser **schließen**, dann erneut versuchen (Fehlgeschlagene per „↻ Erneut"). Hartnäckige Fälle: eine `cookies.txt` (Browser-Erweiterung „Get cookies.txt") in den Songs-Ordner legen.
@@ -333,7 +379,7 @@ Prüfe, ob ein Mikrofon angeschlossen ist und Windows den Zugriff erlaubt: Windo
 Nur die Quelle Last.fm braucht einen — kostenlos unter [last.fm/api/account/create](https://www.last.fm/api/account/create), oder einfach bei Deezer bleiben.
 
 **Melody Mania: Fader oder Knopf tun nichts**
-Hat der Song getrennte Spuren? Ohne sie meldet das Spiel das einmal beim Songstart. Sonst: Controller vor dem Songstart einstecken, andere Programme schließen, die ihn belegen, und mit **Empfangene MIDI-Regler anzeigen** die CC-Nummern prüfen (siehe [Kapitel 11](#11-live-vocals-in-melody-mania)). Unter **Einstellungen → Melody Mania** zeigt die App, ob beide Mods installiert und eingeschaltet sind.
+Hat der Song getrennte Spuren? Ohne sie meldet das Spiel das einmal beim Songstart. Sonst: Controller vor dem Songstart einstecken, andere Programme schließen, die ihn belegen, und mit **Empfangene MIDI-Regler anzeigen** die CC-Nummern prüfen (siehe [Kapitel 11](#12-live-vocals-in-melody-mania)). Unter **Einstellungen → Melody Mania** zeigt die App, ob beide Mods installiert und eingeschaltet sind.
 
 ---
 

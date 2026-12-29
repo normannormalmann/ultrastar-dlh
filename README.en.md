@@ -48,6 +48,9 @@ Your favourite song isn't in the database? Then **create it yourself:** the AI s
 - **Faceted filters:** language, genre, year range, and text search can be combined; dropdown counts adapt to the current selection; multilingual songs appear under each of their languages. Sort A–Z, by year, or newest first. Infinite scrolling instead of page limits.
 - **Genre enrichment:** fill in missing genres (and years) via an online database — choose Deezer (no login), Last.fm (API key), or MusicBrainz. Runs in the background, can be cancelled at any time, and resumes seamlessly on next launch. Can write directly back into the song.txt files (#GENRE) on request.
 - **Video repair:** finds missing/broken videos and re-downloads only those — metadata stays untouched.
+- **USDB updates:** compares your songs with the current version on USDB in the background. If you like, the app applies unambiguous corrections itself and you decide the rest; every update can be undone.
+- **Trash:** replaced files are not deleted and can be restored until you empty the trash.
+- **Any song file name:** songs are recognised even if the file is not called `song.txt`.
 - **Separate tracks:** Creates a vocals and an instrumental track (OGG) at the highest quality for every song and links them in the song.txt. Runs from the library tools, can be cancelled and resumes later.
 - **Live vocals in Melody Mania:** A mod the app installs controls the original vocals during a song with F5/F6/F9: quieter, louder, sing freely ↔ sing along. On Windows a MIDI controller works too: a fader sets the vocals smoothly.
 

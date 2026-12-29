@@ -47,6 +47,9 @@ Dein Lieblingslied fehlt in der Datenbank? Dann **erstelle es selbst:** Die KI t
 - **Facetten-Filter:** Sprache, Genre, Jahr-Bereich und Textsuche kombinierbar; Dropdown-Zähler passen sich der aktuellen Auswahl an; mehrsprachige Songs erscheinen unter jeder ihrer Sprachen. Sortierung A–Z, nach Jahr oder Neueste zuerst. Endloses Scrollen statt Seitenlimits.
 - **Genre-Anreicherung:** Fehlende Genres (und Jahre) per Online-Datenbank nachtragen — wählbar Deezer (ohne Anmeldung), Last.fm (API-Key) oder MusicBrainz. Läuft im Hintergrund, ist jederzeit abbrechbar und macht beim nächsten Start nahtlos weiter. Schreibt auf Wunsch direkt in die song.txt-Dateien (#GENRE).
 - **Video-Reparatur:** Findet fehlende/defekte Videos und lädt gezielt nur diese nach — Metadaten bleiben unangetastet.
+- **USDB-Updates:** Vergleicht deine Songs im Hintergrund mit der aktuellen Fassung auf USDB. Eindeutige Korrekturen übernimmt die App auf Wunsch selbst, alles andere entscheidest du; jede Übernahme lässt sich rückgängig machen.
+- **Papierkorb:** Ersetzte Dateien werden nicht gelöscht, sondern lassen sich wiederherstellen, bis du den Papierkorb leerst.
+- **Beliebige Songdateinamen:** Songs werden auch erkannt, wenn die Datei nicht `song.txt` heißt.
 - **Spuren trennen:** Erzeugt für jeden Song eine Gesangs- und eine Instrumentalspur (OGG) in höchster Qualität und trägt sie in die song.txt ein. Läuft in den Bibliothekswerkzeugen, ist abbrechbar und setzt später fort.
 - **Vocals live in Melody Mania:** Eine Mod, die die App installiert, regelt die Originalstimme im Song per F5/F6/F9: leiser, lauter, frei singen ↔ mitsingen. Unter Windows geht das auch mit einem MIDI-Controller: Ein Fader regelt die Vocals stufenlos.
 
