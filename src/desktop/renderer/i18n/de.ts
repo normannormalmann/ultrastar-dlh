@@ -6,6 +6,7 @@ import type {
   LibraryIssueCode,
 } from "../../../core/library/inspect.ts";
 import type { StemFailureReason } from "../../../core/library/stemRun.ts";
+import type { TrashReason } from "../../../core/library/trash.ts";
 import type { UsdbCategory } from "../../../core/library/usdbClassify.ts";
 import type { NoteType } from "../../../core/edit/songTxt.ts";
 import type { IssueGroupKey } from "../components/issueGroups.ts";
@@ -28,6 +29,7 @@ export const de = {
     queue: "Queue",
     downloaded: "Heruntergeladen",
     library: "Bibliothek prüfen",
+    trash: "Papierkorb",
     repair: "Reparatur",
     settings: "Einstellungen",
     usdbLogin: "USDB-Login",
@@ -747,6 +749,40 @@ export const de = {
       } satisfies Record<StemFailureReason, string>,
       reasonUnknown: (code: string) => `Unbekannter Fehler (${code}).`,
     },
+  },
+  trash: {
+    intro:
+      "Dateien, die ein Update ersetzt hat. Sie belegen Platz, bis du sie endgültig löschst.",
+    loading: "Papierkorb wird gelesen…",
+    empty: "Der Papierkorb ist leer.",
+    offline: (paths: string) => `Nicht erreichbar, daher nicht angezeigt: ${paths}`,
+    total: (n: number, text: string, size: string) =>
+      `${text} ${n === 1 ? "Eintrag" : "Einträge"}, ${size}`,
+    selectAll: "Alle auswählen",
+    selectRow: (name: string) => `${name} auswählen`,
+    song: "Song",
+    files: "Dateien",
+    size: "Größe",
+    date: "Datum",
+    reasonHeading: "Grund",
+    folder: "Bibliotheksordner",
+    reason: {
+      usdbText: "USDB-Update: Songdatei",
+      usdbMedia: "USDB-Update: Audio/Video",
+      usdbStems: "USDB-Update: Gesangs- und Instrumentalspur",
+    } satisfies Record<TrashReason, string>,
+    restore: "Wiederherstellen",
+    restoreSelected: "Auswahl wiederherstellen",
+    deleteSelected: "Endgültig löschen",
+    emptyTrash: "Papierkorb leeren",
+    confirmDelete: (n: number, text: string, size: string) =>
+      `${text} ${n === 1 ? "Eintrag" : "Einträge"} (${size}) endgültig löschen? Das lässt sich nicht rückgängig machen.`,
+    restored: (n: number, text: string) =>
+      `${text} ${n === 1 ? "Datei" : "Dateien"} wiederhergestellt.`,
+    problems: (n: number, text: string) =>
+      `${text} ${n === 1 ? "Eintrag" : "Einträge"} nicht verarbeitet, siehe unten.`,
+    blocked: (files: string) =>
+      `Nicht wiederhergestellt, weil diese Dateien schon vorhanden sind oder ihr Ziel nicht erlaubt ist: ${files}`,
   },
   usdb: {
     heading: "USDB-Updates",

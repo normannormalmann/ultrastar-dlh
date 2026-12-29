@@ -582,6 +582,9 @@ a.btn {
 .library-duplicate-folders > div { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px; background: var(--mantle); border-radius: 6px; overflow-wrap: anywhere; }
 .library-tools li { margin-bottom: 8px; overflow-wrap: anywhere; }
 .library-update-preview { max-height: 240px; overflow: auto; background: var(--mantle); padding: 12px; }
+.trash-actions { flex-wrap: wrap; margin-bottom: 12px; }
+.trash-files { overflow-wrap: anywhere; }
+.trash-nowrap { white-space: nowrap; }
 .usdb-updates { margin-top: 24px; }
 .usdb-auto-apply { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .usdb-login-required { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--red); border-radius: 8px; }

@@ -25,6 +25,7 @@ import QueueView from "./views/QueueView.tsx";
 import RepairView from "./views/RepairView.tsx";
 import SearchView from "./views/SearchView.tsx";
 import SettingsView from "./views/SettingsView.tsx";
+import TrashView from "./views/TrashView.tsx";
 
 const ERROR_DISPLAY_MS = 6000;
 
@@ -139,6 +140,7 @@ const Shell: FC<{
               visible={view === "library"}
             />
           </div>
+          {view === "trash" && <TrashView />}
           {view === "repair" && <RepairView status={status} />}
           {view === "settings" && (
             <SettingsView

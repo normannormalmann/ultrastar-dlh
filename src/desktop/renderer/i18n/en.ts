@@ -13,6 +13,7 @@ export const en: Katalog = {
     queue: "Queue",
     downloaded: "Downloaded",
     library: "Library check",
+    trash: "Trash",
     repair: "Repair",
     settings: "Settings",
     usdbLogin: "USDB login",
@@ -727,6 +728,38 @@ export const en: Katalog = {
       },
       reasonUnknown: (code: string) => `Unknown error (${code}).`,
     },
+  },
+  trash: {
+    intro:
+      "Files an update replaced. They take up space until you delete them for good.",
+    loading: "Reading the trash…",
+    empty: "The trash is empty.",
+    offline: (paths) => `Not reachable, so not shown: ${paths}`,
+    total: (n, text, size) => `${text} ${n === 1 ? "entry" : "entries"}, ${size}`,
+    selectAll: "Select all",
+    selectRow: (name) => `Select ${name}`,
+    song: "Song",
+    files: "Files",
+    size: "Size",
+    date: "Date",
+    reasonHeading: "Reason",
+    folder: "Library folder",
+    reason: {
+      usdbText: "USDB update: song file",
+      usdbMedia: "USDB update: audio/video",
+      usdbStems: "USDB update: vocal and instrumental tracks",
+    },
+    restore: "Restore",
+    restoreSelected: "Restore selection",
+    deleteSelected: "Delete permanently",
+    emptyTrash: "Empty trash",
+    confirmDelete: (n, text, size) =>
+      `Permanently delete ${text} ${n === 1 ? "entry" : "entries"} (${size})? This cannot be undone.`,
+    restored: (n, text) => `${text} ${n === 1 ? "file" : "files"} restored.`,
+    problems: (n, text) =>
+      `${text} ${n === 1 ? "entry was" : "entries were"} not processed, see below.`,
+    blocked: (files) =>
+      `Not restored, because these files already exist or their target is not allowed: ${files}`,
   },
   usdb: {
     heading: "USDB updates",

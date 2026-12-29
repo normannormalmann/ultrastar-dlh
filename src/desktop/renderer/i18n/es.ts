@@ -13,6 +13,7 @@ export const es: Katalog = {
     queue: "Cola",
     downloaded: "Descargadas",
     library: "Revisar biblioteca",
+    trash: "Papelera",
     repair: "Reparación",
     settings: "Ajustes",
     usdbLogin: "Sesión en USDB",
@@ -732,6 +733,39 @@ export const es: Katalog = {
       },
       reasonUnknown: (code: string) => `Error desconocido (${code}).`,
     },
+  },
+  trash: {
+    intro:
+      "Archivos que una actualización ha sustituido. Ocupan espacio hasta que los elimines definitivamente.",
+    loading: "Leyendo la papelera…",
+    empty: "La papelera está vacía.",
+    offline: (paths) => `No accesibles, por eso no se muestran: ${paths}`,
+    total: (n, text, size) => `${text} ${n === 1 ? "entrada" : "entradas"}, ${size}`,
+    selectAll: "Seleccionar todo",
+    selectRow: (name) => `Seleccionar ${name}`,
+    song: "Canción",
+    files: "Archivos",
+    size: "Tamaño",
+    date: "Fecha",
+    reasonHeading: "Motivo",
+    folder: "Carpeta de la biblioteca",
+    reason: {
+      usdbText: "Actualización de USDB: archivo de la canción",
+      usdbMedia: "Actualización de USDB: audio/vídeo",
+      usdbStems: "Actualización de USDB: pistas vocal e instrumental",
+    },
+    restore: "Restaurar",
+    restoreSelected: "Restaurar selección",
+    deleteSelected: "Eliminar definitivamente",
+    emptyTrash: "Vaciar papelera",
+    confirmDelete: (n, text, size) =>
+      `¿Eliminar definitivamente ${text} ${n === 1 ? "entrada" : "entradas"} (${size})? No se puede deshacer.`,
+    restored: (n, text) =>
+      `${text} ${n === 1 ? "archivo restaurado" : "archivos restaurados"}.`,
+    problems: (n, text) =>
+      `${text} ${n === 1 ? "entrada no procesada" : "entradas no procesadas"}, ver abajo.`,
+    blocked: (files) =>
+      `No restaurado, porque estos archivos ya existen o su destino no está permitido: ${files}`,
   },
   usdb: {
     heading: "Actualizaciones de USDB",

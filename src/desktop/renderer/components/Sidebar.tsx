@@ -6,6 +6,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Trash2,
   Wand2,
   Wrench,
 } from "lucide-react";
@@ -21,6 +22,7 @@ export type ViewId =
   | "queue"
   | "downloaded"
   | "library"
+  | "trash"
   | "repair"
   | "settings";
 
@@ -31,6 +33,7 @@ const ITEMS: Array<{ id: ViewId; icon: LucideIcon }> = [
   { id: "queue", icon: ListMusic },
   { id: "downloaded", icon: Check },
   { id: "library", icon: ShieldCheck },
+  { id: "trash", icon: Trash2 },
   { id: "repair", icon: Wrench },
   { id: "settings", icon: Settings },
 ];
