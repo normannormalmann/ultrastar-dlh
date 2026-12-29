@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { classifyUsdbUpdate, type UsdbFact } from "./usdbClassify.ts";
+import { parseSongTxt } from "../edit/songTxt.ts";
+import { classifyUsdbUpdate, moveLocalBeatHeaders, type UsdbFact } from "./usdbClassify.ts";
 import { applyVideoGapShift } from "./videoGapShift.ts";
 
 type Note = [type: string, beat: number, length: number, pitch: number, syllable: string];
@@ -615,5 +616,54 @@ describe("gridOnly baseline (the file keeps its grid)", () => {
       remoteText: song({ bpm: 492, factor: 1.5, headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Rock"] }),
     });
     expect(r.category).toBe("localEdited");
+  });
+});
+
+describe("moveLocalBeatHeaders follows the notes", () => {
+  const L =
+    "#ARTIST:A\n#TITLE:T\n#BPM:300\n#GAP:1000\n#MEDLEYSTARTBEAT:40\n#MEDLEYENDBEAT:60\n: 0 4 5 la\n: 40 4 5 x\n: 60 4 5 y\nE\n";
+  const moves = (local: string, remote: string) =>
+    moveLocalBeatHeaders(parseSongTxt(local), parseSongTxt(remote));
+
+  test("a GAP-only change keeps the beats", () => {
+    const R = L.replace("#GAP:1000", "#GAP:1200").replace(/#MEDLEY[^\n]*\n/g, "");
+    expect(moves(L, R)).toEqual([]);
+    const r = classifyUsdbUpdate({ localText: L, remoteText: R });
+    expect(r.facts.some((f) => f.code === "beatHeaderRounded" || f.code === "beatHeaderDropped")).toBe(false);
+  });
+
+  test("the same notes on a doubled grid double the beats", () => {
+    const R = "#ARTIST:A\n#TITLE:T\n#BPM:600\n#GAP:1000\n: 0 8 5 la\n: 80 8 5 x\n: 120 8 5 y\nE\n";
+    expect(moves(L, R)).toEqual([
+      { key: "MEDLEYSTARTBEAT", from: "40", to: "80" },
+      { key: "MEDLEYENDBEAT", from: "60", to: "120" },
+    ]);
+  });
+
+  test("with a new BPM and moved notes the header stays at its note", () => {
+    const R = "#ARTIST:A\n#TITLE:T\n#BPM:600\n#GAP:1000\n: 0 8 5 la\n: 100 8 5 x\n: 140 8 5 y\nE\n";
+    expect(moves(L, R)).toEqual([
+      { key: "MEDLEYSTARTBEAT", from: "40", to: "100" },
+      { key: "MEDLEYENDBEAT", from: "60", to: "140" },
+    ]);
+  });
+
+  test("notes that cannot be paired: scaled by the BPM ratio and reported", () => {
+    const R =
+      "#ARTIST:A\n#TITLE:T\n#BPM:600\n#GAP:1000\n: 0 8 5 la\n: 50 8 5 new\n: 100 8 5 x\n: 140 8 5 y\nE\n";
+    expect(moves(L, R)).toEqual([
+      {
+        key: "MEDLEYSTARTBEAT",
+        from: "40",
+        to: "80",
+        fact: { code: "beatHeaderRounded", key: "MEDLEYSTARTBEAT", from: "40", to: "80" },
+      },
+      {
+        key: "MEDLEYENDBEAT",
+        from: "60",
+        to: "120",
+        fact: { code: "beatHeaderRounded", key: "MEDLEYENDBEAT", from: "60", to: "120" },
+      },
+    ]);
   });
 });

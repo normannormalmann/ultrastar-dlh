@@ -292,12 +292,12 @@ describe("mergeUsdbUpdate moves local-only beat headers to the new grid", () => 
     expect(text).toContain("#BPM:600\n");
   });
 
-  test("a GAP change moves it through the timeline; outside the song it goes", () => {
+  test("a GAP change keeps the beat (the notes keep theirs); outside the song it goes", () => {
     const { text } = mergeUsdbUpdate(
       "#ARTIST:A\n#TITLE:T\n#BPM:300\n#GAP:1000\n#MEDLEYSTARTBEAT:40\n#MEDLEYENDBEAT:400\n: 0 4 5 la\n: 40 4 5 x\nE\n",
       "#ARTIST:A\n#TITLE:T\n#BPM:300\n#GAP:1200\n: 0 4 5 la\n: 40 4 5 x\nE\n",
     );
-    expect(text).toContain("#MEDLEYSTARTBEAT:36\n");
+    expect(text).toContain("#MEDLEYSTARTBEAT:40\n");
     expect(text).not.toContain("MEDLEYENDBEAT");
   });
 });
