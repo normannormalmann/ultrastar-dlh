@@ -12,9 +12,11 @@ import { buildLibraryView, prepareEntries } from "./libraryView.ts";
  * the whole library. Stays mounted (App.tsx), so a running USDB check keeps
  * its panel state across tab switches.
  */
-export const LibraryCheckView: FC<{ entries: ResolvedEntry[] }> = ({
-  entries,
-}) => {
+export const LibraryCheckView: FC<{
+  entries: ResolvedEntry[];
+  /** The tab is shown (it stays mounted while hidden). */
+  visible: boolean;
+}> = ({ entries, visible }) => {
   const t = useT();
   const [filter, setFilter] = useState("");
   const deferredFilter = useDeferredValue(filter);
@@ -45,6 +47,8 @@ export const LibraryCheckView: FC<{ entries: ResolvedEntry[] }> = ({
       <LibraryTools />
       <UsdbUpdatesPanel
         entries={rows}
+        allEntries={entries}
+        visible={visible}
         filtered={deferredFilter.trim() !== ""}
         filterInput={
           <input

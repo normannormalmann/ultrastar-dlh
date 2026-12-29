@@ -11,6 +11,7 @@ import {
   Undo2,
 } from "lucide-react";
 import {
+  memo,
   type ReactNode,
   useCallback,
   useEffect,
@@ -42,12 +43,18 @@ import {
   openApplied,
   pruneSelection,
   rowsOf,
+  sameRow,
   scopeOf,
+  selectableKeys,
+  selectedIn,
+  createCoalescer,
   type UsdbFilter,
 } from "./usdbUpdatesView.ts";
 
 const AUTO_APPLY_KEY = "usdbUpdates.autoApply";
 const PAGE = 100;
+/** How often a running check reloads the list at most. */
+const RUN_RELOAD_MS = 4000;
 
 /** On unless the user switched it off; storage may be unavailable. */
 const loadAutoApply = (): boolean => {
@@ -95,7 +102,8 @@ const RowDetail = ({
   actions,
 }: {
   row: UsdbResultRow;
-  actions: ReactNode;
+  /** Apply and keep-local for this song; absent for error rows. */
+  actions: RowActions | null;
 }) => {
   const t = useT();
   const u = t.usdb;
@@ -139,7 +147,28 @@ const RowDetail = ({
           </>
         )}
       </p>
-      <div className="row">{actions}</div>
+      {actions && (
+        <div className="row">
+          <button
+            type="button"
+            className="btn"
+            disabled={actions.writeBlocked}
+            title={actions.writeTitle ?? u.applyHint}
+            onClick={() => actions.onApply(row.key)}
+          >
+            <Check size={14} aria-hidden /> {u.apply}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={actions.busy}
+            title={actions.busy ? u.busyHint : u.keepLocalHint}
+            onClick={() => actions.onKeep(row.key)}
+          >
+            {u.keepLocal}
+          </button>
+        </div>
+      )}
       {error && (
         <p role="alert" className="editor-error">
           {error}
@@ -170,20 +199,32 @@ const RowDetail = ({
   );
 };
 
-const ResultRow = ({
-  row,
-  checked,
-  onToggle,
-  failure,
-  actions,
-}: {
+/** What a row's buttons need; one object per panel state, shared by all rows. */
+type RowActions = {
+  writeBlocked: boolean;
+  busy: boolean;
+  writeTitle: string | undefined;
+  onToggle: (key: string) => void;
+  onApply: (key: string) => void;
+  onKeep: (key: string) => void;
+};
+
+type ResultRowProps = {
   row: UsdbResultRow;
   checked: boolean;
-  onToggle: () => void;
   /** Error code of the last action on this song. */
   failure: string | undefined;
-  actions: ReactNode;
-}) => {
+  actions: RowActions;
+};
+
+// Memoised: during a run the list reloads every few seconds with new row
+// objects, and most rows render exactly as before.
+const ResultRow = memo(function ResultRow({
+  row,
+  checked,
+  failure,
+  actions,
+}: ResultRowProps) {
   const t = useT();
   const u = t.usdb;
   const [open, setOpen] = useState(false);
@@ -192,12 +233,16 @@ const ResultRow = ({
   return (
     <li className="usdb-row">
       <div className="usdb-row-head">
-        <input
-          type="checkbox"
-          checked={checked}
-          onChange={onToggle}
-          aria-label={u.selectRow(row.artist, row.title)}
-        />
+        {isError ? (
+          <span className="usdb-checkbox-gap" />
+        ) : (
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={() => actions.onToggle(row.key)}
+            aria-label={u.selectRow(row.artist, row.title)}
+          />
+        )}
         <button
           type="button"
           className="library-issue-group-toggle"
@@ -231,10 +276,15 @@ const ResultRow = ({
           {codeText(t, failure)}
         </p>
       )}
-      {open && <RowDetail row={row} actions={actions} />}
+      {open && <RowDetail row={row} actions={isError ? null : actions} />}
     </li>
   );
-};
+},
+(a: ResultRowProps, b: ResultRowProps) =>
+  sameRow(a.row, b.row) &&
+  a.checked === b.checked &&
+  a.failure === b.failure &&
+  a.actions === b.actions);
 
 /**
  * The USDB update check: start, progress, results by category with bulk
@@ -244,14 +294,20 @@ const ResultRow = ({
  */
 export const UsdbUpdatesPanel = ({
   entries,
+  allEntries,
   filtered,
   filterInput,
+  visible,
 }: {
   /** The library songs that match the search field. */
   entries: ResolvedEntry[];
+  /** The whole library, for the names in the applied log. */
+  allEntries: ResolvedEntry[];
   /** The search field narrows the list (else the scope is "all"). */
   filtered: boolean;
   filterInput: ReactNode;
+  /** The tab is shown; while hidden, list reloads wait until it is. */
+  visible: boolean;
 }) => {
   const t = useT();
   const u = t.usdb;
@@ -300,10 +356,48 @@ export const UsdbUpdatesPanel = ({
     }
   }, [t]);
 
+  // During a run main reports a change after nearly every song. Reloading
+  // the whole list each time would keep main and the renderer busy for
+  // hours, so a run's changes are coalesced and a hidden tab only notes them.
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const runningRef = useRef(running);
+  runningRef.current = running;
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+  const staleRef = useRef(false);
+  const reloadIfVisible = useCallback(() => {
+    if (visibleRef.current) void reloadRef.current();
+    else staleRef.current = true;
+  }, []);
+  const coalescer = useMemo(
+    () =>
+      createCoalescer(reloadIfVisible, RUN_RELOAD_MS, {
+        now: () => Date.now(),
+        setTimeout: (fn, ms) => window.setTimeout(fn, ms),
+        clearTimeout: (handle) => window.clearTimeout(handle as number),
+      }),
+    [reloadIfVisible],
+  );
+  useEffect(() => () => coalescer.cancel(), [coalescer]);
+
   useEffect(() => {
     void reload();
-    return window.ultrastar.on("event:usdbUpdatesChanged", () => void reload());
   }, [reload]);
+  useEffect(
+    () =>
+      window.ultrastar.on("event:usdbUpdatesChanged", () => {
+        if (runningRef.current) coalescer.request();
+        else reloadIfVisible();
+      }),
+    [coalescer, reloadIfVisible],
+  );
+  useEffect(() => {
+    if (!visible || !staleRef.current) return;
+    staleRef.current = false;
+    coalescer.cancel();
+    void reload();
+  }, [visible, reload, coalescer]);
 
   useEffect(
     () =>
@@ -323,13 +417,17 @@ export const UsdbUpdatesPanel = ({
     setCancelling(false);
     const last = lastProgress.current;
     lastProgress.current = null;
-    if (last && last.done < last.total && lastRequest.current)
+    if (!last) return;
+    // The final state at once, not after the coalescing interval.
+    coalescer.cancel();
+    reloadIfVisible();
+    if (last.done < last.total && lastRequest.current)
       setResumable({
         request: lastRequest.current,
         done: last.done,
         total: last.total,
       });
-  }, [progress]);
+  }, [progress, coalescer, reloadIfVisible]);
 
   const collator = useMemo(() => new Intl.Collator(t.locale), [t.locale]);
   const applied = useMemo(() => openApplied(log), [log]);
@@ -341,7 +439,7 @@ export const UsdbUpdatesPanel = ({
     () => rowsOf(rows, filter, collator),
     [rows, filter, collator],
   );
-  const names = useMemo(() => namesByKey(entries), [entries]);
+  const names = useMemo(() => namesByKey(allEntries), [allEntries]);
   const { scope, count } = useMemo(
     () => scopeOf(entries, filtered),
     [entries, filtered],
@@ -426,13 +524,27 @@ export const UsdbUpdatesPanel = ({
       window.ultrastar.usdbUpdatesUndo(target),
     );
 
-  const toggle = (key: string): void =>
-    setSelected((previous) => {
-      const next = new Set(previous);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const toggle = useCallback(
+    (key: string): void =>
+      setSelected((previous) => {
+        const next = new Set(previous);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      }),
+    [],
+  );
+  // Stable wrappers, so the memoised rows do not re-render per panel render.
+  const latest = useRef({ applyKeys, keepKeys });
+  latest.current = { applyKeys, keepKeys };
+  const onApply = useCallback(
+    (key: string) => latest.current.applyKeys([key]),
+    [],
+  );
+  const onKeep = useCallback(
+    (key: string) => latest.current.keepKeys([key]),
+    [],
+  );
 
   // Apply and undo write song files, which the stem run must not race.
   const writeBlocked = busy || stemsRunning;
@@ -442,29 +554,15 @@ export const UsdbUpdatesPanel = ({
       ? u.busyHint
       : undefined;
   const startTitle = stemsRunning ? t.errors.code.stemsRunning : undefined;
-  const selectedKeys = [...selected];
-
-  const rowActions = (row: UsdbResultRow): ReactNode => (
-    <>
-      <button
-        type="button"
-        className="btn"
-        disabled={writeBlocked}
-        title={writeTitle ?? u.applyHint}
-        onClick={() => applyKeys([row.key])}
-      >
-        <Check size={14} aria-hidden /> {u.apply}
-      </button>
-      <button
-        type="button"
-        className="btn"
-        disabled={busy}
-        title={busy ? u.busyHint : u.keepLocalHint}
-        onClick={() => keepKeys([row.key])}
-      >
-        {u.keepLocal}
-      </button>
-    </>
+  // Bulk actions take the selected songs of this filter only.
+  const selectable = useMemo(() => selectableKeys(shown), [shown]);
+  const selectedKeys = useMemo(
+    () => selectedIn(selected, shown),
+    [selected, shown],
+  );
+  const rowActions = useMemo<RowActions>(
+    () => ({ writeBlocked, busy, writeTitle, onToggle: toggle, onApply, onKeep }),
+    [writeBlocked, busy, writeTitle, toggle, onApply, onKeep],
   );
 
   const filterLabel = (f: UsdbFilter): string =>
@@ -692,11 +790,12 @@ export const UsdbUpdatesPanel = ({
               <button
                 type="button"
                 className="btn"
-                onClick={() => setSelected(new Set(shown.map((r) => r.key)))}
+                disabled={selectable.length === 0}
+                onClick={() => setSelected(new Set(selectable))}
               >
-                {u.selectAllInFilter(shown.length)}
+                {u.selectAllInFilter(selectable.length)}
               </button>
-              {selected.size > 0 && (
+              {selectedKeys.length > 0 && (
                 <>
                   <button
                     type="button"
@@ -705,7 +804,7 @@ export const UsdbUpdatesPanel = ({
                   >
                     {u.clearSelection}
                   </button>
-                  <span>{u.selected(selected.size)}</span>
+                  <span>{u.selected(selectedKeys.length)}</span>
                   <button
                     type="button"
                     className="btn"
@@ -735,9 +834,8 @@ export const UsdbUpdatesPanel = ({
                 key={row.key}
                 row={row}
                 checked={selected.has(row.key)}
-                onToggle={() => toggle(row.key)}
                 failure={failures.get(row.key)}
-                actions={rowActions(row)}
+                actions={rowActions}
               />
             ))}
           </ul>

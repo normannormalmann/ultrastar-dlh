@@ -184,3 +184,68 @@ export const factSummary = (
     ? [...texts.slice(0, max), t.usdb.moreFacts(texts.length - max)].join(" · ")
     : texts.join(" · ");
 };
+
+/** Rows the bulk actions may take: error rows have nothing to apply or keep. */
+export const selectableKeys = (shown: readonly UsdbResultRow[]): string[] =>
+  shown.filter((row) => row.outcome !== "error").map((row) => row.key);
+
+/**
+ * The selection the bulk actions act on: only songs of the current filter
+ * (all of it, not only the loaded pages), without error rows.
+ */
+export const selectedIn = (
+  selected: ReadonlySet<string>,
+  shown: readonly UsdbResultRow[],
+): string[] => selectableKeys(shown).filter((key) => selected.has(key));
+
+/** Timer functions, injectable for tests. */
+export type Timers = {
+  now: () => number;
+  setTimeout: (fn: () => void, ms: number) => unknown;
+  clearTimeout: (handle: unknown) => void;
+};
+
+/**
+ * Runs `task` at most once per `intervalMs`: the first request runs at once,
+ * later ones within the interval collapse into one trailing run.
+ */
+export const createCoalescer = (
+  task: () => void,
+  intervalMs: number,
+  timers: Timers,
+) => {
+  let last = Number.NEGATIVE_INFINITY;
+  let pending: unknown = null;
+  const run = () => {
+    pending = null;
+    last = timers.now();
+    task();
+  };
+  return {
+    request: (): void => {
+      if (pending !== null) return;
+      const wait = last + intervalMs - timers.now();
+      if (wait <= 0) run();
+      else pending = timers.setTimeout(run, wait);
+    },
+    /** Drops a trailing run that is still waiting. */
+    cancel: (): void => {
+      if (pending !== null) timers.clearTimeout(pending);
+      pending = null;
+    },
+  };
+};
+
+/**
+ * Whether a reloaded row would render the same: every reload brings new
+ * objects, so the memoised list row compares what it shows instead.
+ */
+export const sameRow = (a: UsdbResultRow, b: UsdbResultRow): boolean =>
+  a === b ||
+  (a.key === b.key &&
+    a.checkedAt === b.checkedAt &&
+    a.outcome === b.outcome &&
+    a.errorCode === b.errorCode &&
+    a.songDir === b.songDir &&
+    a.artist === b.artist &&
+    a.title === b.title);

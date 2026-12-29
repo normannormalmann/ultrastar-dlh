@@ -134,7 +134,10 @@ const Shell: FC<{
           {/* Stays mounted: the report and a running USDB check survive a
               trip to another view. */}
           <div hidden={view !== "library"}>
-            <LibraryCheckView entries={downloaded} />
+            <LibraryCheckView
+              entries={downloaded}
+              visible={view === "library"}
+            />
           </div>
           {view === "repair" && <RepairView status={status} />}
           {view === "settings" && (

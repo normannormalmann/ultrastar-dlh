@@ -595,4 +595,5 @@ a.btn {
 .usdb-badge.is-ok { border-color: var(--green); }
 .usdb-badge.is-error { border-color: var(--red); }
 .usdb-load-more { height: 1px; }
+.usdb-checkbox-gap { display: inline-block; width: 13px; }
 .search-preview { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px; margin-bottom: 12px; background: var(--mantle); border-radius: 8px; }
