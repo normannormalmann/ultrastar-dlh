@@ -823,6 +823,8 @@ export const de = {
         "Timing geändert, aber auf USDB ist kein Video verlinkt.",
       diskFull:
         "Nicht genug freier Speicherplatz für den Neudownload.",
+      usdbRollbackIncomplete:
+        "Das Update ließ sich nicht vollständig zurücknehmen. Die alten Dateien liegen im Papierkorb der App; beim nächsten Start wird das Update abgeschlossen.",
       archiveImportBusy:
         "Import nicht möglich, während Downloads, eine Reparatur oder Genre-Anreicherung laufen. Bitte warten und erneut versuchen.",
       repairBusy:

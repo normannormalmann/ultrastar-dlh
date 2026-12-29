@@ -811,6 +811,8 @@ export const es: Katalog = {
         "El timing ha cambiado, pero no hay ningún vídeo enlazado en USDB.",
       diskFull:
         "No hay suficiente espacio libre en el disco para la nueva descarga.",
+      usdbRollbackIncomplete:
+        "No se pudo deshacer la actualización por completo. Los archivos anteriores están en la papelera de la aplicación; la actualización se completará en el próximo inicio.",
       archiveImportBusy:
         "No se puede importar mientras haya descargas, una reparación o la búsqueda de géneros en curso. Espera e inténtalo de nuevo.",
       repairBusy:

@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseLyrics } from "../api/usdb/lyrics.ts";
 import { headerValue, parseSongTxt } from "../edit/songTxt.ts";
-import { listTrash, type TrashFs } from "./trash.ts";
+import { listTrash, placeBack, type TrashFs } from "./trash.ts";
 import {
   applyUsdbUpdate,
   recoverJournal,
@@ -364,6 +364,115 @@ describe("applyUsdbUpdate", () => {
   });
 });
 
+describe("applyUsdbUpdate keeps user edits and records incomplete states", () => {
+  const EDIT = ARCHIVE_SONG.replace("old", "USER-EDIT");
+  const editDuringDownload = (): Partial<ApplyDeps> => ({
+    downloadVideo: async (_l, target) => {
+      // An external editor saves while the video downloads.
+      await writeFile(join(songDir, "song.txt"), EDIT);
+      await writeFile(target, "NEW VIDEO");
+    },
+  });
+  const busy = () => Object.assign(new Error("busy"), { code: "EBUSY" });
+
+  test("an edit made during the download survives when the swap would fail", async () => {
+    const rev = await writeSong(ARCHIVE_SONG, { "song.mp3": "OLD AUDIO" });
+    const trashFs: TrashFs = {
+      rename: async (from, to) => {
+        if (from.endsWith("song.mp3")) throw busy();
+        await fsRename(from, to);
+      },
+    };
+    await expect(
+      applyUsdbUpdate(
+        request(rev, { media: { link: "https://youtu.be/x" } }),
+        deps({ ...editDuringDownload(), trashFs }),
+      ),
+    ).rejects.toThrow("US_ERR:usdbLocalChanged");
+    expect(await snapshotDir()).toEqual({ "song.mp3": "OLD AUDIO", "song.txt": EDIT });
+    expect(await listTrash(root)).toEqual([]);
+    expect(await readJournal()).toEqual([]);
+  });
+
+  test("an edit made during the download is not overwritten when the swap would succeed", async () => {
+    const rev = await writeSong(ARCHIVE_SONG, { "song.mp3": "OLD AUDIO" });
+    await expect(
+      applyUsdbUpdate(
+        request(rev, { media: { link: "https://youtu.be/x" } }),
+        deps(editDuringDownload()),
+      ),
+    ).rejects.toThrow("US_ERR:usdbLocalChanged");
+    expect(await snapshotDir()).toEqual({ "song.mp3": "OLD AUDIO", "song.txt": EDIT });
+    expect(await listTrash(root)).toEqual([]);
+  });
+
+  test("a rollback that cannot put the old media back keeps the journal entry", async () => {
+    const text = ARCHIVE_SONG.replace(
+      "#BPM:120",
+      "#VOCALS:vocals.ogg\n#INSTRUMENTAL:inst.ogg\n#BPM:120",
+    );
+    const rev = await writeSong(text, {
+      "song.mp3": "OLD AUDIO",
+      "vocals.ogg": "V",
+      "inst.ogg": "I",
+    });
+    const trashFs: TrashFs = {
+      rename: async (from, to) => {
+        if (from.endsWith("inst.ogg")) throw busy();
+        await fsRename(from, to);
+      },
+      place: async (from, to) => {
+        if (to.endsWith("song.mp3")) throw busy();
+        await placeBack(from, to);
+      },
+    };
+    await expect(
+      applyUsdbUpdate(
+        request(rev, { media: { link: "https://youtu.be/x" } }),
+        deps({ trashFs }),
+      ),
+    ).rejects.toThrow("US_ERR:usdbRollbackIncomplete");
+    expect(await readJournal()).toHaveLength(1);
+    const media = (await listTrash(root)).find((o) => o.reason === "usdbMedia");
+    expect(await readFile(join(root, media!.items[0]!.stored), "utf8")).toBe(
+      "OLD AUDIO",
+    );
+    // The next start finishes the update.
+    const recovered = await recoverJournal(journalFile, [root]);
+    expect(recovered.map((r) => r.outcome)).toEqual(["finished"]);
+    expect(recovered[0]?.trashOpIds).toContain(media!.id);
+    expect(await readFile(join(songDir, "video.mp4"), "utf8")).toBe("NEW VIDEO");
+    expect(await exists(join(songDir, "vocals.ogg"))).toBe(false);
+    expect(await readJournal()).toEqual([]);
+  });
+
+  test("a failed cleanup after the commit point returns cleanupPending", async () => {
+    const rev = await writeSong(ARCHIVE_SONG, { "song.mp3": "OLD AUDIO" });
+    const trashFs: TrashFs = {
+      rename: async (from, to) => {
+        if (from.endsWith(".old")) throw busy();
+        await fsRename(from, to);
+      },
+    };
+    const result = await applyUsdbUpdate(
+      request(rev, { media: { link: "https://youtu.be/x" } }),
+      deps({ trashFs }),
+    );
+    expect(result.cleanupPending).toBe(true);
+    expect(result.trashOpIds).toHaveLength(1);
+    expect(await readFile(join(songDir, "video.mp4"), "utf8")).toBe("NEW VIDEO");
+    expect(await exists(join(songDir, "song.txt.1700000000000.old"))).toBe(true);
+    expect(await readJournal()).toHaveLength(1);
+
+    const recovered = await recoverJournal(journalFile, [root]);
+    expect(recovered[0]?.outcome).toBe("finished");
+    expect(recovered[0]?.trashOpIds).toHaveLength(2);
+    expect(recovered[0]?.trashOpIds).toContain(result.trashOpIds[0]!);
+    expect(await exists(join(songDir, "song.txt.1700000000000.old"))).toBe(false);
+    expect(await exists(join(songDir, USDB_SOURCE_FILE))).toBe(true);
+  });
+});
+
 describe("recoverJournal", () => {
   const journalEntry = (
     over: Partial<ApplyJournalEntry>,
@@ -390,7 +499,10 @@ describe("recoverJournal", () => {
       "song.mp3": "OLD AUDIO",
     });
     await writeFile(journalFile, JSON.stringify([journalEntry({})]));
-    expect(await recoverJournal(journalFile, [root])).toBe(1);
+    const recovered = await recoverJournal(journalFile, [root]);
+    expect(recovered.map((r) => r.outcome)).toEqual(["finished"]);
+    expect(recovered[0]?.root).toBe(root);
+    expect(recovered[0]?.writtenRevision).toBe(revisionOf("NEW TEXT"));
     expect((await readdir(songDir)).sort()).toEqual([
       "song.txt",
       USDB_SOURCE_FILE,
@@ -411,7 +523,9 @@ describe("recoverJournal", () => {
       journalFile,
       JSON.stringify([journalEntry({ step: "started" })]),
     );
-    expect(await recoverJournal(journalFile, [root])).toBe(1);
+    expect(
+      (await recoverJournal(journalFile, [root])).map((r) => r.outcome),
+    ).toEqual(["rolledBack"]);
     expect((await readdir(songDir)).sort()).toEqual(["song.mp3", "song.txt"]);
     expect(await readFile(join(songDir, "song.txt"), "utf8")).toBe(ARCHIVE_SONG);
     expect(await readJournal()).toEqual([]);
@@ -426,9 +540,28 @@ describe("recoverJournal", () => {
       journalFile,
       JSON.stringify([journalEntry({ step: "started", tempVideo: undefined })]),
     );
-    expect(await recoverJournal(journalFile, [root])).toBe(1);
+    expect(
+      (await recoverJournal(journalFile, [root])).map((r) => r.outcome),
+    ).toEqual(["rolledBack"]);
     expect(await readFile(join(songDir, "song.txt"), "utf8")).toBe(ARCHIVE_SONG);
     expect((await readdir(songDir)).sort()).toEqual(["song.mp3", "song.txt"]);
+  });
+
+  test("a written entry whose song.txt changed since is a conflict and moves no media", async () => {
+    await writeSong("EDITED BY USER", {
+      "song.txt.1.old": ARCHIVE_SONG,
+      "video.1.part.mp4": "NEW VIDEO",
+      "song.mp3": "OLD AUDIO",
+    });
+    await writeFile(journalFile, JSON.stringify([journalEntry({})]));
+    const recovered = await recoverJournal(journalFile, [root]);
+    expect(recovered.map((r) => r.outcome)).toEqual(["conflict"]);
+    expect(await exists(join(songDir, "video.1.part.mp4"))).toBe(false);
+    expect(await exists(join(songDir, "video.mp4"))).toBe(false);
+    expect(await readFile(join(songDir, "song.mp3"), "utf8")).toBe("OLD AUDIO");
+    expect(await readFile(join(songDir, "song.txt"), "utf8")).toBe("EDITED BY USER");
+    expect(await listTrash(root)).toEqual([]);
+    expect(await readJournal()).toEqual([]);
   });
 
   test("leaves entries outside the given roots alone", async () => {
@@ -437,7 +570,7 @@ describe("recoverJournal", () => {
     await writeFile(journalFile, JSON.stringify([entry]));
     const other = await mkdtemp(join(tmpdir(), "usdb-apply-other-"));
     try {
-      expect(await recoverJournal(journalFile, [other])).toBe(0);
+      expect(await recoverJournal(journalFile, [other])).toEqual([]);
     } finally {
       await rm(other, { recursive: true, force: true });
     }
@@ -493,6 +626,40 @@ describe("undoUsdbApply", () => {
       '{"old":true}',
     );
     expect(await readFile(join(songDir, "song.txt"), "utf8")).toBe(ARCHIVE_SONG);
+  });
+
+  test("an undo that cannot restore puts the newer state back", async () => {
+    const text = ARCHIVE_SONG.replace(
+      "#BPM:120",
+      "#VOCALS:vocals.ogg\n#INSTRUMENTAL:inst.ogg\n#BPM:120",
+    );
+    const rev = await writeSong(text, {
+      "song.mp3": "OLD AUDIO",
+      "vocals.ogg": "V",
+      "inst.ogg": "I",
+    });
+    const result = await applyUsdbUpdate(
+      request(rev, { media: { link: "https://youtu.be/x" } }),
+      deps(),
+    );
+    const after = await snapshotDir();
+    const trashFs: TrashFs = {
+      rename: fsRename,
+      place: async (from, to) => {
+        if (to.endsWith("vocals.ogg"))
+          throw Object.assign(new Error("busy"), { code: "EBUSY" });
+        await placeBack(from, to);
+      },
+    };
+    await expect(
+      undoUsdbApply(root, songDir, appliedEntry(result), trashFs),
+    ).rejects.toThrow("US_ERR:fileLocked");
+    expect(await snapshotDir()).toEqual(after);
+    const stored: string[] = [];
+    for (const op of await listTrash(root))
+      for (const item of op.items)
+        stored.push(await readFile(join(root, item.stored), "utf8"));
+    expect(stored.sort()).toEqual(["I", "OLD AUDIO", "V", text].sort());
   });
 
   test("a file changed since is left alone", async () => {

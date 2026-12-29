@@ -806,6 +806,8 @@ export const en: Katalog = {
         "Timing changed, but no video is linked on USDB.",
       diskFull:
         "Not enough free disk space for the new download.",
+      usdbRollbackIncomplete:
+        "The update could not be fully reverted. The old files are in the app's trash; the update will be completed on the next start.",
       archiveImportBusy:
         "Import is not possible while downloads, a repair or genre enrichment are running. Please wait and try again.",
       repairBusy:

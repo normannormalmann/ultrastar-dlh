@@ -7,7 +7,8 @@
 //
 // Order (spec "Änderungen nach der Gegenprüfung", point 7):
 // 1. local revision check, journal entry "started";
-// 2. with media: free space, download into a temporary name, duration check;
+// 2. with media: free space, download into a temporary name, duration check,
+//    local revision checked again (an editor may have saved meanwhile);
 // 3. copy of the old song.txt, new text written atomically, journal "written";
 // 4. old media and stems to the trash, the temporary video takes its name,
 //    the old song.txt copy to the trash;
@@ -16,7 +17,6 @@
 // puts everything back.
 
 import {
-  copyFile,
   lstat,
   readFile,
   realpath,
@@ -25,7 +25,7 @@ import {
 } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { ParsedLyrics } from "../api/usdb/lyrics.ts";
-import { codedError } from "../codedError.ts";
+import { codedError, codedMessage } from "../codedError.ts";
 import { decodeSongBytes, mediaInside } from "../edit/songFile.ts";
 import {
   beatToMs,
@@ -97,6 +97,24 @@ export type ApplyResult = {
   writtenRevision: string;
   trashOpIds: string[];
   baselineBefore: string | null;
+  /**
+   * True when the update is in place but tidying up (old song.txt to the
+   * trash, usdbSource.json) failed; the journal entry stays and
+   * recoverJournal finishes it and reports the complete trashOpIds.
+   */
+  cleanupPending: boolean;
+};
+
+/** What recoverJournal did with one entry. */
+export type RecoveredEntry = {
+  songDir: string;
+  root: string;
+  apiId: number;
+  /** finished: the update is complete; rolledBack: the old state is back; conflict: song.txt changed since, only the temporary video was removed. */
+  outcome: "finished" | "rolledBack" | "conflict";
+  trashOpIds: string[];
+  writtenRevision: string;
+  baselineBefore: string | null;
 };
 
 /** One open apply. File names are relative to songDir, with "/". */
@@ -113,7 +131,16 @@ export type ApplyJournalEntry = {
   oldStems: string[];
   snapshot: ReturnType<typeof sourceSnapshot>;
   baselineBefore: string | null;
+  /** Trash operations already made for this apply. */
+  trashOpIds?: string[];
 };
+
+/** A failed media swap whose undo left files in the trash; `remaining` are their operations. */
+class RollbackIncomplete extends Error {
+  constructor(readonly remaining: string[]) {
+    super(codedMessage("usdbRollbackIncomplete"));
+  }
+}
 
 const errnoCode = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
 
@@ -201,6 +228,7 @@ const isEntry = (value: unknown): value is ApplyJournalEntry => {
       (typeof e.tempVideo === "string" && TEMP_VIDEO.test(e.tempVideo))) &&
     strings(e.oldMedia) &&
     strings(e.oldStems) &&
+    (e.trashOpIds === undefined || strings(e.trashOpIds)) &&
     typeof e.snapshot === "object" &&
     e.snapshot !== null &&
     (e.baselineBefore === null || typeof e.baselineBefore === "string")
@@ -279,11 +307,19 @@ const replaceMedia = async (
     // fs.rename replaces on Windows; the old video.mp4 is in `media`, so the name is free.
     await rename(tempPath, join(songDir, VIDEO_FILE));
   } catch (error) {
-    // The origins are free again (nothing took their place), so this puts
-    // every file back; one that cannot go back stays in the trash, not lost.
-    for (const id of [...ids].reverse())
-      await restoreTrash(ctx.root, id, ctx.trashFs).catch(() => {});
-    throw error;
+    // The origins are normally free again, so this puts every file back. A
+    // file that cannot go back stays in the trash, never lost, and the
+    // caller learns which operations are left.
+    const remaining: string[] = [];
+    for (const id of [...ids].reverse()) {
+      try {
+        const { blocked } = await restoreTrash(ctx.root, id, ctx.trashFs);
+        if (blocked.length > 0) remaining.unshift(id);
+      } catch {
+        remaining.unshift(id);
+      }
+    }
+    throw remaining.length > 0 ? new RollbackIncomplete(remaining) : error;
   }
   return ids;
 };
@@ -304,7 +340,9 @@ const trashOldCopy = async (ctx: Moved, copyPath: string): Promise<string> =>
  * Applies one update. Callers pass a validated real songDir and its root.
  * Throws `usdbLocalChanged`, `usdbNoVideoLink`, `diskFull`,
  * `usdbVideoTooShort`, `fileLocked` and the merge's coded errors; in every
- * such case the song folder is as before.
+ * such case the song folder is as before. `usdbRollbackIncomplete` means
+ * the swap failed and old files could not leave the trash: the new text
+ * stays and the journal entry lets recoverJournal complete the update.
  */
 export const applyUsdbUpdate = (
   req: ApplyRequest,
@@ -385,7 +423,10 @@ const applyLocked = async (
     if (current && revisionOf(current) === newRevision)
       await atomicWrite(songPath, localBytes);
     if (tempPath) await rm(tempPath, { force: true });
-    await rm(copyPath, { force: true });
+    // Only our own copy of the old text goes; anything else there is kept.
+    const copy = await readOrNull(copyPath);
+    if (copy && revisionOf(copy) === entry.oldRevision)
+      await rm(copyPath, { force: true });
     await dropEntry(deps.journalFile, entry);
   };
   const failWith = async (error: unknown): Promise<never> => {
@@ -400,8 +441,13 @@ const applyLocked = async (
       const seconds = await deps.probeDuration(tempPath);
       if (!(seconds >= requiredSeconds(newText)))
         throw codedError("usdbVideoTooShort");
+      // The download takes minutes and editors ignore our lock: an edit
+      // saved meanwhile must neither be overwritten nor lost.
+      if (revisionOf(await readFile(songPath)) !== req.expectedLocalRevision)
+        throw codedError("usdbLocalChanged");
     }
-    await copyFile(songPath, copyPath);
+    // The copy holds exactly the text the update was merged from.
+    await atomicWrite(copyPath, localBytes);
     await atomicWrite(songPath, newText);
     await putEntry(deps.journalFile, { ...entry, step: "written" });
   } catch (error) {
@@ -413,15 +459,32 @@ const applyLocked = async (
     try {
       trashOpIds.push(...(await replaceMedia(ctx, songDir, media, stems, tempPath)));
     } catch (error) {
-      return failWith(error);
+      if (!(error instanceof RollbackIncomplete)) return failWith(error);
+      // Old files are stuck in the trash: the old text would point at
+      // nothing. The new text stays and recoverJournal completes the update.
+      await putEntry(deps.journalFile, {
+        ...entry,
+        step: "written",
+        trashOpIds: error.remaining,
+      }).catch(() => {});
+      throw error;
     }
   }
-  // From here on the new state is complete; a failure leaves the entry
-  // "written" and recoverJournal tidies up.
-  trashOpIds.push(await trashOldCopy(ctx, copyPath));
-  await atomicWrite(baselinePath, JSON.stringify(entry.snapshot));
-  await dropEntry(deps.journalFile, entry);
-  return { writtenRevision: newRevision, trashOpIds, baselineBefore };
+  // Commit point: the new state is complete. A failure from here on leaves
+  // the entry "written" (with the operations so far) for recoverJournal.
+  const written: ApplyJournalEntry = { ...entry, step: "written" };
+  let cleanupPending = false;
+  try {
+    if (trashOpIds.length > 0)
+      await putEntry(deps.journalFile, { ...written, trashOpIds: [...trashOpIds] });
+    trashOpIds.push(await trashOldCopy(ctx, copyPath));
+    await putEntry(deps.journalFile, { ...written, trashOpIds: [...trashOpIds] });
+    await atomicWrite(baselinePath, JSON.stringify(entry.snapshot));
+    await dropEntry(deps.journalFile, entry);
+  } catch {
+    cleanupPending = true;
+  }
+  return { writtenRevision: newRevision, trashOpIds, baselineBefore, cleanupPending };
 };
 
 // --- recovery ----------------------------------------------------------------
@@ -454,14 +517,27 @@ const rollBackStarted = async (entry: ApplyJournalEntry) => {
   if (entry.tempVideo) await rm(join(songDir, entry.tempVideo), { force: true });
 };
 
-/** Crash after the new text was written: steps 4 and 5 are finished. */
-const finishWritten = async (root: string, entry: ApplyJournalEntry) => {
+/**
+ * Crash after the new text was written: steps 4 and 5 are finished. If
+ * song.txt is no longer the written text, someone edited it: no media move,
+ * only the temporary video goes.
+ */
+const finishWritten = async (
+  root: string,
+  entry: ApplyJournalEntry,
+): Promise<{ outcome: "finished" | "conflict"; trashOpIds: string[] }> => {
   const { songDir } = entry;
+  const trashOpIds = [...(entry.trashOpIds ?? [])];
+  const tempPath = entry.tempVideo ? join(songDir, entry.tempVideo) : null;
+  const current = await readOrNull(join(songDir, SONG_FILE));
+  if (!current || revisionOf(current) !== entry.newRevision) {
+    if (tempPath) await rm(tempPath, { force: true });
+    return { outcome: "conflict", trashOpIds };
+  }
   const ctx: Moved = {
     root,
     song: { artist: entry.artist, title: entry.title, relDir: relDirOf(root, songDir) },
   };
-  const tempPath = entry.tempVideo ? join(songDir, entry.tempVideo) : null;
   // The rename is the last media step: without the temporary file it is done.
   if (tempPath && (await isFile(tempPath))) {
     const media = await journalFiles(songDir, entry.oldMedia);
@@ -469,11 +545,12 @@ const finishWritten = async (root: string, entry: ApplyJournalEntry) => {
     if (!media.some((p) => sameFile(p, stray)) && (await isFile(stray)))
       media.push(stray);
     const stems = await journalFiles(songDir, entry.oldStems);
-    await replaceMedia(ctx, songDir, media, stems, tempPath);
+    trashOpIds.push(...(await replaceMedia(ctx, songDir, media, stems, tempPath)));
   }
   const copyPath = join(songDir, entry.oldCopy);
-  if (await isFile(copyPath)) await trashOldCopy(ctx, copyPath);
+  if (await isFile(copyPath)) trashOpIds.push(await trashOldCopy(ctx, copyPath));
   await atomicWrite(join(songDir, USDB_SOURCE_FILE), JSON.stringify(entry.snapshot));
+  return { outcome: "finished", trashOpIds };
 };
 
 /** The root whose real path contains the real song folder, or null. */
@@ -498,24 +575,37 @@ const rootOf = async (roots: string[], songDir: string): Promise<string | null> 
 /**
  * Rolls back ("started") or finishes ("written") every open journal entry
  * whose song folder lies in one of `roots`. Others (an offline drive) stay
- * for a later start, as do entries whose recovery fails. Returns how many
- * entries were settled.
+ * for a later start, as do entries whose recovery fails. Returns the
+ * settled entries; "finished" ones can be logged as applied (and undone).
  */
 export const recoverJournal = async (
   journalFile: string,
   roots: string[],
-): Promise<number> => {
+): Promise<RecoveredEntry[]> => {
   const entries = await serializeFile(journalFile, () => readJournal(journalFile));
-  let settled = 0;
+  const settled: RecoveredEntry[] = [];
   for (const entry of entries) {
     const root = await rootOf(roots, entry.songDir);
     if (!root) continue;
     try {
-      await serializeFile(join(entry.songDir, SONG_FILE), () =>
-        entry.step === "written" ? finishWritten(root, entry) : rollBackStarted(entry),
+      const { outcome, trashOpIds } = await serializeFile(
+        join(entry.songDir, SONG_FILE),
+        async () =>
+          entry.step === "written"
+            ? finishWritten(root, entry)
+            : (await rollBackStarted(entry),
+              { outcome: "rolledBack" as const, trashOpIds: [] }),
       );
       await dropEntry(journalFile, entry);
-      settled++;
+      settled.push({
+        songDir: entry.songDir,
+        root,
+        apiId: entry.snapshot.apiId,
+        outcome,
+        trashOpIds,
+        writtenRevision: entry.newRevision,
+        baselineBefore: entry.baselineBefore,
+      });
     } catch {
       // Stays in the journal.
     }
@@ -535,15 +625,22 @@ export const undoUsdbApply = (
   root: string,
   songDir: string,
   entry: UsdbAppliedEntry,
+  fs?: TrashFs,
 ): Promise<"undone" | "changedSince"> =>
   serializeFile(join(songDir, SONG_FILE), async () => {
     const songPath = join(songDir, SONG_FILE);
     const current = await readOrNull(songPath);
     if (!current || revisionOf(current) !== entry.writtenRevision)
       return "changedSince";
-    const ops = (await listTrash(root)).filter((o) => entry.trashOpIds.includes(o.id));
-    if (ops.length !== entry.trashOpIds.length || ops.length === 0)
+    const listed = await listTrash(root);
+    const ops = entry.trashOpIds
+      .map((id) => listed.find((o) => o.id === id))
+      .filter((o): o is TrashOp => o !== undefined);
+    if (ops.length !== entry.trashOpIds.length)
       throw new Error(`Trash operations of this update are gone: ${songDir}`);
+    // Without the old text the folder would end up without song.txt.
+    if (!ops.some((o) => o.reason === "usdbText"))
+      throw new Error(`The old song.txt of this update is not in the trash: ${songDir}`);
     const song = { ...ops[0]!.song, relDir: relDirOf(root, songDir) };
 
     const inTheWay: string[] = [];
@@ -564,18 +661,40 @@ export const undoUsdbApply = (
       }
 
     const cleared: string[] = [];
+    const putClearedBack = async () => {
+      for (const id of [...cleared].reverse())
+        await restoreTrash(root, id, fs).catch(() => {});
+    };
     try {
-      cleared.push((await moveToTrash(root, { reason: "usdbText", song }, [songPath])).id);
+      cleared.push((await moveToTrash(root, { reason: "usdbText", song }, [songPath], fs)).id);
       if (inTheWay.length > 0)
-        cleared.push((await moveToTrash(root, { reason: "usdbMedia", song }, inTheWay)).id);
+        cleared.push((await moveToTrash(root, { reason: "usdbMedia", song }, inTheWay, fs)).id);
     } catch (error) {
-      for (const id of cleared.reverse()) await restoreTrash(root, id).catch(() => {});
+      await putClearedBack();
       throw error;
     }
-    for (const id of entry.trashOpIds) {
-      const { blocked } = await restoreTrash(root, id);
-      if (blocked.length > 0)
-        throw new Error(`Cannot restore, taken: ${blocked.join(", ")}`);
+    const restored: TrashOp[] = [];
+    try {
+      for (const op of ops) {
+        const { blocked } = await restoreTrash(root, op.id, fs);
+        if (blocked.length > 0)
+          throw new Error(`Cannot restore, taken: ${blocked.join(", ")}`);
+        restored.push(op);
+      }
+    } catch (error) {
+      // Back to the newer state: what came back returns to the trash (as a
+      // new operation), then the cleared files take their places again.
+      for (const op of [...restored].reverse()) {
+        const back: string[] = [];
+        for (const item of op.items) {
+          const origin = join(root, ...item.from.split("/"));
+          if (await isFile(origin)) back.push(origin);
+        }
+        if (back.length > 0)
+          await moveToTrash(root, { reason: op.reason, song }, back, fs).catch(() => {});
+      }
+      await putClearedBack();
+      throw error;
     }
     const baselinePath = join(songDir, USDB_SOURCE_FILE);
     if (entry.baselineBefore === null) await rm(baselinePath, { force: true });
