@@ -12,7 +12,9 @@ import {
   BACKUP_FILE,
   decodeSongBytes,
   loadSongForEdit,
+  looksLikeSongHead,
   mediaInside,
+  resolveSongFile,
   SONG_FILE,
   saveEditedSong,
 } from "./songFile.ts";
@@ -186,5 +188,77 @@ describe("mediaInside", () => {
     expect(mediaInside(dir, absolut)).toBeNull();
     expect(mediaInside(dir, "  ")).toBeNull();
     expect(mediaInside(dir, undefined)).toBeNull();
+  });
+});
+
+describe("resolveSongFile (#56)", () => {
+  const NAMED = "Interpret - Titel.txt";
+
+  it("findet eine Songdatei mit beliebigem Namen", async () => {
+    await rm(join(dir, SONG_FILE));
+    await writeFile(join(dir, NAMED), TXT, "utf8");
+    expect(await resolveSongFile(dir)).toEqual({ kind: "found", name: NAMED });
+  });
+
+  it("song.txt gewinnt gegen eine andere gueltige .txt", async () => {
+    await writeFile(join(dir, NAMED), TXT, "utf8");
+    expect(await resolveSongFile(dir)).toEqual({ kind: "found", name: SONG_FILE });
+  });
+
+  it("zwei gueltige .txt ohne song.txt sind mehrdeutig", async () => {
+    await rm(join(dir, SONG_FILE));
+    await writeFile(join(dir, NAMED), TXT, "utf8");
+    await writeFile(join(dir, "Duett.txt"), TXT, "utf8");
+    expect(await resolveSongFile(dir)).toEqual({
+      kind: "ambiguous",
+      names: ["Duett.txt", NAMED],
+    });
+  });
+
+  it("readme.txt ohne Kopf zaehlt nicht", async () => {
+    await rm(join(dir, SONG_FILE));
+    await writeFile(join(dir, "readme.txt"), "Viel Spass beim Singen!\n", "utf8");
+    expect(await resolveSongFile(dir)).toEqual({ kind: "none" });
+    await writeFile(join(dir, NAMED), TXT, "utf8");
+    expect(await resolveSongFile(dir)).toEqual({ kind: "found", name: NAMED });
+  });
+
+  it("Sicherungen und Arbeitsdateien zaehlen nie", async () => {
+    await rm(join(dir, SONG_FILE));
+    await writeFile(join(dir, `${NAMED}.bak`), TXT, "utf8");
+    await writeFile(join(dir, `${NAMED}.123.old`), TXT, "utf8");
+    await writeFile(join(dir, "song.txt.trashed"), TXT, "utf8");
+    expect(await resolveSongFile(dir)).toEqual({ kind: "none" });
+  });
+
+  it("ein leerer oder fehlender Ordner hat keinen Song", async () => {
+    await rm(join(dir, SONG_FILE));
+    expect(await resolveSongFile(dir)).toEqual({ kind: "none" });
+    expect(await resolveSongFile(join(dir, "gibtsnicht"))).toEqual({ kind: "none" });
+  });
+
+  it("erkennt den Kopf in UTF-8 mit BOM und in Windows-1252", () => {
+    const enc = new TextEncoder();
+    expect(looksLikeSongHead(enc.encode(`\uFEFF${TXT}`))).toBe(true);
+    const cp1252 = Buffer.from("#TITLE:Gr\xfc\xdfe\n#ARTIST:\xc4rzte\n#BPM:300\n: 0 4 5 x\n", "latin1");
+    expect(looksLikeSongHead(cp1252)).toBe(true);
+    expect(looksLikeSongHead(enc.encode("#TITLE:x\n#BPM:300\n: 0 4 5 x\n"))).toBe(false);
+    expect(looksLikeSongHead(enc.encode("#TITLE:x\n#ARTIST:y\n"))).toBe(false);
+    // A multi-byte character cut off at the end of the head is no reason to
+    // fall back to Windows-1252.
+    const cut = enc.encode(`${TXT}\u00fc`).subarray(0, -1);
+    expect(looksLikeSongHead(cut)).toBe(true);
+  });
+
+  it("Editor laedt und speichert unter dem gefundenen Namen, Sicherung <name>.bak", async () => {
+    await rm(join(dir, SONG_FILE));
+    await writeFile(join(dir, NAMED), TXT, "utf8");
+    const geladen = await Effect.runPromise(loadSongForEdit(dir, existsSync, NAMED));
+    const neu = aendere(geladen.song, 0, { pitch: 9 });
+    await Effect.runPromise(saveEditedSong(dir, neu, geladen.revision, NAMED));
+    expect(await readFile(join(dir, NAMED), "utf8")).toContain(": 0 4 9 Hal");
+    expect(await readFile(join(dir, `${NAMED}.bak`), "utf8")).toBe(TXT);
+    expect(existsSync(join(dir, SONG_FILE))).toBe(false);
+    expect(existsSync(join(dir, BACKUP_FILE))).toBe(false);
   });
 });

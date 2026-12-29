@@ -1,6 +1,7 @@
 // src/core/library/videoGapFix.ts
 // The library repair for songs downloaded before the video offset was folded
-// in on download: song.txt gets the offset in its timeline (videoGapShift.ts)
+// in on download: the song file (any name, resolveSongFile) gets the offset
+// in its timeline (videoGapShift.ts)
 // and the old text goes to the app trash, so the change can be taken back
 // from there (restoreVideoGapFix). usdbSource.json stays as it is: it holds the USDB text, which
 // the update run compares without the shift.
@@ -8,7 +9,7 @@
 import { lstat, readFile, rm } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { codedError, codedMessage } from "../codedError.ts";
-import { decodeSongBytes } from "../edit/songFile.ts";
+import { decodeSongBytes, songFileName } from "../edit/songFile.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
 import { safeSongFile } from "./inspect.ts";
 import {
@@ -19,7 +20,6 @@ import {
 } from "./trash.ts";
 import { applyVideoGapShift, pendingVideoGap } from "./videoGapShift.ts";
 
-const SONG_FILE = "song.txt";
 const BOM = new Uint8Array([0xef, 0xbb, 0xbf]);
 
 export type VideoGapFixRequest = {
@@ -77,20 +77,24 @@ const header = (text: string, name: string): string =>
 /**
  * Folds the pending video offset of one song into its timeline. Returns
  * "unchanged" when nothing is pending. Throws `usdbSongUnavailable` when
- * song.txt is missing or a link out of the folder, the coded errors of
- * applyVideoGapShift when the offset cannot be folded in, and `fileLocked`
- * or the file system's error when a write or the trash fails; in each of
- * these cases song.txt is as before.
+ * the song file is missing, ambiguous or a link out of the folder, the
+ * coded errors of applyVideoGapShift when the offset cannot be folded in,
+ * and `fileLocked` or the file system's error when a write or the trash
+ * fails; in each of these cases the song file is as before. It keeps its
+ * name; the old text goes to the trash as "<name>.<ts>.old" with the
+ * origin "relDir/<name>".
  */
-export const fixVideoGap = (
+export const fixVideoGap = async (
   req: VideoGapFixRequest,
-): Promise<"fixed" | "unchanged"> =>
-  serializeFile(join(req.songDir, SONG_FILE), async () => {
+): Promise<"fixed" | "unchanged"> => {
+  const name = await songFileName(req.songDir);
+  // An app-level code (desktop/shared/appErrors.ts), same message format.
+  if (name === null) throw new Error(codedMessage("usdbSongUnavailable"));
+  return serializeFile(join(req.songDir, name), async () => {
     const { root, songDir } = req;
-    const path = await safeSongFile(songDir, SONG_FILE);
-    // An app-level code (desktop/shared/appErrors.ts), same message format.
+    const path = await safeSongFile(songDir, name);
     if (!path) throw new Error(codedMessage("usdbSongUnavailable"));
-    const songPath = join(songDir, SONG_FILE);
+    const songPath = join(songDir, name);
     const oldBytes = await readFile(path);
     const decoded = decodeSongBytes(oldBytes);
     const seconds = pendingVideoGap(decoded.text);
@@ -101,7 +105,7 @@ export const fixVideoGap = (
     );
 
     const ts = (req.now?.() ?? new Date()).getTime();
-    const copyPath = join(songDir, `${SONG_FILE}.${ts}.old`);
+    const copyPath = join(songDir, `${name}.${ts}.old`);
     const relDir = relative(root, songDir).split(sep).join("/");
     await atomicWrite(copyPath, oldBytes);
     try {
@@ -121,7 +125,7 @@ export const fixVideoGap = (
             relDir,
           },
         },
-        [{ file: copyPath, from: `${relDir}/${SONG_FILE}` }],
+        [{ file: copyPath, from: `${relDir}/${name}` }],
         req.trashFs,
       );
     } catch (error) {
@@ -133,9 +137,10 @@ export const fixVideoGap = (
     }
     return "fixed";
   });
+};
 
 /**
- * Restores a videoGapFix trash operation. Its song.txt always has a
+ * Restores a videoGapFix trash operation. Its song file always has a
  * successor (the fixed text, maybe edited since), which a plain restore
  * would never overwrite: that successor goes into the trash first, as its
  * own videoGapFix operation, so nothing is lost. If the restore is then
@@ -169,7 +174,7 @@ export const restoreVideoGapFix = async (
       await putBack();
       throw error;
     }
-    // Blocked, or the stored file was gone: song.txt must not stay missing.
+    // Blocked, or the stored file was gone: the song file must not stay missing.
     if (result.blocked.length > 0 || result.restored === 0) await putBack();
     return result;
   });

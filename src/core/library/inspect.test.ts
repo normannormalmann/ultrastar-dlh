@@ -260,3 +260,33 @@ test("a folded offset or a zero offset is no finding", async () => {
   expect(await videoGapSong("3500", "0", "#DLHVIDEOGAP:2.5\n")).toEqual([]);
   expect(await videoGapSong("1000", "0")).toEqual([]);
 });
+
+test("finds a song file by any name and reports ambiguous folders (#56)", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ultrastar-inspect-named-"));
+  roots.push(root);
+  const txt =
+    "#ARTIST:Named\n#TITLE:Song\n#BPM:120\n#MP3:audio.mp3\n: 0 4 12 Hi\nE\n";
+  const named = join(root, "Named");
+  await mkdir(named, { recursive: true });
+  await writeFile(join(named, "audio.mp3"), "audio");
+  await writeFile(join(named, "Named - Song.txt"), txt);
+  await writeFile(join(named, "readme.txt"), "just some notes\n");
+  const both = join(root, "Both");
+  await mkdir(both, { recursive: true });
+  await writeFile(join(both, "audio.mp3"), "audio");
+  await writeFile(join(both, "A.txt"), txt);
+  await writeFile(join(both, "B.txt"), txt.replace("Named", "Other"));
+  const report = await Effect.runPromise(
+    inspectLibrary([root], [named, both]),
+  );
+  expect(report.scanned).toBe(1);
+  expect(report.issues).toEqual([
+    {
+      file: join(both, "A.txt"),
+      severity: "warning",
+      code: "songFileAmbiguous",
+      songDir: both,
+      names: ["A.txt", "B.txt"],
+    },
+  ]);
+});

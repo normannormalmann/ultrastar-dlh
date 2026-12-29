@@ -1,4 +1,4 @@
-// Takes a USDB version over into a local song.txt without losing anything
+// Takes a USDB version over into a local song file without losing anything
 // that only the local file has.
 import {
   headerValue,

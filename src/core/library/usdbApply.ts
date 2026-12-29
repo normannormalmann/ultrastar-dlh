@@ -1,6 +1,6 @@
 // src/core/library/usdbApply.ts
 // Takes a USDB update over into a song folder of the user's library. Nothing
-// is ever deleted: the old song.txt and every replaced media or stem file
+// is ever deleted: the old song file and every replaced media or stem file
 // go to the app's trash (trash.ts). A journal entry is written before the
 // first change, so a crash in the middle is rolled back or finished on the
 // next start (recoverJournal).
@@ -9,12 +9,16 @@
 // 1. local revision check, journal entry "started";
 // 2. with media: free space, download into a temporary name, duration check,
 //    local revision checked again (an editor may have saved meanwhile);
-// 3. copy of the old song.txt, new text written atomically, journal "written";
+// 3. copy of the old song file, new text written atomically, journal "written";
 // 4. old media and stems to the trash, the temporary video takes its name,
-//    the old song.txt copy to the trash;
+//    the old text copy to the trash;
 // 5. usdbSource.json, journal entry removed.
 // Until step 3 is complete the old files are untouched; a failure in step 4
 // puts everything back.
+//
+// The song file keeps the name it has (resolveSongFile, issue #56): the
+// journal stores it, the copy is "<name>.<ts>.old" and the trash origin
+// "relDir/<name>". Journal entries without a name are song.txt.
 
 import {
   lstat,
@@ -23,7 +27,7 @@ import {
   rename,
   rm,
 } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { ParsedLyrics } from "../api/usdb/lyrics.ts";
 import { codedError, codedMessage } from "../codedError.ts";
 import { decodeSongBytes, mediaInside } from "../edit/songFile.ts";
@@ -59,8 +63,19 @@ const STEM_KEYS = ["VOCALS", "INSTRUMENTAL"];
 const MIN_FREE_BYTES = 500 * 1024 * 1024;
 
 /** Names this module creates; a journal entry naming anything else is not acted on. */
-const OLD_COPY = /^song\.txt\.\d+\.old$/;
 const TEMP_VIDEO = /^video\.\d+\.part\.mp4$/;
+
+/** A song file name as resolveSongFile returns it: a plain "*.txt" in the folder. */
+const isSongFileName = (name: string): boolean =>
+  name.toLowerCase().endsWith(".txt") &&
+  !/[\\/]/.test(name) &&
+  name.trim() === name &&
+  name !== ".txt";
+
+/** "<songFile>.<digits>.old", nothing else. */
+const isOldCopyOf = (songFile: string, oldCopy: string): boolean =>
+  oldCopy.startsWith(`${songFile}.`) &&
+  /^\d+\.old$/.test(oldCopy.slice(songFile.length + 1));
 
 export type ApplyDeps = {
   downloadVideo: (
@@ -82,6 +97,8 @@ export type ApplyRequest = {
   root: string;
   /** Real path of the song folder, inside `root`. */
   songDir: string;
+  /** The folder's song file (resolveSongFile); song.txt when absent. */
+  songFile?: string;
   relDir: string;
   apiId: number;
   artist: string;
@@ -110,7 +127,9 @@ export type RecoveredEntry = {
   songDir: string;
   root: string;
   apiId: number;
-  /** finished: the update is complete; rolledBack: the old state is back; conflict: song.txt changed since, only the temporary video was removed. */
+  /** The song file the update wrote. */
+  songFile: string;
+  /** finished: the update is complete; rolledBack: the old state is back; conflict: the song file changed since, only the temporary video was removed. */
   outcome: "finished" | "rolledBack" | "conflict";
   trashOpIds: string[];
   writtenRevision: string;
@@ -120,6 +139,8 @@ export type RecoveredEntry = {
 /** One open apply. File names are relative to songDir, with "/". */
 export type ApplyJournalEntry = {
   songDir: string;
+  /** The song file's name; absent in entries written before #56 (song.txt). */
+  songFile?: string;
   step: "started" | "written";
   artist: string;
   title: string;
@@ -177,10 +198,11 @@ const sameFile = (a: string, b: string) =>
 
 /**
  * Existing regular files behind the header keys, inside the song folder,
- * without song.txt and without the paths in `skip`.
+ * without the song file and without the paths in `skip`.
  */
 const filesBehind = async (
   songDir: string,
+  songFile: string,
   song: SongTxt,
   keys: string[],
   skip: string[] = [],
@@ -188,7 +210,7 @@ const filesBehind = async (
   const found: string[] = [];
   for (const key of keys) {
     const path = mediaInside(songDir, headerValue(song, key));
-    if (!path || sameFile(path, join(songDir, SONG_FILE))) continue;
+    if (!path || sameFile(path, join(songDir, songFile))) continue;
     if ([...skip, ...found].some((p) => sameFile(p, path))) continue;
     if (await isFile(path)) found.push(path);
   }
@@ -211,11 +233,17 @@ const requiredSeconds = (text: string): number => {
 
 // --- journal -------------------------------------------------------------
 
+/** The song file an entry is about. */
+const songFileOf = (entry: ApplyJournalEntry): string => entry.songFile ?? SONG_FILE;
+
 const isEntry = (value: unknown): value is ApplyJournalEntry => {
   if (!value || typeof value !== "object") return false;
   const e = value as Record<string, unknown>;
   const strings = (v: unknown) =>
     Array.isArray(v) && v.every((s) => typeof s === "string");
+  if (e.songFile !== undefined && (typeof e.songFile !== "string" || !isSongFileName(e.songFile)))
+    return false;
+  const songFile = (e.songFile as string | undefined) ?? SONG_FILE;
   return (
     typeof e.songDir === "string" &&
     isAbsolute(e.songDir) &&
@@ -223,7 +251,7 @@ const isEntry = (value: unknown): value is ApplyJournalEntry => {
     typeof e.oldRevision === "string" &&
     typeof e.newRevision === "string" &&
     typeof e.oldCopy === "string" &&
-    OLD_COPY.test(e.oldCopy) &&
+    isOldCopyOf(songFile, e.oldCopy) &&
     (e.tempVideo === undefined ||
       (typeof e.tempVideo === "string" && TEMP_VIDEO.test(e.tempVideo))) &&
     strings(e.oldMedia) &&
@@ -284,7 +312,13 @@ const dropEntry = (file: string, entry: ApplyJournalEntry) =>
 
 // --- the steps shared by apply and recovery --------------------------------
 
-type Moved = { root: string; song: TrashOp["song"]; trashFs?: TrashFs };
+type Moved = {
+  root: string;
+  song: TrashOp["song"];
+  /** The song file's name, the origin of its old text in the trash. */
+  songFile: string;
+  trashFs?: TrashFs;
+};
 
 /**
  * Step 4 without the text copy: old media and stems out, new video in.
@@ -333,7 +367,7 @@ const trashOldCopy = async (ctx: Moved, copyPath: string): Promise<string> =>
     await moveToTrash(
       ctx.root,
       { reason: "usdbText", song: ctx.song },
-      [{ file: copyPath, from: `${ctx.song.relDir}/${SONG_FILE}` }],
+      [{ file: copyPath, from: `${ctx.song.relDir}/${ctx.songFile}` }],
       ctx.trashFs,
     )
   ).id;
@@ -352,14 +386,18 @@ export const applyUsdbUpdate = (
   req: ApplyRequest,
   deps: ApplyDeps,
 ): Promise<ApplyResult> =>
-  serializeFile(join(req.songDir, SONG_FILE), () => applyLocked(req, deps));
+  serializeFile(join(req.songDir, req.songFile ?? SONG_FILE), () =>
+    applyLocked(req, deps),
+  );
 
 const applyLocked = async (
   req: ApplyRequest,
   deps: ApplyDeps,
 ): Promise<ApplyResult> => {
   const { root, songDir } = req;
-  const songPath = join(songDir, SONG_FILE);
+  const songFile = req.songFile ?? SONG_FILE;
+  if (!isSongFileName(songFile)) throw new Error(`Not a song file name: ${songFile}`);
+  const songPath = join(songDir, songFile);
   const localBytes = await readFile(songPath);
   if (revisionOf(localBytes) !== req.expectedLocalRevision)
     throw codedError("usdbLocalChanged");
@@ -378,12 +416,12 @@ const applyLocked = async (
   let stems: string[] = [];
   if (req.media) {
     const local = parseSongTxt(localText);
-    media = await filesBehind(songDir, local, MEDIA_KEYS);
+    media = await filesBehind(songDir, songFile, local, MEDIA_KEYS);
     // A stray video.mp4 would be replaced by the new one: it goes too.
     const stray = join(songDir, VIDEO_FILE);
     if (!media.some((p) => sameFile(p, stray)) && (await isFile(stray)))
       media.push(stray);
-    stems = await filesBehind(songDir, local, STEM_KEYS, media);
+    stems = await filesBehind(songDir, songFile, local, STEM_KEYS, media);
     const free = await deps.freeBytes(songDir);
     if (free !== null) {
       let size = 0;
@@ -393,7 +431,7 @@ const applyLocked = async (
   }
 
   const ts = (deps.now?.() ?? new Date()).getTime();
-  const oldCopy = `${SONG_FILE}.${ts}.old`;
+  const oldCopy = `${songFile}.${ts}.old`;
   const copyPath = join(songDir, oldCopy);
   const tempVideo = req.media ? `video.${ts}.part.mp4` : undefined;
   const tempPath = tempVideo ? join(songDir, tempVideo) : null;
@@ -403,10 +441,13 @@ const applyLocked = async (
   const ctx: Moved = {
     root,
     song: { artist: req.artist, title: req.title, relDir: relDirOf(root, songDir) },
+    songFile,
     trashFs: deps.trashFs,
   };
   const entry: ApplyJournalEntry = {
     songDir,
+    // song.txt stays unnamed, as in journals from before #56.
+    ...(songFile === SONG_FILE ? {} : { songFile }),
     step: "started",
     artist: req.artist,
     title: req.title,
@@ -428,7 +469,7 @@ const applyLocked = async (
     if (currentRevision === newRevision) await atomicWrite(songPath, localBytes);
     if (tempPath) await rm(tempPath, { force: true });
     // Only our own copy of the old text is touched. It is deleted only while
-    // song.txt holds the same text; after a foreign edit it goes to the trash.
+    // the song file holds the same text; after a foreign edit it goes to the trash.
     const copy = await readOrNull(copyPath);
     if (copy && revisionOf(copy) === entry.oldRevision) {
       if (currentRevision === newRevision || currentRevision === entry.oldRevision)
@@ -497,11 +538,11 @@ const applyLocked = async (
 // --- recovery ----------------------------------------------------------------
 
 /** Existing files of a journal list; names that would leave the folder are skipped. */
-const journalFiles = async (songDir: string, names: string[]) => {
+const journalFiles = async (songDir: string, songFile: string, names: string[]) => {
   const found: string[] = [];
   for (const name of names) {
     const path = mediaInside(songDir, name);
-    if (path && !sameFile(path, join(songDir, SONG_FILE)) && (await isFile(path)))
+    if (path && !sameFile(path, join(songDir, songFile)) && (await isFile(path)))
       found.push(path);
   }
   return found;
@@ -510,7 +551,7 @@ const journalFiles = async (songDir: string, names: string[]) => {
 /** Crash before the new state was complete: the old one comes back. */
 const rollBackStarted = async (entry: ApplyJournalEntry) => {
   const { songDir } = entry;
-  const songPath = join(songDir, SONG_FILE);
+  const songPath = join(songDir, songFileOf(entry));
   const copyPath = join(songDir, entry.oldCopy);
   const copy = await readOrNull(copyPath);
   if (copy) {
@@ -518,7 +559,7 @@ const rollBackStarted = async (entry: ApplyJournalEntry) => {
     const written = current !== null && revisionOf(current) === entry.newRevision;
     const complete = revisionOf(copy) === entry.oldRevision;
     if (written && complete) await atomicWrite(songPath, copy);
-    // A torn copy is only removed while song.txt is still the old file.
+    // A torn copy is only removed while the song file is still the old one.
     if (complete || !written) await rm(copyPath, { force: true });
   }
   if (entry.tempVideo) await rm(join(songDir, entry.tempVideo), { force: true });
@@ -533,7 +574,7 @@ const findTextOp = async (
   entry: ApplyJournalEntry,
   relDir: string,
 ): Promise<string | null> => {
-  const origin = `${relDir}/${SONG_FILE}`.toLowerCase();
+  const origin = `${relDir}/${songFileOf(entry)}`.toLowerCase();
   for (const op of [...(await listTrash(root))].reverse()) {
     const [item] = op.items;
     if (op.reason !== "usdbText" || op.items.length !== 1 || !item) continue;
@@ -560,7 +601,7 @@ const needsNewVideo = async (songDir: string, current: Buffer): Promise<boolean>
 /**
  * Crash after the new text was written: steps 4 and 5 are finished.
  *
- * If song.txt is no longer the written text, someone edited it ("conflict").
+ * If the song file is no longer the written text, someone edited it ("conflict").
  * The edit is never touched. A media swap that had started (an old file has
  * left the folder or a trash op was recorded) is finished, because the old
  * files are in the trash and the text points at video.mp4. If it had not
@@ -576,18 +617,20 @@ const finishWritten = async (
   const { songDir } = entry;
   const relDir = relDirOf(root, songDir);
   const trashOpIds = [...(entry.trashOpIds ?? [])];
+  const songFile = songFileOf(entry);
   const ctx: Moved = {
     root,
     song: { artist: entry.artist, title: entry.title, relDir },
+    songFile,
   };
   const tempPath = entry.tempVideo ? join(songDir, entry.tempVideo) : null;
-  const current = await readOrNull(join(songDir, SONG_FILE));
+  const current = await readOrNull(join(songDir, songFile));
   const conflict = !current || revisionOf(current) !== entry.newRevision;
 
   // The rename is the last media step: without the temporary file it is done.
   if (tempPath && (await isFile(tempPath))) {
-    const media = await journalFiles(songDir, entry.oldMedia);
-    const stems = await journalFiles(songDir, entry.oldStems);
+    const media = await journalFiles(songDir, songFile, entry.oldMedia);
+    const stems = await journalFiles(songDir, songFile, entry.oldStems);
     const started =
       trashOpIds.length > 0 ||
       media.length < entry.oldMedia.length ||
@@ -660,7 +703,7 @@ export const recoverJournal = async (
     if (!root) continue;
     try {
       const { outcome, trashOpIds } = await serializeFile(
-        join(entry.songDir, SONG_FILE),
+        join(entry.songDir, songFileOf(entry)),
         async () =>
           entry.step === "written"
             ? finishWritten(root, entry, (trashOpIds) =>
@@ -674,6 +717,7 @@ export const recoverJournal = async (
       const present = new Set((await listTrash(root)).map((o) => o.id));
       settled.push({
         songDir: entry.songDir,
+        songFile: songFileOf(entry),
         root,
         apiId: entry.snapshot.apiId,
         outcome,
@@ -691,8 +735,8 @@ export const recoverJournal = async (
 // --- undo --------------------------------------------------------------------
 
 /**
- * Puts the files an apply replaced back, if song.txt is still exactly what
- * it wrote. What is in their way (the current song.txt and, after a media
+ * Puts the files an apply replaced back, if the song file is still exactly
+ * what it wrote. What is in their way (the current song file and, after a media
  * reload, the new media) goes to the trash first, so the undo can be undone
  * by hand as well. The baseline returns to its state before the apply.
  */
@@ -702,8 +746,9 @@ export const undoUsdbApply = (
   entry: UsdbAppliedEntry,
   fs?: TrashFs,
 ): Promise<"undone" | "changedSince"> =>
-  serializeFile(join(songDir, SONG_FILE), async () => {
-    const songPath = join(songDir, SONG_FILE);
+  serializeFile(join(songDir, entry.songFile ?? SONG_FILE), async () => {
+    const songFile = entry.songFile ?? SONG_FILE;
+    const songPath = join(songDir, songFile);
     const current = await readOrNull(songPath);
     if (!current || revisionOf(current) !== entry.writtenRevision)
       return "changedSince";
@@ -713,16 +758,18 @@ export const undoUsdbApply = (
       .filter((o): o is TrashOp => o !== undefined);
     if (ops.length !== entry.trashOpIds.length)
       throw new Error(`Trash operations of this update are gone: ${songDir}`);
-    // Without the old text the folder would end up without song.txt.
+    // Without the old text the folder would end up without its song file.
     if (!ops.some((o) => o.reason === "usdbText"))
-      throw new Error(`The old song.txt of this update is not in the trash: ${songDir}`);
+      throw new Error(`The old song file of this update is not in the trash: ${songDir}`);
     const song = { ...ops[0]!.song, relDir: relDirOf(root, songDir) };
 
     const inTheWay: string[] = [];
     if (ops.some((o) => o.reason === "usdbMedia")) {
       try {
         const text = parseSongTxt(decodeSongBytes(current).text);
-        inTheWay.push(...(await filesBehind(songDir, text, [...MEDIA_KEYS, ...STEM_KEYS])));
+        inTheWay.push(
+          ...(await filesBehind(songDir, songFile, text, [...MEDIA_KEYS, ...STEM_KEYS])),
+        );
       } catch {
         // Unparsable: only what blocks an origin goes.
       }
@@ -730,7 +777,8 @@ export const undoUsdbApply = (
     for (const op of ops)
       for (const item of op.items) {
         const origin = join(root, ...item.from.split("/"));
-        if (basename(origin).toLowerCase() === SONG_FILE) continue;
+        // The old text goes back where the current one is moved away from.
+        if (op.reason === "usdbText" || sameFile(origin, songPath)) continue;
         if (!inTheWay.some((p) => sameFile(p, origin)) && (await isFile(origin)))
           inTheWay.push(origin);
       }

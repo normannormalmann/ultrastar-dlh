@@ -5,6 +5,7 @@ import { basename, dirname } from "node:path";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect } from "effect";
+import { decodeSongBytes } from "../edit/songFile.ts";
 import {
   type DownloadedEntry,
   loadDownloadedEntries,
@@ -45,9 +46,10 @@ type ProbeResult =
   | { kind: "skipped" }
   | { kind: "not-a-song" };
 
-const readHeaders = async (songDir: string): Promise<TxtHeaders | null> => {
+/** Headers of the song file the scan found (any name, #56; Windows-1252 too). */
+const readHeaders = async (file: string): Promise<TxtHeaders | null> => {
   try {
-    return parseTxtHeaders(await readFile(join(songDir, "song.txt"), "utf8"));
+    return parseTxtHeaders(decodeSongBytes(await readFile(file)).text);
   } catch {
     return null;
   }
@@ -56,11 +58,12 @@ const readHeaders = async (songDir: string): Promise<TxtHeaders | null> => {
 const probeNewFolder = async (
   songDir: string,
   name: string,
+  file: string,
 ): Promise<ProbeResult> => {
   // A download still running or cut off: the next download of the song
   // takes this folder over, so it must not become a library entry.
   if (existsSync(join(songDir, INCOMPLETE_MARKER))) return { kind: "not-a-song" };
-  const meta = await readHeaders(songDir);
+  const meta = await readHeaders(file);
   if (meta === null) return { kind: "not-a-song" };
 
   let hasVideo = false;
@@ -111,10 +114,10 @@ export const importArchive = (
   Effect.gen(function* () {
     const candidates = yield* Effect.tryPromise({
       try: async () => {
-        const found: { name: string; songDir: string }[] = [];
+        const found: { name: string; songDir: string; file: string }[] = [];
         for (const root of roots)
           for (const file of await scanSongFiles(root.path))
-            found.push({ name: basename(dirname(file)), songDir: dirname(file) });
+            found.push({ name: basename(dirname(file)), songDir: dirname(file), file });
         return found;
       },
       catch: (e) =>
@@ -139,15 +142,15 @@ export const importArchive = (
         try: () =>
           Promise.all(
             chunk.map(async (candidate): Promise<ProbeResult> => {
-              const { name, songDir } = candidate;
+              const { name, songDir, file } = candidate;
               const tracked = trackedByName.get(pathKey(songDir));
               if (tracked) {
                 if (tracked.language) return { kind: "skipped" };
-                const meta = await readHeaders(songDir);
+                const meta = await readHeaders(file);
                 if (meta === null) return { kind: "skipped" };
                 return { kind: "refresh", dirName: pathKey(songDir), meta };
               }
-              return probeNewFolder(songDir, name);
+              return probeNewFolder(songDir, name, file);
             }),
           ),
         catch: (e) =>

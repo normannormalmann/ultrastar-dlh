@@ -1,7 +1,11 @@
 import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { Effect } from "effect";
-import { decodeSongBytes, mediaInside } from "../edit/songFile.ts";
+import {
+  decodeSongBytes,
+  mediaInside,
+  resolveSongFileIn,
+} from "../edit/songFile.ts";
 import { headerValue, parseSongTxt, type SongTxt } from "../edit/songTxt.ts";
 import { isTrashDir } from "./trash.ts";
 import { applyVideoGapShift, pendingVideoGap } from "./videoGapShift.ts";
@@ -23,6 +27,7 @@ export type LibraryIssueCode =
   | "noteOverlap"
   | "videoGapUnshifted"
   | "videoGapUnfixable"
+  | "songFileAmbiguous"
   | "unreadable";
 export type LibraryMedia = "audio" | "video" | "cover" | "background";
 export type LibraryIssue = {
@@ -47,6 +52,8 @@ export type LibraryIssue = {
   entries?: number;
   /** duplicateEntry: USDB ids only the user can decide between. */
   conflictIds?: number[];
+  /** songFileAmbiguous: the song files the folder holds, none of them song.txt. */
+  names?: string[];
 };
 export type LibrarySong = {
   file: string;
@@ -67,23 +74,31 @@ export type InspectProgress = {
   total?: number;
 };
 
-/** Never follows directory symlinks; supports flat, artist, and letter layouts. */
+/**
+ * The song file of every song folder below `root`, whatever it is called
+ * (resolveSongFileIn). Never follows directory symlinks; supports flat,
+ * artist, and letter layouts. A folder whose song file is ambiguous holds
+ * no song; onAmbiguous learns about it.
+ */
 export const scanSongFiles = async (
   root: string,
   onSong?: () => void,
+  onAmbiguous?: (dir: string, names: string[]) => void,
 ): Promise<string[]> => {
   const files: string[] = [];
   const visit = async (dir: string): Promise<void> => {
     const entries = await readdir(dir, { withFileTypes: true });
+    const plain: string[] = [];
     for (const entry of entries) {
-      const path = join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (!isTrashDir(entry.name)) await visit(path);
-      } else if (entry.isFile() && entry.name.toLowerCase() === "song.txt") {
-        files.push(path);
-        onSong?.();
-      }
+        if (!isTrashDir(entry.name)) await visit(join(dir, entry.name));
+      } else if (entry.isFile()) plain.push(entry.name);
     }
+    const found = await resolveSongFileIn(dir, plain);
+    if (found.kind === "found") {
+      files.push(join(dir, found.name));
+      onSong?.();
+    } else if (found.kind === "ambiguous") onAmbiguous?.(dir, found.names);
   };
   await visit(root);
   return files.sort();
@@ -244,26 +259,42 @@ export const inspectLibrary = (
         }
       };
       const files: string[] = [];
+      const ambiguous: { dir: string; names: string[] }[] = [];
       let songsFound = 0;
       report({ phase: "walking", current: 0 });
       for (const root of roots)
         files.push(
-          ...(await scanSongFiles(root, () =>
-            report({ phase: "walking", current: ++songsFound }),
+          ...(await scanSongFiles(
+            root,
+            () => report({ phase: "walking", current: ++songsFound }),
+            (dir, names) => ambiguous.push({ dir, names }),
           )),
         );
       const issues: LibraryIssue[] = [];
-      const found = new Set(files.map(pathKey));
+      for (const { dir, names } of ambiguous)
+        issues.push({
+          file: join(dir, names[0] ?? ""),
+          severity: "warning",
+          code: "songFileAmbiguous",
+          songDir: dir,
+          names,
+        });
+      // A tracked folder counts as present when it has a song file, or an
+      // ambiguous one (reported above).
+      const found = new Set([
+        ...files.map((file) => pathKey(resolve(file, ".."))),
+        ...ambiguous.map(({ dir }) => pathKey(dir)),
+      ]);
       const insideRoot = (dir: string): boolean =>
         roots.some((root) => {
           const rel = relative(resolve(root), resolve(dir));
           return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
         });
       for (const dir of trackedDirs) {
-        const file = join(dir, "song.txt");
-        if (insideRoot(dir) && !found.has(pathKey(file)))
+        if (insideRoot(dir) && !found.has(pathKey(dir)))
           issues.push({
-            file,
+            // The name a missing folder's song would have had.
+            file: join(dir, "song.txt"),
             severity: "error",
             code: "trackedMissing",
           });

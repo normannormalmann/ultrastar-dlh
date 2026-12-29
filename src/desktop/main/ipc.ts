@@ -941,7 +941,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       saveFromEditor(state.onlineRootPaths(), req),
     "stems:plan": async () => stems.plan(),
     "stems:lastPlan": async () => stems.lastPlan(),
-    // Both write song.txt; stems do not start while the USDB run or a
+    // Both write song files; stems do not start while the USDB run or a
     // manual apply, keep-local or undo is busy (and the reverse, there).
     "stems:start": async () => {
       if (usdbUpdates().isBusy()) throw new CodedError("usdbUpdatesRunning");

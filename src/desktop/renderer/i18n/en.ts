@@ -176,7 +176,7 @@ export const en: Katalog = {
     enrichProgress: (current: number, total: number, found: number) =>
       `Looking up genres… (${current}/${total} · ${found} found)`,
     enrichResult: (enriched: number, notFound: number, patched: number) =>
-      `${enriched} genres filled in · ${notFound} not found · ${patched} song.txt updated`,
+      `${enriched} genres filled in · ${notFound} not found · ${patched} song files updated`,
     enrichFilesFailed: (n: number) => ` · ${n} files failed`,
     enrichCancelled: " · cancelled",
     scanningArchive: (current: string, total: string) =>
@@ -494,7 +494,7 @@ export const en: Katalog = {
     converted:
       "The file is encoded as Windows-1252 and will be converted to UTF-8 on save.",
     backupHint:
-      "The version from before your first save stays in the folder as song.txt.bak.",
+      "The version from before your first save stays in the folder as a backup (the song file with .bak added).",
     overlaps: (n: number) =>
       n === 1
         ? "1 note overlaps the one before it"
@@ -540,7 +540,9 @@ export const en: Katalog = {
     mouseHint:
       "Mouse: drag a note to move it (with Shift, everything after it too), drag its right edge to change the length, click empty space to set the playback position. The wheel scrolls, Ctrl + wheel zooms.",
     error: {
-      notFound: "song.txt was not found.",
+      notFound: "The song file was not found.",
+      ambiguous:
+        "The folder holds several song files. The app cannot tell which one counts and opens none of them.",
       noNotes: "The file contains no notes.",
       badLine: "The file contains a line that is not valid UltraStar format.",
       badHeader: "The file contains an invalid header line.",
@@ -622,7 +624,7 @@ export const en: Katalog = {
     },
     issue: {
       trackedMissing: () =>
-        "Tracked song: song.txt or the song folder is missing.",
+        "Tracked song: the song file or the song folder is missing.",
       duplicateEntry: (i) =>
         `Duplicate entry: ${i.entries ?? 2} entries of the library list point to this folder.`,
       endMarkerMissing: () => "The end marker E is missing.",
@@ -640,6 +642,8 @@ export const en: Katalog = {
         "The USDB video offset (#VIDEOGAP) is not folded in yet; the notes run out of step with picture and sound.",
       videoGapUnfixable: () =>
         "The USDB video offset (#VIDEOGAP) cannot be folded in: the video starts later than the singing, so GAP would drop below 0. Please adjust it by hand in the editor.",
+      songFileAmbiguous: (i) =>
+        `Several song files in the folder (${(i.names ?? []).join(", ")}). The app cannot tell which one counts and skips the folder. Rename the right one to song.txt or remove the others.`,
       unreadable: (i) => `The file cannot be read: ${i.detail ?? ""}`,
     },
     moreIssues: "Show more findings",
@@ -664,6 +668,7 @@ export const en: Katalog = {
       "mediaMissing:background": "Background image missing (no video)",
       videoGapUnshifted: "Video offset not folded in",
       videoGapUnfixable: "Video offset cannot be folded in",
+      songFileAmbiguous: "Several song files in the folder",
     },
     groupHeading: (label, count) =>
       `${label} (${count.toLocaleString(LOCALE)})`,
@@ -671,7 +676,7 @@ export const en: Katalog = {
     openInEditor: "Open in editor",
     fixOverlaps: "Fix simple overlaps",
     fixOverlapsHint:
-      "Shortens a note that runs into the next note when that one starts later. The song is written again like an editor save; the previous version is kept as song.txt.bak. USDB updates then see the song as changed locally. Notes that start at the same time or earlier stay as findings for the editor.",
+      "Shortens a note that runs into the next note when that one starts later. The song is written again like an editor save; the previous version is kept as a backup (.bak). USDB updates then see the song as changed locally. Notes that start at the same time or earlier stay as findings for the editor.",
     confirmFixOverlaps: (notes, songs) =>
       `Shorten ${notes === 1 ? "1 note" : `${notes.toLocaleString(LOCALE)} notes`} in ${songs === 1 ? "1 song" : `${songs.toLocaleString(LOCALE)} songs`}?`,
     fixingOverlaps: "Fixing …",
@@ -681,7 +686,7 @@ export const en: Katalog = {
     fixVideoGapAll: "Fix all",
     fixingVideoGap: "Fixing …",
     videoGapHint:
-      "On USDB, the notes are timed against an MP3 without the video's intro; #VIDEOGAP says how far the video is shifted against it. The app plays sound and picture from the same video file, so the offset is folded into GAP, START, END and PREVIEWSTART and noted as #DLHVIDEOGAP. The previous song.txt goes to the app's trash.",
+      "On USDB, the notes are timed against an MP3 without the video's intro; #VIDEOGAP says how far the video is shifted against it. The app plays sound and picture from the same video file, so the offset is folded into GAP, START, END and PREVIEWSTART and noted as #DLHVIDEOGAP. The previous song file goes to the app's trash.",
     videoGapUnfixableHint:
       "Here the video starts later than the singing. Folding the offset in would push GAP below 0, so the file stays as it is. Please adjust these songs by hand in the editor.",
     confirmFixVideoGap: (songs) =>
@@ -709,7 +714,7 @@ export const en: Katalog = {
     stems: {
       heading: "Separate tracks",
       intro:
-        "Creates a vocals and an instrumental track (OGG) for every song and links them in the song.txt.",
+        "Creates a vocals and an instrumental track (OGG) for every song and links them in the song file.",
       plan: (open: number, alreadyDone: number, gb: string) =>
         `${open} ${open === 1 ? "song" : "songs"} open · ${alreadyDone} already done · about ${gb} GB of disk space`,
       planAt: (time: string) => `As of: ${time}`,
@@ -733,10 +738,10 @@ export const en: Katalog = {
       failedHeading: "Failed",
       reason: {
         audioMissing: "The audio file is missing.",
-        noAudioHeader: "The song.txt does not point to an audio file.",
+        noAudioHeader: "The song file does not point to an audio file.",
         unreadable: "The file could not be read.",
         writeFailed:
-          "The tracks were created, but the song.txt could not be updated.",
+          "The tracks were created, but the song file could not be updated.",
         audio_unreadable:
           "The audio could not be read or encoded (e.g. damaged file, ffmpeg missing or disk full).",
         device_error: "The graphics card reported an error.",
@@ -835,7 +840,7 @@ export const en: Katalog = {
     apply: "Apply",
     keepLocal: "Keep local version",
     applyHint:
-      "Replaces the notes and the headers USDB has; local extra lines stay. If the update changes the timing, the app downloads video and audio again. The old song.txt and replaced media go to the app's trash.",
+      "Replaces the notes and the headers USDB has; local extra lines stay. If the update changes the timing, the app downloads video and audio again. The old song file and replaced media go to the app's trash.",
     keepLocalHint:
       "Leaves the files as they are and remembers the USDB version as the baseline. Only a later change on USDB shows up again.",
     working: "Working …",
@@ -861,7 +866,7 @@ export const en: Katalog = {
     localVersion: "My local version",
     proposedVersion: "Proposal: the file after applying",
     log: {
-      hint: "Undo puts the old song.txt and replaced media back from the trash – only if the song has not changed since.",
+      hint: "Undo puts the old song file and replaced media back from the trash – only if the song has not changed since.",
       empty: "Nothing applied yet.",
       auto: "automatic",
       manual: "manual",
@@ -919,6 +924,7 @@ export const en: Katalog = {
       unreadable: "file unreadable",
       videoGapUnshifted: "video offset not folded in",
       videoGapUnfixable: "video offset cannot be folded in",
+      songFileAmbiguous: "several song files",
     },
     noteType: {
       ":": "normal",

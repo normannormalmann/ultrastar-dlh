@@ -587,7 +587,7 @@ export type UltrastarApi = {
   libraryForgetDuplicates: () => Promise<BulkForgetResult>;
   /**
    * Shortens notes that run into a later-starting next note, in these
-   * folders. song.txt.bak is written once before the first change.
+   * folders. <song file>.bak is written once before the first change.
    */
   libraryFixOverlaps: (songDirs: string[]) => Promise<FixOverlapsResult>;
   libraryFixVideoGap: (songDirs: string[]) => Promise<VideoGapFixResult[]>;
@@ -651,14 +651,14 @@ export type UltrastarApi = {
   /** Quits and runs the installer. No-op unless the download finished. */
   updateInstall: () => Promise<void>;
   genresCancel: () => Promise<void>;
-  /** Opens song.txt in a library folder for the correction editor. */
+  /** Opens the song file (any name) of a library folder for the correction editor. */
   editorLoad: (songDir: string) => Promise<EditorLoadResult>;
   /**
    * The editor no longer shows this folder (closed or switched songs).
    * Until then, the USDB update run leaves the song alone.
    */
   editorClose: (songDir: string) => Promise<void>;
-  /** Writes it back; the first save keeps the original as song.txt.bak. */
+  /** Writes it back under its name; the first save keeps the original as <name>.bak. */
   editorSave: (req: EditorSaveRequest) => Promise<EditorSaveResult>;
   /** Scans the configured library; read-only, also while a run is active. */
   stemsPlan: () => Promise<StemPlanSummary>;

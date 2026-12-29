@@ -177,7 +177,7 @@ export const es: Katalog = {
     enrichProgress: (current: number, total: number, found: number) =>
       `Buscando géneros… (${current}/${total} · ${found} encontrados)`,
     enrichResult: (enriched: number, notFound: number, patched: number) =>
-      `${enriched} géneros completados · ${notFound} sin encontrar · ${patched} song.txt actualizados`,
+      `${enriched} géneros completados · ${notFound} sin encontrar · ${patched} archivos de canción actualizados`,
     enrichFilesFailed: (n: number) => ` · ${n} archivos fallidos`,
     enrichCancelled: " · cancelado",
     scanningArchive: (current: string, total: string) =>
@@ -498,7 +498,7 @@ export const es: Katalog = {
     converted:
       "El archivo está codificado en Windows-1252 y se convertirá a UTF-8 al guardar.",
     backupHint:
-      "La versión anterior a tu primer guardado se queda en la carpeta como song.txt.bak.",
+      "La versión anterior a tu primer guardado se queda en la carpeta como copia de seguridad (el archivo de la canción con .bak añadido).",
     overlaps: (n: number) =>
       n === 1
         ? "1 nota se solapa con la anterior"
@@ -544,7 +544,9 @@ export const es: Katalog = {
     mouseHint:
       "Ratón: arrastra una nota para moverla (con Mayús, también todo lo que sigue), arrastra su borde derecho para cambiar la duración, haz clic en un hueco para fijar la posición de reproducción. La rueda desplaza, Ctrl + rueda hace zoom.",
     error: {
-      notFound: "No se encontró song.txt.",
+      notFound: "No se encontró el archivo de la canción.",
+      ambiguous:
+        "La carpeta contiene varios archivos de canción. La app no sabe cuál vale y no abre ninguno.",
       noNotes: "El archivo no contiene notas.",
       badLine:
         "El archivo contiene una línea que no es formato UltraStar válido.",
@@ -627,7 +629,7 @@ export const es: Katalog = {
     },
     issue: {
       trackedMissing: () =>
-        "Canción registrada: falta song.txt o la carpeta de la canción.",
+        "Canción registrada: falta el archivo de la canción o su carpeta.",
       duplicateEntry: (i) =>
         `Entrada duplicada: ${i.entries ?? 2} entradas de la lista de la biblioteca apuntan a esta carpeta.`,
       endMarkerMissing: () => "Falta la marca final E.",
@@ -645,6 +647,8 @@ export const es: Katalog = {
         "El desfase de vídeo de USDB (#VIDEOGAP) aún no está incorporado; las notas van desfasadas respecto a la imagen y el sonido.",
       videoGapUnfixable: () =>
         "El desfase de vídeo de USDB (#VIDEOGAP) no se puede incorporar: el vídeo empieza más tarde que el canto y GAP quedaría por debajo de 0. Ajústalo a mano en el editor.",
+      songFileAmbiguous: (i) =>
+        `Varios archivos de canción en la carpeta (${(i.names ?? []).join(", ")}). La app no sabe cuál vale y omite la carpeta. Cambia el nombre del correcto a song.txt o quita los demás.`,
       unreadable: (i) => `No se puede leer el archivo: ${i.detail ?? ""}`,
     },
     moreIssues: "Mostrar más avisos",
@@ -669,6 +673,7 @@ export const es: Katalog = {
       "mediaMissing:background": "Falta la imagen de fondo (sin vídeo)",
       videoGapUnshifted: "Desfase de vídeo sin incorporar",
       videoGapUnfixable: "Desfase de vídeo no incorporable",
+      songFileAmbiguous: "Varios archivos de canción en la carpeta",
     },
     groupHeading: (label, count) =>
       `${label} (${count.toLocaleString(LOCALE)})`,
@@ -676,7 +681,7 @@ export const es: Katalog = {
     openInEditor: "Abrir en el editor",
     fixOverlaps: "Corregir superposiciones simples",
     fixOverlapsHint:
-      "Acorta una nota que invade la siguiente cuando esta empieza más tarde. La canción se vuelve a escribir como al guardar en el editor; la versión anterior se conserva como song.txt.bak. Después, las actualizaciones de USDB ven la canción como modificada localmente. Las notas que empiezan a la vez o antes quedan como aviso para el editor.",
+      "Acorta una nota que invade la siguiente cuando esta empieza más tarde. La canción se vuelve a escribir como al guardar en el editor; la versión anterior se conserva como copia de seguridad (.bak). Después, las actualizaciones de USDB ven la canción como modificada localmente. Las notas que empiezan a la vez o antes quedan como aviso para el editor.",
     confirmFixOverlaps: (notes, songs) =>
       `¿Acortar ${notes === 1 ? "1 nota" : `${notes.toLocaleString(LOCALE)} notas`} en ${songs === 1 ? "1 canción" : `${songs.toLocaleString(LOCALE)} canciones`}?`,
     fixingOverlaps: "Corrigiendo …",
@@ -686,7 +691,7 @@ export const es: Katalog = {
     fixVideoGapAll: "Corregir todos",
     fixingVideoGap: "Corrigiendo …",
     videoGapHint:
-      "En USDB, las notas se sincronizan con un MP3 sin la introducción del vídeo; #VIDEOGAP indica cuánto está desplazado el vídeo respecto a él. La app reproduce sonido e imagen del mismo archivo de vídeo, por eso el desfase se incorpora en GAP, START, END y PREVIEWSTART y se anota como #DLHVIDEOGAP. El song.txt anterior va a la papelera de la app.",
+      "En USDB, las notas se sincronizan con un MP3 sin la introducción del vídeo; #VIDEOGAP indica cuánto está desplazado el vídeo respecto a él. La app reproduce sonido e imagen del mismo archivo de vídeo, por eso el desfase se incorpora en GAP, START, END y PREVIEWSTART y se anota como #DLHVIDEOGAP. El archivo de la canción anterior va a la papelera de la app.",
     videoGapUnfixableHint:
       "Aquí el vídeo empieza más tarde que el canto. Incorporar el desfase dejaría GAP por debajo de 0, así que el archivo se queda como está. Ajusta estas canciones a mano en el editor.",
     confirmFixVideoGap: (songs) =>
@@ -714,7 +719,7 @@ export const es: Katalog = {
     stems: {
       heading: "Separar pistas",
       intro:
-        "Crea una pista de voz y una instrumental (OGG) para cada canción y las enlaza en el song.txt.",
+        "Crea una pista de voz y una instrumental (OGG) para cada canción y las enlaza en el archivo de la canción.",
       plan: (open: number, alreadyDone: number, gb: string) =>
         `${open} ${open === 1 ? "canción pendiente" : "canciones pendientes"} · ${alreadyDone} ya hechas · unos ${gb} GB de espacio`,
       planAt: (time: string) => `Actualizado: ${time}`,
@@ -738,10 +743,10 @@ export const es: Katalog = {
       failedHeading: "Con error",
       reason: {
         audioMissing: "Falta el archivo de audio.",
-        noAudioHeader: "El song.txt no apunta a ningún archivo de audio.",
+        noAudioHeader: "El archivo de la canción no apunta a ningún archivo de audio.",
         unreadable: "No se pudo leer el archivo.",
         writeFailed:
-          "Las pistas se crearon, pero no se pudo actualizar el song.txt.",
+          "Las pistas se crearon, pero no se pudo actualizar el archivo de la canción.",
         audio_unreadable:
           "No se pudo leer ni codificar el audio (p. ej. archivo dañado, falta ffmpeg o disco lleno).",
         device_error: "La tarjeta gráfica informó de un error.",
@@ -843,7 +848,7 @@ export const es: Katalog = {
     apply: "Aplicar",
     keepLocal: "Conservar la versión local",
     applyHint:
-      "Sustituye las notas y las cabeceras que tiene USDB; las líneas locales adicionales se conservan. Si la actualización cambia la sincronización, la aplicación vuelve a descargar vídeo y audio. El song.txt antiguo y los medios sustituidos van a la papelera de la aplicación.",
+      "Sustituye las notas y las cabeceras que tiene USDB; las líneas locales adicionales se conservan. Si la actualización cambia la sincronización, la aplicación vuelve a descargar vídeo y audio. El archivo de la canción antiguo y los medios sustituidos van a la papelera de la aplicación.",
     keepLocalHint:
       "Deja los archivos como están y guarda la versión de USDB como referencia. Solo un cambio posterior en USDB vuelve a aparecer.",
     working: "En curso …",
@@ -869,7 +874,7 @@ export const es: Katalog = {
     localVersion: "Mi versión local",
     proposedVersion: "Propuesta: el archivo tras aplicar",
     log: {
-      hint: "Deshacer restaura el song.txt antiguo y los medios sustituidos desde la papelera, solo si la canción no ha cambiado desde entonces.",
+      hint: "Deshacer restaura el archivo de la canción antiguo y los medios sustituidos desde la papelera, solo si la canción no ha cambiado desde entonces.",
       empty: "Todavía no se ha aplicado nada.",
       auto: "automática",
       manual: "manual",
@@ -928,6 +933,7 @@ export const es: Katalog = {
       unreadable: "archivo ilegible",
       videoGapUnshifted: "desfase de vídeo sin incorporar",
       videoGapUnfixable: "desfase de vídeo no incorporable",
+      songFileAmbiguous: "varios archivos de canción",
     },
     noteType: {
       ":": "normal",

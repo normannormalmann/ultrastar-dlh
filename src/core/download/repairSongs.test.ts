@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "bun:test";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { serializeFile } from "../storage/atomicFile.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -228,6 +228,23 @@ test("writeLinkVideoGap waits for another song.txt writer and keeps its text", a
     await Promise.all([other, repair]);
 
     expect(await readFile(file, "utf8")).toBe(text("7000", "#DLHVIDEOGAP:2\n"));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("writeLinkVideoGap patches a song file by any name in place (#56)", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "repair-videogap-named-"));
+  try {
+    const file = join(dir, "A - T.txt");
+    const text = (gap: string, offset: string) =>
+      `#ARTIST:A\r\n#TITLE:T\r\n#BPM:300\r\n#GAP:${gap}\r\n${offset}#MP3:video.mp4\r\n#VIDEO:video.mp4\r\n: 0 4 5 x\r\nE\r\n`;
+    await writeFile(file, text("1000", "#VIDEOGAP:1\r\n"));
+
+    await writeLinkVideoGap(dir, "2");
+
+    expect(await readFile(file, "utf8")).toBe(text("3000", "#DLHVIDEOGAP:2\r\n"));
+    expect(await readdir(dir)).toEqual(["A - T.txt"]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

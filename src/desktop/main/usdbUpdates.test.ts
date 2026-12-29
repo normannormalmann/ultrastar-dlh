@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ParsedLyrics } from "../../core/api/usdb/lyrics.ts";
@@ -276,6 +276,41 @@ describe("usdbUpdates run", () => {
     expect(await u.list()).toEqual([]);
     const last = events.filter((e) => e.channel === "event:usdbUpdatesProgress").at(-2);
     expect(last?.payload).toMatchObject({ autoApplied: 1, done: 1, total: 1 });
+  });
+
+  test("a song file by any name is read, applied and logged under that name (#56)", async () => {
+    const a = await addSong(1);
+    const b = await addSong(2);
+    const named = "Artist - Song.txt";
+    for (const e of [a, b])
+      await rename(join(e.songDir, "song.txt"), join(e.songDir, named));
+    const u = make([a, b], new Map([[1, remoteOf({ genre: "Rock" })], [2, remoteOf()]]));
+    await u.start({ scope: "all", autoApply: true });
+    expect(applies.map((r) => r.songFile)).toEqual([named]);
+    expect(await loadApplied(files().applied)).toMatchObject([{ key: keyOf(a), songFile: named }]);
+    expect((await resultOf(a))?.outcome).toBe("resolved");
+    // Identical: the baseline is written for the named file.
+    expect((await resultOf(b))?.outcome).toBe("resolved");
+    expect(JSON.parse(await readFile(join(b.songDir, "usdbSource.json"), "utf8")).apiId).toBe(2);
+  });
+
+  test("an applied song.txt is logged without a file name, as before (#56)", async () => {
+    const a = await addSong(1);
+    const u = make([a], new Map([[1, remoteOf({ genre: "Rock" })]]));
+    await u.start({ scope: "all", autoApply: true });
+    expect(applies[0]!.songFile).toBe("song.txt");
+    const [logged] = await loadApplied(files().applied);
+    expect(logged && "songFile" in logged).toBe(false);
+  });
+
+  test("a folder with two song files is unavailable (#56)", async () => {
+    const a = await addSong(1);
+    await rename(join(a.songDir, "song.txt"), join(a.songDir, "One.txt"));
+    await writeFile(join(a.songDir, "Two.txt"), localText());
+    const u = make([a], new Map([[1, remoteOf({ genre: "Rock" })]]));
+    await u.start({ scope: "all", autoApply: true });
+    expect(applies).toEqual([]);
+    expect((await resultOf(a))?.errorCode).toBe("usdbSongUnavailable");
   });
 
   test("autoApply false leaves unambiguous songs classified", async () => {
@@ -723,6 +758,7 @@ describe("usdbUpdates manual actions", () => {
     const u = make([a, b], new Map());
     const entry = (e: ResolvedEntry, outcome: RecoveredEntry["outcome"]): RecoveredEntry => ({
       songDir: e.songDir,
+      songFile: "song.txt",
       root: roots.r1!,
       apiId: e.apiId,
       outcome,

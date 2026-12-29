@@ -1,13 +1,17 @@
 import { atomicWrite } from "../storage/atomicFile.ts";
 // src/core/edit/songFile.ts
-// Disk side of the editor: read a song.txt for editing, write it back.
+// Disk side of the editor: read a song file for editing, write it back.
 // Two promises are kept here. A file someone changed meanwhile (a repair, a
 // genre patch, another editor) is never overwritten blindly, and the version
-// from before the first editor save survives as song.txt.bak.
+// from before the first editor save survives as <name>.bak.
+// Also home of resolveSongFile: a folder's song file may have any name.
 import { createHash, randomUUID } from "node:crypto";
 import {
   access,
   copyFile,
+  lstat,
+  open,
+  readdir,
   readFile,
   rename,
   rm,
@@ -34,12 +38,15 @@ import {
   serializeSyncHints,
 } from "./syncHints.ts";
 
+/** The name new downloads write, and the one that always wins. */
 export const SONG_FILE = "song.txt";
 export const BACKUP_FILE = "song.txt.bak";
 
 export type SongFileErrorCode =
   | SongTxtErrorCode
   | "notFound"
+  /** Several song files and none of them song.txt (resolveSongFile). */
+  | "ambiguous"
   | "changedOnDisk"
   | "writeFailed";
 
@@ -88,6 +95,129 @@ export const decodeSongBytes = (
     };
   }
 };
+
+/** Which text file of a folder is its song (resolveSongFile). */
+export type SongFileResolution =
+  | { kind: "found"; name: string }
+  | { kind: "ambiguous"; names: string[] }
+  | { kind: "none" };
+
+/** Bytes read from a candidate .txt: enough for any real header block. */
+const HEAD_BYTES = 16 * 1024;
+
+const isSongTxtName = (name: string): boolean =>
+  name.toLowerCase() === SONG_FILE;
+
+/**
+ * True if the start of a file looks like an UltraStar song: #TITLE and
+ * #ARTIST in the header block and at least one note line after it. The
+ * encoding is told apart as in decodeSongBytes; a multi-byte character cut
+ * off at the end of the head is not an error.
+ */
+export const looksLikeSongHead = (head: Uint8Array): boolean => {
+  const bom = head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf;
+  const body = bom ? head.subarray(3) : head;
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(body, {
+      stream: true,
+    });
+  } catch {
+    text = new TextDecoder("windows-1252").decode(body);
+  }
+  let title = false;
+  let artist = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === "") continue;
+    if (line.startsWith("#")) {
+      const colon = line.indexOf(":");
+      const key = line.slice(1, colon < 0 ? undefined : colon).trim().toUpperCase();
+      if (key === "TITLE") title = true;
+      else if (key === "ARTIST") artist = true;
+      continue;
+    }
+    if (/^[:*FRG]\s*-?\d+\s+\d+\s+-?\d+/.test(line)) return title && artist;
+  }
+  return false;
+};
+
+const readHead = async (path: string): Promise<Uint8Array | null> => {
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  try {
+    handle = await open(path, "r");
+    const buffer = new Uint8Array(HEAD_BYTES);
+    const { bytesRead } = await handle.read(buffer, 0, HEAD_BYTES, 0);
+    return buffer.subarray(0, bytesRead);
+  } catch {
+    return null;
+  } finally {
+    await handle?.close().catch(() => {});
+  }
+};
+
+/**
+ * The song file among the given entries of `dir` (plain files only, as
+ * readdir lists them). song.txt, in any case, always wins without reading
+ * anything. Otherwise every *.txt with a valid UltraStar head counts: one
+ * is the song, several are ambiguous, none means no song. Backups and work
+ * files (*.bak, *.old, *.tmp, *.trashed) never end in .txt, so they never
+ * count.
+ */
+export const resolveSongFileIn = async (
+  dir: string,
+  names: readonly string[],
+): Promise<SongFileResolution> => {
+  const songTxt = names.find(isSongTxtName);
+  if (songTxt !== undefined) return { kind: "found", name: songTxt };
+  const valid: string[] = [];
+  for (const name of [...names].sort()) {
+    if (!name.toLowerCase().endsWith(".txt")) continue;
+    const head = await readHead(join(dir, name));
+    if (head && looksLikeSongHead(head)) valid.push(name);
+  }
+  const [only] = valid;
+  if (only === undefined) return { kind: "none" };
+  return valid.length === 1
+    ? { kind: "found", name: only }
+    : { kind: "ambiguous", names: valid };
+};
+
+/**
+ * Which file of a song folder is the song, whatever it is called (issue
+ * #56): see resolveSongFileIn. Links are never taken (safeSongFile guards
+ * the reads anyway). An unreadable folder has no song.
+ */
+export const resolveSongFile = async (
+  dir: string,
+): Promise<SongFileResolution> => {
+  // The common case without listing the folder: a plain song.txt (on
+  // Windows any spelling of it, which the file system treats as the same).
+  try {
+    if ((await lstat(join(dir, SONG_FILE))).isFile())
+      return { kind: "found", name: SONG_FILE };
+  } catch {
+    // Absent: list the folder below.
+  }
+  let names: string[];
+  try {
+    names = (await readdir(dir, { withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name);
+  } catch {
+    return { kind: "none" };
+  }
+  return resolveSongFileIn(dir, names);
+};
+
+/** The resolved name, or null when the folder has no (unambiguous) song. */
+export const songFileName = async (dir: string): Promise<string | null> => {
+  const found = await resolveSongFile(dir);
+  return found.kind === "found" ? found.name : null;
+};
+
+/** The editor's backup of a song file: "<name>.bak". */
+export const backupFileOf = (name: string): string => `${name}.bak`;
 
 /**
  * The header value comes from a downloaded file: "#MP3:..\..\x" must not
@@ -151,13 +281,15 @@ const alsFehler = (e: unknown): SongFileError =>
     ? { code: e.code, ...(e.line !== undefined ? { line: e.line } : {}) }
     : { code: "badValue" };
 
+/** `name` is the folder's song file as resolveSongFile found it. */
 export const loadSongForEdit = (
   songDir: string,
   exists: (p: string) => boolean,
+  name: string = SONG_FILE,
 ): Effect.Effect<LoadedSong, SongFileError> =>
   Effect.gen(function* () {
     const bytes = yield* Effect.tryPromise({
-      try: () => readFile(join(songDir, SONG_FILE)),
+      try: () => readFile(join(songDir, name)),
       catch: (): SongFileError => ({ code: "notFound" }),
     });
     const { text, converted } = decodeSongBytes(bytes);
@@ -179,13 +311,15 @@ export const loadSongForEdit = (
     };
   });
 
+/** Writes back under the same `name`; the first save keeps `<name>.bak`. */
 export const saveEditedSong = (
   songDir: string,
   song: SongTxt,
   revision: string,
+  name: string = SONG_FILE,
 ): Effect.Effect<{ revision: string }, SongFileError> =>
   Effect.gen(function* () {
-    const pfad = join(songDir, SONG_FILE);
+    const pfad = join(songDir, name);
     const aktuell = yield* Effect.tryPromise({
       try: () => readFile(pfad),
       catch: (): SongFileError => ({ code: "notFound" }),
@@ -216,20 +350,20 @@ export const saveEditedSong = (
         // Only the first save backs up. Overwriting it each time would leave
         // nothing but the previous save of this session - the hand-made
         // original the user may want back would be gone after two saves.
-        const backup = join(songDir, BACKUP_FILE);
+        const backup = join(songDir, backupFileOf(name));
         if (!(await vorhanden(backup))) await copyFile(pfad, backup);
         try {
           await writeFile(tmp, neu);
           await rename(tmp, pfad);
         } catch (e) {
-          // A game holding song.txt open makes the rename fail on Windows.
+          // A game holding the file open makes the rename fail on Windows.
           await rm(tmp, { force: true });
           throw e;
         }
       },
       catch: (): SongFileError => ({ code: "writeFailed" }),
     });
-    // After song.txt, and never failing the save: the song is what counts,
+    // After the song file, and never failing the save: the song is what counts,
     // a lost marker file only costs the markers.
     yield* Effect.promise(() =>
       schreibeHinweise(songDir, song).catch(() => {}),

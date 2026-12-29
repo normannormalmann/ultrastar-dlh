@@ -833,3 +833,133 @@ describe("undoUsdbApply", () => {
   });
 });
 
+
+describe("a song file by any name (#56)", () => {
+  const NAMED = "A - T.txt";
+
+  const writeNamed = async (text: string, extra: Record<string, string> = {}) => {
+    await writeFile(join(songDir, NAMED), text);
+    for (const [name, content] of Object.entries(extra))
+      await writeFile(join(songDir, name), content);
+    return revisionOf(await readFile(join(songDir, NAMED)));
+  };
+
+  test("apply keeps the name, its copy and trash origin follow it, undo puts it back", async () => {
+    const rev = await writeNamed(ARCHIVE_SONG, { "song.mp3": "OLD AUDIO" });
+    const before = await snapshotDir();
+    const result = await applyUsdbUpdate(
+      request(rev, { songFile: NAMED }),
+      deps({ now: () => new Date(7) }),
+    );
+    expect((await readdir(songDir)).sort()).toEqual([
+      NAMED,
+      "song.mp3",
+      USDB_SOURCE_FILE,
+    ]);
+    const written = await readFile(join(songDir, NAMED), "utf8");
+    expect(written).toContain(": 0 8 12 new");
+    const ops = await listTrash(root);
+    expect(ops.map((o) => o.items.map((i) => i.from))).toEqual([[`${relDir}/${NAMED}`]]);
+    expect(await readJournal()).toEqual([]);
+
+    const undone = await undoUsdbApply(root, songDir, {
+      ...appliedEntry(result),
+      songFile: NAMED,
+    });
+    expect(undone).toBe("undone");
+    expect(await snapshotDir()).toEqual(before);
+  });
+
+  test("the journal stores the name and a copy named after it", async () => {
+    const rev = await writeNamed(ARCHIVE_SONG, { "song.mp3": "OLD AUDIO" });
+    let entry: Record<string, unknown> | undefined;
+    await expect(
+      applyUsdbUpdate(
+        request(rev, { songFile: NAMED, media: { link: "https://youtu.be/x" } }),
+        deps({
+          now: () => new Date(5),
+          downloadVideo: async (_link, target) => {
+            entry = ((await readJournal()) as Record<string, unknown>[])[0];
+            await writeFile(target, "NEW VIDEO");
+          },
+          probeDuration: async () => 1,
+        }),
+      ),
+    ).rejects.toThrow();
+    expect(entry?.songFile).toBe(NAMED);
+    expect(entry?.oldCopy).toBe(`${NAMED}.5.old`);
+    // Rolled back: the folder is as before, under its own name.
+    expect((await readdir(songDir)).sort()).toEqual([NAMED, "song.mp3"]);
+  });
+
+  test("an entry for song.txt is written without a name, as before", async () => {
+    const rev = await writeSong(ARCHIVE_SONG, { "song.mp3": "OLD AUDIO" });
+    let entry: Record<string, unknown> | undefined;
+    await applyUsdbUpdate(
+      request(rev, { media: { link: "https://youtu.be/x" } }),
+      deps({
+        now: () => new Date(5),
+        downloadVideo: async (_link, target) => {
+          entry = ((await readJournal()) as Record<string, unknown>[])[0];
+          await writeFile(target, "NEW VIDEO");
+        },
+      }),
+    );
+    expect(entry && "songFile" in entry).toBe(false);
+    expect(entry?.oldCopy).toBe("song.txt.5.old");
+  });
+
+  test("recovery finishes a named entry and trashes the old text under its name", async () => {
+    await writeNamed("NEW TEXT", {
+      [`${NAMED}.1.old`]: ARCHIVE_SONG,
+      "song.mp3": "OLD AUDIO",
+    });
+    const entry: ApplyJournalEntry = {
+      songDir,
+      songFile: NAMED,
+      step: "written",
+      artist: "A",
+      title: "T",
+      oldRevision: revisionOf(ARCHIVE_SONG),
+      newRevision: revisionOf("NEW TEXT"),
+      oldCopy: `${NAMED}.1.old`,
+      oldMedia: [],
+      oldStems: [],
+      snapshot: sourceSnapshot(42, remote),
+      baselineBefore: null,
+    };
+    await writeFile(journalFile, JSON.stringify([entry]));
+    const recovered = await recoverJournal(journalFile, [root]);
+    expect(recovered.map((r) => [r.outcome, r.songFile])).toEqual([["finished", NAMED]]);
+    expect((await readdir(songDir)).sort()).toEqual([NAMED, "song.mp3", USDB_SOURCE_FILE]);
+    const ops = await listTrash(root);
+    expect(ops.map((o) => o.items[0]?.from)).toEqual([`${relDir}/${NAMED}`]);
+  });
+
+  test("a journal copy name that does not belong to the song file is not acted on", async () => {
+    await writeNamed("NEW TEXT", { "song.txt.1.old": ARCHIVE_SONG, "other.txt.1.old": "X" });
+    const base = {
+      songDir,
+      step: "started" as const,
+      artist: "A",
+      title: "T",
+      oldRevision: revisionOf(ARCHIVE_SONG),
+      newRevision: revisionOf("NEW TEXT"),
+      oldMedia: [],
+      oldStems: [],
+      snapshot: sourceSnapshot(42, remote),
+      baselineBefore: null,
+    };
+    await writeFile(
+      journalFile,
+      JSON.stringify([
+        { ...base, songFile: NAMED, oldCopy: "song.txt.1.old" },
+        { ...base, songFile: NAMED, oldCopy: "other.txt.1.old" },
+        { ...base, songFile: "../escape.txt", oldCopy: "../escape.txt.1.old" },
+        { ...base, songFile: "notes.md", oldCopy: "notes.md.1.old" },
+      ]),
+    );
+    expect(await recoverJournal(journalFile, [root])).toEqual([]);
+    expect(await readFile(join(songDir, NAMED), "utf8")).toBe("NEW TEXT");
+  });
+});

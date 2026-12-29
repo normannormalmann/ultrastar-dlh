@@ -40,7 +40,7 @@ export const createVideoGapFix = (deps: VideoGapFixDeps) => {
     return null;
   };
 
-  /** Why song.txt must not be written right now, or null. */
+  /** Why song files must not be written right now, or null. */
   const busy = (): "usdbUpdatesRunning" | "stemsRunning" | null =>
     deps.usdbBusy()
       ? "usdbUpdatesRunning"
@@ -50,7 +50,7 @@ export const createVideoGapFix = (deps: VideoGapFixDeps) => {
 
   /**
    * Song by song; one that fails does not stop the others. The whole call
-   * is refused while the USDB run or the stem separation may write song.txt;
+   * is refused while the USDB run or the stem separation may write song files;
    * if one of them starts during a long run, the songs not reached yet are
    * reported with that code.
    */

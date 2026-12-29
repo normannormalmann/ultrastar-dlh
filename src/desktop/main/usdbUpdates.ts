@@ -1,6 +1,6 @@
 // src/desktop/main/usdbUpdates.ts
 // The USDB update run over IPC: every library song with a USDB id is
-// fetched again, compared with the local song.txt (classifyUsdbUpdate) and,
+// fetched again, compared with the local song file (classifyUsdbUpdate) and,
 // when the difference is unambiguous, taken over by itself. Electron-free
 // like stems.ts - the wired instance lives in ipc.ts.
 //
@@ -19,7 +19,7 @@ import { lstat, readFile, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { ParsedLyrics } from "../../core/api/usdb/lyrics.ts";
 import type { YoutubeLink } from "../../core/api/usdb/youtube.ts";
-import { decodeSongBytes } from "../../core/edit/songFile.ts";
+import { decodeSongBytes, songFileName } from "../../core/edit/songFile.ts";
 import { safeSongFile } from "../../core/library/inspect.ts";
 import type { ResolvedEntry } from "../../core/library/migrateEntries.ts";
 import {
@@ -80,6 +80,10 @@ const NOT_FOUND_LIMIT = 5;
 const EVENT_INTERVAL_MS = 150;
 
 const SONG_FILE = "song.txt";
+
+/** The applied log names a song file only when it is not song.txt, as before #56. */
+const songFileField = (name: string): { songFile?: string } =>
+  name === SONG_FILE ? {} : { songFile: name };
 
 export type UsdbUpdatesDeps = {
   /** The library entries (state.downloaded). */
@@ -337,14 +341,19 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     deps.editorOpen(e.songDir) || deps.editorOpen(songDir);
 
   /**
-   * song.txt of a real song folder, refused when it is missing, empty or a
+   * The song file of a real song folder, whatever it is called
+   * (resolveSongFile), refused when it is missing, ambiguous, empty or a
    * link leading out of the folder: the run must never read or replace a
    * file elsewhere on disk.
    */
-  const songFileOf = async (songDir: string): Promise<string> => {
-    const path = await safeSongFile(songDir, SONG_FILE);
-    if (!path) throw new SongFailure("usdbSongUnavailable");
-    return path;
+  const songFileOf = async (
+    songDir: string,
+    known?: string,
+  ): Promise<{ path: string; name: string }> => {
+    const name = known ?? (await songFileName(songDir));
+    const path = name === null ? null : await safeSongFile(songDir, name);
+    if (name === null || !path) throw new SongFailure("usdbSongUnavailable");
+    return { path, name };
   };
 
   /**
@@ -379,18 +388,20 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   };
 
   /**
-   * Stores the baseline, but only if song.txt is still the revision that
-   * was compared. False if it changed meanwhile; throws when song.txt or
-   * usdbSource.json became a link out of the folder.
+   * Stores the baseline, but only if the song file (`songFile`, as it was
+   * compared) is still the revision that was compared. False if it changed
+   * meanwhile; throws when it or usdbSource.json became a link out of the
+   * folder.
    */
   const writeBaseline = (
     songDir: string,
     apiId: number,
     remote: NonNullable<ParsedLyrics>,
     readRevision: string,
+    songFile: string,
   ): Promise<boolean> =>
-    serializeFile(join(songDir, SONG_FILE), async () => {
-      const current = await readFile(await songFileOf(songDir));
+    serializeFile(join(songDir, songFile), async () => {
+      const current = await readFile((await songFileOf(songDir, songFile)).path);
       if (revisionOf(current) !== readRevision) return false;
       if (!(await plainOrAbsent(songDir, USDB_SOURCE_FILE)))
         throw new SongFailure("usdbSongUnavailable");
@@ -402,6 +413,8 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     });
 
   type Checked = {
+    /** Name of the song file that was read. */
+    songFile: string;
     remote: NonNullable<ParsedLyrics>;
     localText: string;
     localRevision: string;
@@ -420,7 +433,8 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     // detail) classifies first, so this check guards them all.
     if (!(await plainOrAbsent(songDir, USDB_SOURCE_FILE)))
       throw new SongFailure("usdbSongUnavailable");
-    const bytes = await readFile(await songFileOf(songDir));
+    const songFile = await songFileOf(songDir);
+    const bytes = await readFile(songFile.path);
     const localText = decodeSongBytes(bytes).text;
     const baseText = await readBaseText(songDir, apiId);
     let classification: UsdbClassification;
@@ -436,6 +450,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       throw new SongFailure("usdbRemoteUnreadable");
     }
     return {
+      songFile: songFile.name,
       remote,
       localText,
       localRevision: revisionOf(bytes),
@@ -472,6 +487,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     const result = await deps.apply({
       root: where.root,
       songDir: where.songDir,
+      songFile: checked.songFile,
       relDir: e.relDir as string,
       apiId: e.apiId,
       artist: e.artist,
@@ -482,7 +498,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       signal,
     });
     // With cleanup pending the journal entry stays and recovery reports the
-    // complete trash operations; logging now would leave the old song.txt
+    // complete trash operations; logging now would leave the old song file
     // out of the undo (see logRecovered).
     if (!result.cleanupPending)
       await appendApplied(deps.files.applied, {
@@ -494,6 +510,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         rootId: e.rootId as string,
         writtenRevision: result.writtenRevision,
         baselineBefore: result.baselineBefore,
+        ...songFileField(checked.songFile),
       });
     const change = entryChangeOf(checked.classification);
     if (change) await deps.onEntryChanged(e.songDir, change);
@@ -697,6 +714,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         e.apiId,
         remote,
         checked.localRevision,
+        checked.songFile,
       ).catch(() => false);
       if (stored) await record(classifiedResult(key, e, checked, "resolved"));
       else {
@@ -850,6 +868,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         p.e.apiId,
         p.checked.remote,
         p.checked.localRevision,
+        p.checked.songFile,
       ).catch(() => false);
       await appendResult(
         deps.files.results,
@@ -897,6 +916,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         p.e.apiId,
         p.checked.remote,
         p.checked.localRevision,
+        p.checked.songFile,
       );
       if (!ok) throw new SongFailure("usdbLocalChanged");
       await appendResult(
@@ -1015,6 +1035,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         rootId: e.rootId as string,
         writtenRevision: r.writtenRevision,
         baselineBefore: r.baselineBefore,
+        ...songFileField(r.songFile),
       });
       if (stored && stored.outcome !== "resolved") {
         await appendResult(deps.files.results, {

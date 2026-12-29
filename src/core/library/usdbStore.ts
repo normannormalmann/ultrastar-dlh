@@ -43,6 +43,8 @@ export type UsdbAppliedEntry = {
   rootId: string;
   writtenRevision: string;
   baselineBefore: string | null;
+  /** The song file the update wrote; absent before #56 (song.txt). */
+  songFile?: string;
   undoneAt?: string;
 };
 

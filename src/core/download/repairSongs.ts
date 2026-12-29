@@ -1,7 +1,7 @@
 import { scanSongFiles, safeSongFile, pathKey } from "../library/inspect.ts";
 import { readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
-import { decodeSongBytes } from "../edit/songFile.ts";
+import { decodeSongBytes, SONG_FILE, songFileName } from "../edit/songFile.ts";
 import { encodeSongLike } from "../library/videoGapFix.ts";
 import {
   applyVideoGapShift,
@@ -173,15 +173,22 @@ export const withLinkVideoGap = (text: string, gap: string): string => {
 };
 
 /**
- * withLinkVideoGap on the song.txt of a folder, keeping its encoding and BOM.
- * Read, change and write happen under the lock every song.txt writer takes
- * (serializeFile on the real path), and the write is atomic.
+ * The song file of a folder, whatever it is called (resolveSongFile); a
+ * folder without one gets the song.txt path, so a read fails as before.
+ */
+const songPathIn = async (songDir: string): Promise<string> =>
+  join(songDir, (await songFileName(songDir)) ?? SONG_FILE);
+
+/**
+ * withLinkVideoGap on the song file of a folder, keeping its name, encoding
+ * and BOM. Read, change and write happen under the lock every song file
+ * writer takes (serializeFile on the real path), and the write is atomic.
  */
 export const writeLinkVideoGap = async (
   songDir: string,
   gap: string,
 ): Promise<void> => {
-  const path = join(await realpath(songDir), "song.txt");
+  const path = await songPathIn(await realpath(songDir));
   await serializeFile(path, async () => {
     const bytes = await readFile(path);
     const text = decodeSongBytes(bytes).text;
@@ -266,11 +273,11 @@ const repairSingleSong = (
   videoQuality?: VideoQuality,
 ): Effect.Effect<boolean, Error> =>
   Effect.gen(function* () {
-    // Read artist/title from song.txt for fallback search
+    // Read artist/title from the song file for fallback search
     const txtContent = yield* Effect.catchAll(
       Effect.tryPromise({
         try: async () =>
-          decodeSongBytes(await readFile(join(songDir, "song.txt"))).text,
+          decodeSongBytes(await readFile(await songPathIn(songDir))).text,
         catch: (e) => (e instanceof Error ? e : new Error("read failed")),
       }),
       () => Effect.succeed(""),
@@ -379,6 +386,10 @@ export const scanAndRepairVideos = (
      */
     const dirOf = new Map<string, string>();
     const dirFor = (name: string): string => dirOf.get(name) ?? name;
+    /** The song file the scan found per folder (any name, #56). */
+    const fileOf = new Map<string, string>();
+    const songPathFor = (name: string): string =>
+      fileOf.get(name) ?? join(dirFor(name), SONG_FILE);
     const folders = yield* Effect.tryPromise({
       try: async () => {
         const names: string[] = [];
@@ -388,6 +399,7 @@ export const scanAndRepairVideos = (
             let name = relative(root, songDir);
             if (dirOf.has(name)) name = songDir;
             dirOf.set(name, songDir);
+            fileOf.set(name, file);
             names.push(name);
           }
         return names;
@@ -411,7 +423,7 @@ export const scanAndRepairVideos = (
         try: async () => {
           try {
             const songDir = dirFor(name);
-            const text = await readFile(join(songDir, "song.txt"), "utf8");
+            const text = decodeSongBytes(await readFile(songPathFor(name))).text;
             const audio = /^#(?:AUDIO|MP3):(.+)$/im.exec(text)?.[1]?.trim();
             if (audio && (await safeSongFile(songDir, audio))) return false;
             const s = await stat(videoPath);
@@ -437,7 +449,8 @@ export const scanAndRepairVideos = (
         const songDir = dirFor(name);
         const txtContent = yield* Effect.catchAll(
           Effect.tryPromise({
-            try: async () => readFile(join(songDir, "song.txt"), "utf8"),
+            try: async () =>
+              decodeSongBytes(await readFile(songPathFor(name))).text,
             catch: () => "" as string,
           }),
           () => Effect.succeed(""),

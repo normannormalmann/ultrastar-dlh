@@ -1,7 +1,9 @@
-import { pathKey } from "../library/inspect.ts";
+import { pathKey, safeSongFile } from "../library/inspect.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
+import { decodeSongBytes, songFileName } from "../edit/songFile.ts";
+import { encodeSongLike } from "../library/videoGapFix.ts";
 import { Effect } from "effect";
 import type { GenreLookupResult } from "../api/genres/provider.ts";
 import {
@@ -34,6 +36,28 @@ export type EnrichOptions = {
 };
 
 const MAX_CONSECUTIVE_ERRORS = 5;
+
+/**
+ * Sets #GENRE in the song file of a folder, whatever it is called (#56).
+ * Under the lock every song file writer takes (serializeFile on the real
+ * path), atomic, and in the file's own encoding: a Windows-1252 file stays
+ * Windows-1252, a BOM stays. Throws when the folder has no (unambiguous)
+ * song file or the genre cannot be written in its encoding; the file is
+ * then unchanged.
+ */
+export const patchGenre = async (songDir: string, genre: string): Promise<void> => {
+  const real = await realpath(songDir);
+  const name = await songFileName(real);
+  if (name === null) throw new Error(`No song file in ${songDir}`);
+  const path = join(real, name);
+  await serializeFile(path, async () => {
+    if (!(await safeSongFile(real, name))) throw new Error(`Not a song file: ${path}`);
+    const bytes = await readFile(path);
+    const text = decodeSongBytes(bytes).text;
+    const next = applyHeader(text, "GENRE", genre);
+    if (next !== text) await atomicWrite(path, encodeSongLike(bytes, next));
+  });
+};
 
 /**
  * Fills in missing genres (and year/realBpm/explicit, where provided).
@@ -117,15 +141,11 @@ export const enrichGenres = (
           enriched++;
           dirtySinceSave++;
 
-          // Best-effort patch of song.txt
+          // Best-effort patch of the song file
           const genre = result.r.genre;
           const patched = yield* Effect.tryPromise({
             try: async () => {
-              const p = join(entry.songDir, "song.txt");
-              await serializeFile(p, async () => {
-                const txt = await readFile(p, "utf8");
-                await atomicWrite(p, applyHeader(txt, "GENRE", genre));
-              });
+              await patchGenre(entry.songDir, genre);
               return true;
             },
             catch: (e) =>

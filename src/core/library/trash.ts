@@ -41,7 +41,7 @@ const INVALID = "trash.invalid.json";
 export const isTrashDir = (name: string): boolean =>
   name.toLowerCase() === TRASH_DIR;
 
-/** videoGapFix: the old song.txt of the library repair (videoGapFix.ts). */
+/** videoGapFix: the old song file of the library repair (videoGapFix.ts). */
 export type TrashReason =
   | "usdbText"
   | "usdbMedia"

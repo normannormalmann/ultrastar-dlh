@@ -61,7 +61,7 @@ export const createTrashIpc = (deps: TrashIpcDeps) => {
       for (const opId of opIds) {
         try {
           // A plain restore for every other reason; a videoGapFix op
-          // swaps places with the song.txt that followed it.
+          // swaps places with the song file that followed it.
           results.push({ opId, ...(await restoreVideoGapFix(root, opId)) });
         } catch (error) {
           results.push({

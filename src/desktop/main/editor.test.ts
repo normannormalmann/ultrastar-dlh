@@ -180,3 +180,37 @@ describe("open editor folders", () => {
     expect(isEditorOpen(song)).toBe(false);
   });
 });
+
+describe("Songdatei mit beliebigem Namen (#56)", () => {
+  const TXT = "#TITLE:Lied\n#ARTIST:Wer\n#BPM:300\n: 0 4 5 a\n: 2 4 6 b\nE\n";
+
+  it("laedt und speichert sie unter ihrem Namen, Sicherung <name>.bak", async () => {
+    const ordner = join(bibliothek, "Benannt");
+    await mkdir(ordner, { recursive: true });
+    await writeFile(join(ordner, "Wer - Lied.txt"), TXT);
+    const geladen = await loadForEditor([bibliothek], ordner);
+    if (!geladen.ok) throw new Error(geladen.error.code);
+    const gespeichert = await saveFromEditor([bibliothek], {
+      songDir: ordner,
+      song: geladen.song,
+      revision: geladen.revision,
+    });
+    expect(gespeichert.ok).toBe(true);
+    expect(await readFile(join(ordner, "Wer - Lied.txt.bak"), "utf8")).toBe(TXT);
+    // The overlap fix goes through the same file.
+    const fix = await fixOverlapsInLibrary([bibliothek], [ordner]);
+    expect(fix).toMatchObject({ songs: 1, notes: 1, failed: 0 });
+    expect(await readFile(join(ordner, "Wer - Lied.txt"), "utf8")).toContain(": 0 2 5 a");
+  });
+
+  it("mehrere Songdateien oeffnet der Editor nicht", async () => {
+    const ordner = join(bibliothek, "Doppelt");
+    await mkdir(ordner, { recursive: true });
+    await writeFile(join(ordner, "Eins.txt"), TXT);
+    await writeFile(join(ordner, "Zwei.txt"), TXT);
+    expect(await loadForEditor([bibliothek], ordner)).toEqual({
+      ok: false,
+      error: { code: "ambiguous" },
+    });
+  });
+});

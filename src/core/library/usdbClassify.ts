@@ -1,5 +1,5 @@
 // src/core/library/usdbClassify.ts
-// Decides what a USDB update would change in a local song.txt, and whether
+// Decides what a USDB update would change in a local song file, and whether
 // the app may take it over without asking. Pure: texts in, verdict out.
 //
 // Notes are compared on a millisecond timeline per singer, so the same song

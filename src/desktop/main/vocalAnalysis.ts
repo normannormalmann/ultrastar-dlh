@@ -8,7 +8,7 @@ import {
 } from "../../core/create/environment.ts";
 import { loadSongForEdit } from "../../core/edit/songFile.ts";
 import { safeSongFile } from "../../core/library/inspect.ts";
-import { realSongDir, loadForEditor } from "./editor.ts";
+import { realSongDir, loadForEditor, songFileFor } from "./editor.ts";
 import {
   creationWorkDir,
   environmentStatusForApp,
@@ -45,11 +45,14 @@ export const analyzeForEditor = (
     try {
       await prepare();
       const real = await realSongDir(roots, folder);
-      if (!real || !(await safeSongFile(real, "song.txt")))
+      const datei = real ? await songFileFor(real) : null;
+      if (!real || !datei || "error" in datei)
         throw new CodedError("folderOutsideLibrary");
       if ((await environmentStatusForApp()).state !== "ready")
         throw new CodedError("aiEnvNotReady");
-      const song = await Effect.runPromise(loadSongForEdit(real, existsSync));
+      const song = await Effect.runPromise(
+        loadSongForEdit(real, existsSync, datei.name),
+      );
       const audio = song.audioPath
         ? await safeSongFile(real, relative(real, song.audioPath))
         : null;

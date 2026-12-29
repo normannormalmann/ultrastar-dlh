@@ -165,3 +165,26 @@ test("a BOM in front of a Windows-1252 body is kept", async () => {
   ]);
   expect((await readFile(songFile())).equals(expected)).toBe(true);
 });
+
+test("a song file by any name keeps its name, and the restore swaps it back (#56)", async () => {
+  const named = join(songDir, "Abba - Tiger.txt");
+  const before = Buffer.from(song("1000", "2.5"));
+  await writeFile(named, before);
+
+  expect(await fixVideoGap({ root, songDir, now })).toBe("fixed");
+  expect(await readdir(songDir)).toEqual(["Abba - Tiger.txt"]);
+  expect(await readFile(named, "utf8")).toContain("#GAP:3500\r\n");
+  const [op] = await listTrash(root);
+  expect(op?.items.map((item) => item.from)).toEqual(["Abba/Tiger/Abba - Tiger.txt"]);
+
+  const result = await restoreVideoGapFix(root, op?.id ?? "");
+  expect(result.blocked).toEqual([]);
+  expect(await readdir(songDir)).toEqual(["Abba - Tiger.txt"]);
+  expect((await readFile(named)).equals(before)).toBe(true);
+});
+
+test("a folder with two song files is unavailable (#56)", async () => {
+  await writeFile(join(songDir, "One.txt"), song("1000", "2.5"));
+  await writeFile(join(songDir, "Two.txt"), song("1000", "2.5"));
+  await expect(fixVideoGap({ root, songDir, now })).rejects.toThrow("usdbSongUnavailable");
+});

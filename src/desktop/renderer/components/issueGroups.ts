@@ -35,6 +35,7 @@ const ORDER: readonly IssueGroupKey[] = [
   "mediaMissing:background",
   "videoGapUnshifted",
   "videoGapUnfixable",
+  "songFileAmbiguous",
 ];
 
 const keyOf = (issue: LibraryIssue): IssueGroupKey | null => {

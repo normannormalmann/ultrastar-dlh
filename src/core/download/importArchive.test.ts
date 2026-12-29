@@ -329,3 +329,26 @@ test("a folder an interrupted download left behind is not imported", async () =>
   const entries = await Effect.runPromise(loadDownloadedEntries);
   expect(entries.some((x) => x.dirName === "Halb Fertig")).toBe(false);
 });
+
+test("imports a folder whose song file has another name, in Windows-1252 too (#56)", async () => {
+  const root = await makeArchive();
+  const songDir = join(root, "Aerzte - Junge");
+  await mkdir(songDir, { recursive: true });
+  await writeFile(
+    join(songDir, "Die \u00c4rzte - Junge.txt"),
+    Buffer.from("#ARTIST:Die \u00c4rzte\n#TITLE:Junge\n#BPM:300\n#MP3:x.mp3\n: 0 4 5 x\nE\n", "latin1"),
+  );
+  await writeFile(join(songDir, "readme.txt"), "not a song\n");
+  const ambiguous = join(root, "Zwei");
+  await mkdir(ambiguous, { recursive: true });
+  for (const name of ["a.txt", "b.txt"])
+    await writeFile(join(ambiguous, name), "#ARTIST:Z\n#TITLE:Z\n: 0 4 5 x\nE\n");
+
+  const result = await Effect.runPromise(importArchive(one(root)));
+  expect(result.imported).toBe(1);
+  const entries = await Effect.runPromise(loadDownloadedEntries);
+  const entry = entries.find((e) => e.songDir === songDir);
+  expect(entry?.artist).toBe("Die \u00c4rzte");
+  expect(entry?.title).toBe("Junge");
+  expect(entries.some((e) => e.songDir === ambiguous)).toBe(false);
+});

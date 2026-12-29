@@ -14,7 +14,7 @@ import type { IssueGroupKey } from "../components/issueGroups.ts";
 /** The values a library finding carries; see core/library/inspect.ts. */
 type IssueInfo = Pick<
   LibraryIssue,
-  "media" | "value" | "track" | "note" | "detail" | "entries"
+  "media" | "value" | "track" | "note" | "detail" | "entries" | "names"
 >;
 
 const LOCALE = "de-DE";
@@ -193,7 +193,7 @@ export const de = {
     enrichProgress: (current: number, total: number, found: number) =>
       `Suche Genres… (${current}/${total} · ${found} gefunden)`,
     enrichResult: (enriched: number, notFound: number, patched: number) =>
-      `${enriched} Genres nachgetragen · ${notFound} nicht gefunden · ${patched} song.txt aktualisiert`,
+      `${enriched} Genres nachgetragen · ${notFound} nicht gefunden · ${patched} Songdateien aktualisiert`,
     enrichFilesFailed: (n: number) => ` · ${n} Dateien fehlgeschlagen`,
     enrichCancelled: " · abgebrochen",
     scanningArchive: (current: string, total: string) =>
@@ -512,7 +512,7 @@ export const de = {
     converted:
       "Die Datei ist in Windows-1252 kodiert und wird beim Speichern in UTF-8 umgewandelt.",
     backupHint:
-      "Die Fassung vor deinem ersten Speichern bleibt als song.txt.bak im Ordner.",
+      "Die Fassung vor deinem ersten Speichern bleibt als Sicherung (Songdatei mit der Endung .bak) im Ordner.",
     overlaps: (n: number) =>
       n === 1
         ? "1 Note überlappt ihre Vorgängerin"
@@ -558,7 +558,9 @@ export const de = {
     mouseHint:
       "Maus: Note ziehen verschiebt sie (mit Umschalt alles danach), rechte Kante ziehen ändert die Länge, Klick ins Leere setzt die Abspielposition. Mausrad scrollt, Strg + Mausrad zoomt.",
     error: {
-      notFound: "song.txt wurde nicht gefunden.",
+      notFound: "Die Songdatei wurde nicht gefunden.",
+      ambiguous:
+        "Der Ordner enthält mehrere Songdateien. Die App weiß nicht, welche gilt, und öffnet keine davon.",
       noNotes: "Die Datei enthält keine Noten.",
       badLine:
         "Die Datei enthält eine Zeile, die kein gültiges UltraStar-Format ist.",
@@ -642,7 +644,7 @@ export const de = {
     },
     issue: {
       trackedMissing: (_i: IssueInfo) =>
-        "Erfasster Song: song.txt oder der Songordner fehlt.",
+        "Erfasster Song: Die Songdatei oder der Songordner fehlt.",
       duplicateEntry: (i: IssueInfo) =>
         `Doppelter Eintrag: ${i.entries ?? 2} Einträge der Bibliotheksliste zeigen auf diesen Ordner.`,
       endMarkerMissing: (_i: IssueInfo) => "Abschlussmarkierung E fehlt.",
@@ -660,6 +662,8 @@ export const de = {
         "Der Video-Versatz von USDB (#VIDEOGAP) ist noch nicht eingerechnet; die Noten laufen gegen Bild und Ton versetzt.",
       videoGapUnfixable: (_i: IssueInfo) =>
         "Der Video-Versatz von USDB (#VIDEOGAP) lässt sich nicht einrechnen: Das Video beginnt später als der Gesang, GAP würde unter 0 fallen. Bitte im Editor von Hand anpassen.",
+      songFileAmbiguous: (i: IssueInfo) =>
+        `Mehrere Songdateien im Ordner (${(i.names ?? []).join(", ")}). Die App weiß nicht, welche gilt, und lässt den Ordner aus. Benenne die richtige in song.txt um oder entferne die anderen.`,
       unreadable: (i: IssueInfo) =>
         `Datei kann nicht gelesen werden: ${i.detail ?? ""}`,
     },
@@ -685,6 +689,7 @@ export const de = {
       "mediaMissing:background": "Hintergrundbild fehlt (ohne Video)",
       videoGapUnshifted: "Video-Versatz nicht eingerechnet",
       videoGapUnfixable: "Video-Versatz nicht einrechenbar",
+      songFileAmbiguous: "Mehrere Songdateien im Ordner",
     } satisfies Record<IssueGroupKey, string>,
     groupHeading: (label: string, count: number) =>
       `${label} (${count.toLocaleString(LOCALE)})`,
@@ -692,7 +697,7 @@ export const de = {
     openInEditor: "Im Editor öffnen",
     fixOverlaps: "Einfache Überlappungen korrigieren",
     fixOverlapsHint:
-      "Kürzt eine Note, die in die später beginnende nächste Note hineinragt. Der Song wird dabei wie beim Speichern im Editor neu geschrieben; die bisherige Fassung bleibt als song.txt.bak erhalten. USDB-Updates sehen den Song danach als lokal geändert. Noten, die gleichzeitig oder früher beginnen, bleiben als Hinweis für den Editor.",
+      "Kürzt eine Note, die in die später beginnende nächste Note hineinragt. Der Song wird dabei wie beim Speichern im Editor neu geschrieben; die bisherige Fassung bleibt als Sicherung (.bak) erhalten. USDB-Updates sehen den Song danach als lokal geändert. Noten, die gleichzeitig oder früher beginnen, bleiben als Hinweis für den Editor.",
     confirmFixOverlaps: (notes: number, songs: number) =>
       `${notes === 1 ? "1 Note" : `${notes.toLocaleString(LOCALE)} Noten`} in ${songs === 1 ? "1 Song" : `${songs.toLocaleString(LOCALE)} Songs`} kürzen?`,
     fixingOverlaps: "Wird korrigiert …",
@@ -702,7 +707,7 @@ export const de = {
     fixVideoGapAll: "Alle korrigieren",
     fixingVideoGap: "Wird korrigiert …",
     videoGapHint:
-      "Bei USDB bezieht sich der Start der Noten auf eine MP3 ohne Video-Vorspann; #VIDEOGAP sagt, wie weit das Video dagegen verschoben ist. Die App spielt Ton und Bild aus derselben Videodatei, deshalb wird der Versatz in GAP, START, END und PREVIEWSTART eingerechnet und mit #DLHVIDEOGAP vermerkt. Die bisherige song.txt landet im Papierkorb der App.",
+      "Bei USDB bezieht sich der Start der Noten auf eine MP3 ohne Video-Vorspann; #VIDEOGAP sagt, wie weit das Video dagegen verschoben ist. Die App spielt Ton und Bild aus derselben Videodatei, deshalb wird der Versatz in GAP, START, END und PREVIEWSTART eingerechnet und mit #DLHVIDEOGAP vermerkt. Die bisherige Songdatei landet im Papierkorb der App.",
     videoGapUnfixableHint:
       "Hier beginnt das Video später als der Gesang. Den Versatz einzurechnen würde GAP unter 0 drücken, deshalb bleibt die Datei unverändert. Bitte die Songs im Editor von Hand anpassen.",
     confirmFixVideoGap: (songs: number) =>
@@ -730,7 +735,7 @@ export const de = {
     stems: {
       heading: "Spuren trennen",
       intro:
-        "Erzeugt für jeden Song eine Gesangs- und eine Instrumentalspur (OGG) und trägt sie in die song.txt ein.",
+        "Erzeugt für jeden Song eine Gesangs- und eine Instrumentalspur (OGG) und trägt sie in die Songdatei ein.",
       plan: (open: number, alreadyDone: number, gb: string) =>
         `${open} ${open === 1 ? "Song" : "Songs"} offen · ${alreadyDone} bereits fertig · ca. ${gb} GB Speicher`,
       planAt: (time: string) => `Stand: ${time}`,
@@ -754,10 +759,10 @@ export const de = {
       failedHeading: "Fehlgeschlagen",
       reason: {
         audioMissing: "Die Audiodatei fehlt.",
-        noAudioHeader: "Die song.txt verweist auf keine Audiodatei.",
+        noAudioHeader: "Die Songdatei verweist auf keine Audiodatei.",
         unreadable: "Die Datei konnte nicht gelesen werden.",
         writeFailed:
-          "Die Spuren wurden erzeugt, aber die song.txt konnte nicht aktualisiert werden.",
+          "Die Spuren wurden erzeugt, aber die Songdatei konnte nicht aktualisiert werden.",
         audio_unreadable:
           "Das Audio konnte nicht gelesen oder kodiert werden (z. B. Datei beschädigt, ffmpeg fehlt oder Speicher voll).",
         device_error: "Die Grafikkarte meldete einen Fehler.",
@@ -866,7 +871,7 @@ export const de = {
     apply: "Übernehmen",
     keepLocal: "Lokale Fassung behalten",
     applyHint:
-      "Ersetzt die Noten und die Kopfzeilen, die USDB hat; lokale Zusatzzeilen bleiben. Ändert das Update das Timing, lädt die App Video und Ton neu. Die alte song.txt und ersetzte Medien kommen in den Papierkorb der App.",
+      "Ersetzt die Noten und die Kopfzeilen, die USDB hat; lokale Zusatzzeilen bleiben. Ändert das Update das Timing, lädt die App Video und Ton neu. Die alte Songdatei und ersetzte Medien kommen in den Papierkorb der App.",
     keepLocalHint:
       "Lässt die Dateien unverändert und merkt sich die USDB-Fassung als Ausgangsstand. Erst eine spätere Änderung auf USDB erscheint wieder.",
     working: "Wird ausgeführt …",
@@ -893,7 +898,7 @@ export const de = {
     localVersion: "Meine lokale Fassung",
     proposedVersion: "Vorschlag: so sieht die Datei nach dem Übernehmen aus",
     log: {
-      hint: "Rückgängig stellt die alte song.txt und ersetzte Medien aus dem Papierkorb wieder her – nur, wenn der Song seitdem nicht geändert wurde.",
+      hint: "Rückgängig stellt die alte Songdatei und ersetzte Medien aus dem Papierkorb wieder her – nur, wenn der Song seitdem nicht geändert wurde.",
       empty: "Noch keine Übernahmen.",
       auto: "automatisch",
       manual: "von Hand",
@@ -953,6 +958,7 @@ export const de = {
       unreadable: "Datei nicht lesbar",
       videoGapUnshifted: "Video-Versatz nicht eingerechnet",
       videoGapUnfixable: "Video-Versatz nicht einrechenbar",
+      songFileAmbiguous: "mehrere Songdateien",
     } satisfies Record<LibraryIssueCode, string>,
     noteType: {
       ":": "Normal",
