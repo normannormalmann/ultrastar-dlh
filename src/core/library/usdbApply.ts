@@ -288,8 +288,8 @@ type Moved = { root: string; song: TrashOp["song"]; trashFs?: TrashFs };
 
 /**
  * Step 4 without the text copy: old media and stems out, new video in.
- * `record` persists each trash op id as soon as it exists, so a crash in
- * between still leaves it in the journal. Returns the trash op ids.
+ * `record` gets every trash op id made so far as soon as a new one exists,
+ * so a crash in between still leaves all of them in the journal. Returns the trash op ids.
  */
 const replaceMedia = async (
   ctx: Moved,
@@ -297,13 +297,13 @@ const replaceMedia = async (
   media: string[],
   stems: string[],
   tempPath: string,
-  record: (id: string) => Promise<void>,
+  record: (ids: string[]) => Promise<void>,
 ): Promise<string[]> => {
   const ids: string[] = [];
   const move = async (reason: "usdbMedia" | "usdbStems", files: string[]) => {
     const { id } = await moveToTrash(ctx.root, { reason, song: ctx.song }, files, ctx.trashFs);
     ids.push(id);
-    await record(id);
+    await record([...ids]);
   };
   try {
     if (media.length > 0) await move("usdbMedia", media);
@@ -464,8 +464,8 @@ const applyLocked = async (
 
   const written: ApplyJournalEntry = { ...entry, step: "written" };
   const trashOpIds: string[] = [];
-  const record = (id: string) =>
-    putEntry(deps.journalFile, { ...written, trashOpIds: [...trashOpIds, id] });
+  const record = (ids: string[]) =>
+    putEntry(deps.journalFile, { ...written, trashOpIds: ids });
   if (tempPath) {
     try {
       trashOpIds.push(
@@ -563,8 +563,9 @@ const needsNewVideo = async (songDir: string, current: Buffer): Promise<boolean>
  * If song.txt is no longer the written text, someone edited it ("conflict").
  * The edit is never touched. A media swap that had started (an old file has
  * left the folder or a trash op was recorded) is finished, because the old
- * files are in the trash and the text points at video.mp4; otherwise only
- * the temporary video goes. The old text copy goes to the trash either way;
+ * files are in the trash and the text points at video.mp4. If it had not
+ * started, the new video only takes its name when the edit names a missing
+ * video.mp4 (old media stay); otherwise the temporary video goes. The old text copy goes to the trash either way;
  * the baseline is left alone.
  */
 const finishWritten = async (
@@ -591,15 +592,20 @@ const finishWritten = async (
       trashOpIds.length > 0 ||
       media.length < entry.oldMedia.length ||
       stems.length < entry.oldStems.length;
-    if (!conflict || started || (current && (await needsNewVideo(songDir, current)))) {
+    if (!conflict || started) {
       const stray = join(songDir, VIDEO_FILE);
       if (!media.some((p) => sameFile(p, stray)) && (await isFile(stray)))
         media.push(stray);
+      const prior = [...trashOpIds];
       trashOpIds.push(
-        ...(await replaceMedia(ctx, songDir, media, stems, tempPath, (id) =>
-          persist([...trashOpIds, id]),
+        ...(await replaceMedia(ctx, songDir, media, stems, tempPath, (ids) =>
+          persist([...prior, ...ids]),
         )),
       );
+    } else if (current && (await needsNewVideo(songDir, current))) {
+      // The edit names the new video but may still name old media too:
+      // only the video arrives, every old file stays where it is.
+      await rename(tempPath, join(songDir, VIDEO_FILE));
     } else {
       await rm(tempPath, { force: true });
     }

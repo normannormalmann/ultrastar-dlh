@@ -533,6 +533,52 @@ describe("applyUsdbUpdate in the swap window and with a broken journal", () => {
   });
 });
 
+describe("applyUsdbUpdate records every trash op id", () => {
+  test("media and stems both stay in the journal when the rename fails", async () => {
+    const text = ARCHIVE_SONG.replace(
+      "#BPM:120",
+      "#VOCALS:vocals.ogg\n#INSTRUMENTAL:inst.ogg\n#BPM:120",
+    );
+    const rev = await writeSong(text, {
+      "song.mp3": "OLD AUDIO",
+      "vocals.ogg": "V",
+      "inst.ogg": "I",
+    });
+    // A folder named video.mp4 makes the final rename fail.
+    await mkdir(join(songDir, "video.mp4"));
+    let atCrash = "";
+    const trashFs: TrashFs = {
+      rename: fsRename,
+      place: async (from, to) => {
+        // The journal as a crash between the stems move and the rename leaves it.
+        if (!atCrash) atCrash = await readFile(journalFile, "utf8");
+        if (to.endsWith("song.mp3"))
+          throw Object.assign(new Error("busy"), { code: "EBUSY" });
+        await placeBack(from, to);
+      },
+    };
+    await expect(
+      applyUsdbUpdate(
+        request(rev, { media: { link: "https://youtu.be/x" } }),
+        deps({ trashFs }),
+      ),
+    ).rejects.toThrow("US_ERR:usdbRollbackIncomplete");
+    const ids = (entries: unknown) =>
+      (entries as { trashOpIds?: string[] }[])[0]?.trashOpIds ?? [];
+    expect(ids(JSON.parse(atCrash))).toHaveLength(2);
+    const journal = ids(await readJournal());
+    expect(journal).toHaveLength(2);
+    const media = (await listTrash(root)).find((o) => o.reason === "usdbMedia")!;
+    expect(journal).toContain(media.id);
+
+    await rmdir(join(songDir, "video.mp4"));
+    const recovered = await recoverJournal(journalFile, [root]);
+    expect(recovered[0]?.outcome).toBe("finished");
+    expect(recovered[0]?.trashOpIds).toContain(media.id);
+    expect(await readFile(join(songDir, "video.mp4"), "utf8")).toBe("NEW VIDEO");
+  });
+});
+
 describe("recoverJournal", () => {
   const journalEntry = (
     over: Partial<ApplyJournalEntry>,
@@ -651,6 +697,25 @@ describe("recoverJournal", () => {
     expect(ops.map((o) => o.reason).sort()).toEqual(["usdbMedia", "usdbText"]);
     expect([...recovered[0]!.trashOpIds].sort()).toEqual(ops.map((o) => o.id).sort());
     expect(await readJournal()).toEqual([]);
+  });
+
+  test("a conflict whose edit names video.mp4 only gets the new video, old media stay", async () => {
+    const edited = ARCHIVE_SONG.replace(
+      "#MP3:song.mp3",
+      "#MP3:song.mp3\n#VIDEO:video.mp4",
+    ).replace("old", "EDIT");
+    await writeSong(edited, {
+      "song.txt.1.old": ARCHIVE_SONG,
+      "video.1.part.mp4": "NEW VIDEO",
+      "song.mp3": "OLD AUDIO",
+    });
+    await writeFile(journalFile, JSON.stringify([journalEntry({})]));
+    const recovered = await recoverJournal(journalFile, [root]);
+    expect(recovered.map((r) => r.outcome)).toEqual(["conflict"]);
+    expect(await readFile(join(songDir, "video.mp4"), "utf8")).toBe("NEW VIDEO");
+    expect(await readFile(join(songDir, "song.mp3"), "utf8")).toBe("OLD AUDIO");
+    expect(await readFile(join(songDir, "song.txt"), "utf8")).toBe(edited);
+    expect((await listTrash(root)).map((o) => o.reason)).toEqual(["usdbText"]);
   });
 
   test("leaves entries outside the given roots alone", async () => {
