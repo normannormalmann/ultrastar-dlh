@@ -18,12 +18,10 @@
 // and doubles the interval.
 
 import { randomUUID } from "node:crypto";
-import { lstat, readFile, realpath, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile, realpath, rm } from "node:fs/promises";
 import type { ParsedLyrics } from "../../core/api/usdb/lyrics.ts";
 import type { YoutubeLink } from "../../core/api/usdb/youtube.ts";
-import { decodeSongBytes, songFileName } from "../../core/edit/songFile.ts";
-import { safeSongFile } from "../../core/library/inspect.ts";
+import { decodeSongBytes, openSongFile } from "../../core/edit/songFile.ts";
 import type { ResolvedEntry } from "../../core/library/migrateEntries.ts";
 import {
   type ApplyRequest,
@@ -50,17 +48,13 @@ import {
   type UsdbResultKey,
 } from "../../core/library/usdbStore.ts";
 import {
+  readBaseline,
   remoteRevision,
   remoteTextOf,
   revisionOf,
-  sourceSnapshot,
-  USDB_SOURCE_FILE,
+  writeBaselineIfUnchanged,
 } from "../../core/library/usdbUpdates.ts";
-import {
-  atomicWrite,
-  serializeFile,
-  writeJson,
-} from "../../core/storage/atomicFile.ts";
+import { writeJson } from "../../core/storage/atomicFile.ts";
 import { samePath } from "../../core/storage/fsUtil.ts";
 import { type AppErrorCode, CodedError, errorCodeOf } from "../shared/appErrors.ts";
 import type {
@@ -352,78 +346,6 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   const isEditorOpen = (e: ResolvedEntry, songDir: string): boolean =>
     deps.editorOpen(e.songDir) || deps.editorOpen(songDir);
 
-  /**
-   * The song file of a real song folder, whatever it is called
-   * (resolveSongFile), refused when it is missing, ambiguous, empty or a
-   * link leading out of the folder: the run must never read or replace a
-   * file elsewhere on disk.
-   */
-  const songFileOf = async (
-    songDir: string,
-    known?: string,
-  ): Promise<{ path: string; name: string }> => {
-    const name = known ?? (await songFileName(songDir));
-    const path = name === null ? null : await safeSongFile(songDir, name);
-    if (name === null || !path) throw new SongFailure("usdbSongUnavailable");
-    return { path, name };
-  };
-
-  /**
-   * True when `name` in the folder is absent or a plain file. A link (or a
-   * junction) there is refused: the baseline is read and written by name.
-   */
-  const plainOrAbsent = async (songDir: string, name: string): Promise<boolean> => {
-    try {
-      const info = await lstat(join(songDir, name));
-      return info.isFile() && !info.isSymbolicLink();
-    } catch {
-      return true;
-    }
-  };
-
-  /** The stored USDB text, if the baseline belongs to this apiId. */
-  const readBaseText = async (
-    songDir: string,
-    apiId: number,
-  ): Promise<string | undefined> => {
-    if (!(await plainOrAbsent(songDir, USDB_SOURCE_FILE))) return undefined;
-    try {
-      const b = JSON.parse(
-        await readFile(join(songDir, USDB_SOURCE_FILE), "utf8"),
-      ) as { apiId?: unknown; remoteText?: unknown };
-      return b.apiId === apiId && typeof b.remoteText === "string"
-        ? b.remoteText
-        : undefined;
-    } catch {
-      return undefined;
-    }
-  };
-
-  /**
-   * Stores the baseline, but only if the song file (`songFile`, as it was
-   * compared) is still the revision that was compared. False if it changed
-   * meanwhile; throws when it or usdbSource.json became a link out of the
-   * folder.
-   */
-  const writeBaseline = (
-    songDir: string,
-    apiId: number,
-    remote: NonNullable<ParsedLyrics>,
-    readRevision: string,
-    songFile: string,
-  ): Promise<boolean> =>
-    serializeFile(join(songDir, songFile), async () => {
-      const current = await readFile((await songFileOf(songDir, songFile)).path);
-      if (revisionOf(current) !== readRevision) return false;
-      if (!(await plainOrAbsent(songDir, USDB_SOURCE_FILE)))
-        throw new SongFailure("usdbSongUnavailable");
-      await atomicWrite(
-        join(songDir, USDB_SOURCE_FILE),
-        JSON.stringify(sourceSnapshot(apiId, remote)),
-      );
-      return true;
-    });
-
   type Checked = {
     /** Name of the song file that was read. */
     songFile: string;
@@ -442,13 +364,13 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     remote: NonNullable<ParsedLyrics>,
   ): Promise<Checked> => {
     // Every path that reads or replaces the song (run, apply, keep local,
-    // detail) classifies first, so this check guards them all.
-    if (!(await plainOrAbsent(songDir, USDB_SOURCE_FILE)))
-      throw new SongFailure("usdbSongUnavailable");
-    const songFile = await songFileOf(songDir);
+    // detail) classifies first, so these checks guard them all: the song
+    // file must be unambiguous and inside the folder, the baseline no link.
+    const songFile = await openSongFile(songDir);
+    if (songFile.kind !== "ok") throw new SongFailure("usdbSongUnavailable");
     const bytes = await readFile(songFile.path);
     const localText = decodeSongBytes(bytes).text;
-    const baseText = await readBaseText(songDir, apiId);
+    const baseText = await readBaseline(songDir, apiId);
     let classification: UsdbClassification;
     try {
       classification = classifyUsdbUpdate({
@@ -494,7 +416,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     signal?: AbortSignal,
   ): Promise<void> => {
     if (checked.classification.category === "gridOnly") {
-      const stored = await writeBaseline(
+      const stored = await writeBaselineIfUnchanged(
         where.songDir,
         e.apiId,
         checked.remote,
@@ -796,7 +718,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     }
     const c = checked.classification;
     if (c.category === "identical") {
-      const stored = await writeBaseline(
+      const stored = await writeBaselineIfUnchanged(
         where.songDir,
         e.apiId,
         remote,
@@ -950,7 +872,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   /** Records a fresh classification instead of acting on a stale one. */
   const reclassify = async (key: UsdbResultKey, p: Prepared) => {
     if (p.checked.classification.category === "identical") {
-      const stored = await writeBaseline(
+      const stored = await writeBaselineIfUnchanged(
         p.where.songDir,
         p.e.apiId,
         p.checked.remote,
@@ -1015,7 +937,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       const p = await prepare(key, stored, byKey);
       if (stored?.remoteRevision !== p.checked.remoteRevision)
         return reclassify(key, p);
-      const ok = await writeBaseline(
+      const ok = await writeBaselineIfUnchanged(
         p.where.songDir,
         p.e.apiId,
         p.checked.remote,

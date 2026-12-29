@@ -8,15 +8,15 @@
 
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { codedMessage } from "../codedError.ts";
+import { codedError } from "../codedError.ts";
 import {
   decodeSongBytes,
   encodeSongText,
-  songFileName,
+  openSongFile,
+  safeSongFile,
 } from "../edit/songFile.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
 import { isFile, relativeSlashed } from "../storage/fsUtil.ts";
-import { safeSongFile } from "./inspect.ts";
 import {
   listTrash,
   moveToTrash,
@@ -51,13 +51,14 @@ const header = (text: string, name: string): string =>
 export const fixVideoGap = async (
   req: VideoGapFixRequest,
 ): Promise<"fixed" | "unchanged"> => {
-  const name = await songFileName(req.songDir);
-  // An app-level code (desktop/shared/appErrors.ts), same message format.
-  if (name === null) throw new Error(codedMessage("usdbSongUnavailable"));
+  const found = await openSongFile(req.songDir);
+  if (found.kind !== "ok") throw codedError("usdbSongUnavailable");
+  const { name } = found;
   return serializeFile(join(req.songDir, name), async () => {
     const { root, songDir } = req;
+    // Again under the lock: the file may have become a link meanwhile.
     const path = await safeSongFile(songDir, name);
-    if (!path) throw new Error(codedMessage("usdbSongUnavailable"));
+    if (!path) throw codedError("usdbSongUnavailable");
     const songPath = join(songDir, name);
     const oldBytes = await readFile(path);
     const decoded = decodeSongBytes(oldBytes);

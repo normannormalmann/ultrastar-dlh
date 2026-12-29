@@ -1,24 +1,25 @@
-import { atomicWrite } from "../storage/atomicFile.ts";
-import { isWithin } from "../storage/paths.ts";
 // src/core/edit/songFile.ts
 // Disk side of the editor: read a song file for editing, write it back.
 // Two promises are kept here. A file someone changed meanwhile (a repair, a
 // genre patch, another editor) is never overwritten blindly, and the version
 // from before the first editor save survives as <name>.bak.
-// Also home of resolveSongFile: a folder's song file may have any name.
-import { createHash, randomUUID } from "node:crypto";
+// Also home of resolveSongFile and openSongFile: a folder's song file may
+// have any name.
+import { createHash } from "node:crypto";
 import {
   access,
   copyFile,
   open,
   readdir,
   readFile,
-  rename,
+  realpath,
   rm,
-  writeFile,
+  stat,
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
+import { atomicWrite } from "../storage/atomicFile.ts";
+import { isWithin } from "../storage/paths.ts";
 import {
   headerValue,
   parseSongTxt,
@@ -59,7 +60,7 @@ export type LoadedSong = {
   converted: boolean;
 };
 
-const vorhanden = (p: string): Promise<boolean> =>
+const fileExists = (p: string): Promise<boolean> =>
   access(p).then(
     () => true,
     () => false,
@@ -71,22 +72,26 @@ const hash = (bytes: Uint8Array): string =>
 /**
  * USDB files from before the UTF-8 era are Windows-1252. A fatal UTF-8
  * decode tells the two apart; the rare mojibake file that happens to be
- * valid UTF-8 is read as what it claims to be.
+ * valid UTF-8 is read as what it claims to be. `stream`: the bytes are the
+ * start of a file, a multi-byte character cut off at their end is no error.
  */
 export const decodeSongBytes = (
   bytes: Uint8Array,
+  options: { stream?: boolean } = {},
 ): { text: string; bom: boolean; converted: boolean } => {
   const bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
-  const rumpf = bom ? bytes.subarray(3) : bytes;
+  const body = bom ? bytes.subarray(3) : bytes;
   try {
     return {
-      text: new TextDecoder("utf-8", { fatal: true }).decode(rumpf),
+      text: new TextDecoder("utf-8", { fatal: true }).decode(body, {
+        stream: options.stream === true,
+      }),
       bom,
       converted: false,
     };
   } catch {
     return {
-      text: new TextDecoder("windows-1252").decode(rumpf),
+      text: new TextDecoder("windows-1252").decode(body),
       bom: false,
       converted: true,
     };
@@ -221,16 +226,7 @@ const isSongTxtName = (name: string): boolean =>
  * off at the end of the head is not an error.
  */
 export const looksLikeSongHead = (head: Uint8Array): boolean => {
-  const bom = head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf;
-  const body = bom ? head.subarray(3) : head;
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(body, {
-      stream: true,
-    });
-  } catch {
-    text = new TextDecoder("windows-1252").decode(body);
-  }
+  const { text } = decodeSongBytes(head, { stream: true });
   let title = false;
   let artist = false;
   for (const raw of text.split(/\r?\n/)) {
@@ -318,6 +314,45 @@ export const songFileName = async (dir: string): Promise<string | null> => {
   return found.kind === "found" ? found.name : null;
 };
 
+/** Both lexical traversal and symlink escapes are rejected, including linked media files. */
+export const safeSongFile = async (
+  songDir: string,
+  name: string,
+): Promise<string | null> => {
+  const candidate = mediaInside(songDir, name);
+  if (!candidate) return null;
+  try {
+    const [root, path] = await Promise.all([
+      realpath(songDir),
+      realpath(candidate),
+    ]);
+    if (!isWithin(root, path, { strict: true })) return null;
+    const info = await stat(path);
+    return info.isFile() && info.size > 0 ? path : null;
+  } catch {
+    return null;
+  }
+};
+
+/** A folder's song file, ready to read, or why there is none. */
+export type OpenedSongFile =
+  | { kind: "ok"; name: string; path: string }
+  /** No song file, several, or one that is empty or a link out of the folder. */
+  | { kind: "none" | "ambiguous" | "unsafe" };
+
+/**
+ * The song file of a folder (resolveSongFile) and its checked path
+ * (safeSongFile): the one way every writer finds the file it may touch.
+ */
+export const openSongFile = async (dir: string): Promise<OpenedSongFile> => {
+  const found = await resolveSongFile(dir);
+  if (found.kind !== "found") return { kind: found.kind };
+  const path = await safeSongFile(dir, found.name);
+  return path === null
+    ? { kind: "unsafe" }
+    : { kind: "ok", name: found.name, path };
+};
+
 /** The editor's backup of a song file: "<name>.bak". */
 export const backupFileOf = (name: string): string => `${name}.bak`;
 
@@ -329,10 +364,10 @@ export const mediaInside = (
   songDir: string,
   name: string | undefined,
 ): string | null => {
-  const sauber = name?.trim();
-  if (!sauber) return null;
-  const ziel = resolve(songDir, sauber);
-  return isWithin(songDir, ziel, { strict: true }) ? ziel : null;
+  const trimmed = name?.trim();
+  if (!trimmed) return null;
+  const target = resolve(songDir, trimmed);
+  return isWithin(songDir, target, { strict: true }) ? target : null;
 };
 
 /**
@@ -340,18 +375,18 @@ export const mediaInside = (
  * way to tell which track a range belongs to. Never fails - without the
  * file the song simply has no markers.
  */
-const mitHinweisen = async (
+const withSyncHints = async (
   songDir: string,
   song: SongTxt,
 ): Promise<SongTxt> => {
-  const spur = song.tracks[0];
-  if (song.tracks.length !== 1 || !spur) return song;
+  const track = song.tracks[0];
+  if (song.tracks.length !== 1 || !track) return song;
   try {
-    const roh = await readFile(join(songDir, SYNC_HINTS_FILE), "utf8");
+    const raw = await readFile(join(songDir, SYNC_HINTS_FILE), "utf8");
     return withTrack(
       song,
       0,
-      applySyncHints(spur, parseSyncHints(JSON.parse(roh))),
+      applySyncHints(track, parseSyncHints(JSON.parse(raw))),
     );
   } catch {
     return song;
@@ -362,21 +397,21 @@ const mitHinweisen = async (
  * The hints as they stand after editing. Nothing left - everything checked -
  * removes the file, so the folder is as clean as a downloaded song's.
  */
-const schreibeHinweise = async (
+const writeSyncHints = async (
   songDir: string,
   song: SongTxt,
 ): Promise<void> => {
-  const pfad = join(songDir, SYNC_HINTS_FILE);
-  const spur = song.tracks[0];
-  const hints = song.tracks.length === 1 && spur ? collectSyncHints(spur) : [];
+  const path = join(songDir, SYNC_HINTS_FILE);
+  const track = song.tracks[0];
+  const hints = song.tracks.length === 1 && track ? collectSyncHints(track) : [];
   if (hints.length > 0) {
-    await atomicWrite(pfad, serializeSyncHints(hints));
-  } else if (await vorhanden(pfad)) {
-    await rm(pfad, { force: true });
+    await atomicWrite(path, serializeSyncHints(hints));
+  } else if (await fileExists(path)) {
+    await rm(path, { force: true });
   }
 };
 
-const alsFehler = (e: unknown): SongFileError =>
+const asSongFileError = (e: unknown): SongFileError =>
   e instanceof SongTxtError
     ? { code: e.code, ...(e.line !== undefined ? { line: e.line } : {}) }
     : { code: "badValue" };
@@ -393,20 +428,20 @@ export const loadSongForEdit = (
       catch: (): SongFileError => ({ code: "notFound" }),
     });
     const { text, converted } = decodeSongBytes(bytes);
-    const roh = yield* Effect.try({
+    const parsed = yield* Effect.try({
       try: () => parseSongTxt(text),
-      catch: alsFehler,
+      catch: asSongFileError,
     });
-    const song = yield* Effect.promise(() => mitHinweisen(songDir, roh));
+    const song = yield* Effect.promise(() => withSyncHints(songDir, parsed));
     // #AUDIO replaces #MP3 in format 1.1; older files only know #MP3.
-    const kandidat = mediaInside(
+    const candidate = mediaInside(
       songDir,
       headerValue(song, "AUDIO") ?? headerValue(song, "MP3"),
     );
     return {
       song,
       revision: hash(bytes),
-      audioPath: kandidat !== null && exists(kandidat) ? kandidat : null,
+      audioPath: candidate !== null && exists(candidate) ? candidate : null,
       converted,
     };
   });
@@ -419,47 +454,41 @@ export const saveEditedSong = (
   name: string = SONG_FILE,
 ): Effect.Effect<{ revision: string }, SongFileError> =>
   Effect.gen(function* () {
-    const pfad = join(songDir, name);
-    const aktuell = yield* Effect.tryPromise({
-      try: () => readFile(pfad),
+    const path = join(songDir, name);
+    const current = yield* Effect.tryPromise({
+      try: () => readFile(path),
       catch: (): SongFileError => ({ code: "notFound" }),
     });
-    if (hash(aktuell) !== revision) {
+    if (hash(current) !== revision) {
       return yield* Effect.fail<SongFileError>({ code: "changedOnDisk" });
     }
     // Inside the try: song comes over IPC and may not even have headers.
     const text = yield* Effect.try({
       try: () => serializeSongTxt(song),
-      catch: alsFehler,
+      catch: asSongFileError,
     });
     // Always written as UTF-8 (encodeSongText's utf8 policy): any other
     // #ENCODING goes, so the game does not decode it wrongly - also on a
     // second save, or for an ASCII-only file that claimed CP1252 and now gets
     // its first umlaut. A converted file gets a BOM.
-    const neu = encodeSongText(text, aktuell, { utf8: true });
-    const tmp = `${pfad}.${randomUUID()}.tmp`;
+    const written = encodeSongText(text, current, { utf8: true });
     yield* Effect.tryPromise({
       try: async () => {
         // Only the first save backs up. Overwriting it each time would leave
         // nothing but the previous save of this session - the hand-made
         // original the user may want back would be gone after two saves.
         const backup = join(songDir, backupFileOf(name));
-        if (!(await vorhanden(backup))) await copyFile(pfad, backup);
-        try {
-          await writeFile(tmp, neu);
-          await rename(tmp, pfad);
-        } catch (e) {
-          // A game holding the file open makes the rename fail on Windows.
-          await rm(tmp, { force: true });
-          throw e;
-        }
+        if (!(await fileExists(backup))) await copyFile(path, backup);
+        // A game holding the file open makes the rename fail on Windows;
+        // atomicWrite then removes its temporary file.
+        await atomicWrite(path, written);
       },
       catch: (): SongFileError => ({ code: "writeFailed" }),
     });
     // After the song file, and never failing the save: the song is what counts,
     // a lost marker file only costs the markers.
     yield* Effect.promise(() =>
-      schreibeHinweise(songDir, song).catch(() => {}),
+      writeSyncHints(songDir, song).catch(() => {}),
     );
-    return { revision: hash(neu) };
+    return { revision: hash(written) };
   });

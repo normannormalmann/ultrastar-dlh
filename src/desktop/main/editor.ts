@@ -8,7 +8,7 @@ import { relative, resolve, join } from "node:path";
 import { Effect, Either } from "effect";
 import {
   loadSongForEdit,
-  resolveSongFile,
+  openSongFile,
   type SongFileError,
   saveEditedSong,
 } from "../../core/edit/songFile.ts";
@@ -57,15 +57,13 @@ export const realSongDir = async (
   if (!roots.some((root) => insideLibrary(root, songDir))) return null;
   const real = (path: string): Promise<string | null> =>
     realpath(path).catch(() => null);
-  const [ordner, ...bibliotheken] = await Promise.all([
+  const [dir, ...realRoots] = await Promise.all([
     real(songDir as string),
     ...roots.map(real),
   ]);
-  if (ordner === null || ordner === undefined) return null;
-  return bibliotheken.some(
-    (bibliothek) => bibliothek !== null && insideLibrary(bibliothek, ordner),
-  )
-    ? ordner
+  if (dir === null || dir === undefined) return null;
+  return realRoots.some((root) => root !== null && insideLibrary(root, dir))
+    ? dir
     : null;
 };
 
@@ -134,34 +132,32 @@ export const clearEditorOpen = (): Promise<void> =>
  * the folder is notFound.
  */
 export const songFileFor = async (
-  ordner: string,
+  dir: string,
 ): Promise<{ name: string } | { error: SongFileError }> => {
-  const found = await resolveSongFile(ordner);
-  if (found.kind === "ambiguous") return { error: { code: "ambiguous" } };
-  if (found.kind === "none" || !(await safeSongFile(ordner, found.name)))
-    return { error: { code: "notFound" } };
-  return { name: found.name };
+  const found = await openSongFile(dir);
+  if (found.kind === "ok") return { name: found.name };
+  return { error: { code: found.kind === "ambiguous" ? "ambiguous" : "notFound" } };
 };
 
 export const loadForEditor = async (
   roots: readonly string[],
   songDir: unknown,
 ): Promise<EditorLoadResult> => {
-  const ordner = await realSongDir(roots, songDir);
-  if (ordner === null) {
+  const dir = await realSongDir(roots, songDir);
+  if (dir === null) {
     return { ok: false, error: { code: "outsideLibrary" } };
   }
-  const datei = await songFileFor(ordner);
-  if ("error" in datei) return { ok: false, error: datei.error };
-  const ergebnis = await Effect.runPromise(
-    Effect.either(loadSongForEdit(ordner, existsSync, datei.name)),
+  const file = await songFileFor(dir);
+  if ("error" in file) return { ok: false, error: file.error };
+  const result = await Effect.runPromise(
+    Effect.either(loadSongForEdit(dir, existsSync, file.name)),
   );
-  if (Either.isLeft(ergebnis)) return { ok: false, error: ergebnis.left };
-  const { song, revision, audioPath, converted } = ergebnis.right;
+  if (Either.isLeft(result)) return { ok: false, error: result.left };
+  const { song, revision, audioPath, converted } = result.right;
   const safeAudio = audioPath
-    ? await safeSongFile(ordner, relative(ordner, audioPath))
+    ? await safeSongFile(dir, relative(dir, audioPath))
     : null;
-  const trace = await safeSongFile(ordner, ORIGINAL_PITCH_FILE);
+  const trace = await safeSongFile(dir, ORIGINAL_PITCH_FILE);
   const originalPitch =
     trace && (await stat(trace)).size < 32_000_000
       ? await readFile(trace, "utf8")
@@ -169,7 +165,7 @@ export const loadForEditor = async (
           .catch(() => null)
       : null;
   const vocals = await safeSongFile(
-    ordner,
+    dir,
     originalPitch?.vocalFile ?? VOCALS_FILE,
   );
   return {
@@ -187,20 +183,20 @@ export const saveFromEditor = async (
   roots: readonly string[],
   req: EditorSaveRequest,
 ): Promise<EditorSaveResult> => {
-  const ordner = await realSongDir(roots, req?.songDir);
-  if (ordner === null || typeof req.revision !== "string") {
+  const dir = await realSongDir(roots, req?.songDir);
+  if (dir === null || typeof req.revision !== "string") {
     return { ok: false, error: { code: "outsideLibrary" } };
   }
-  const datei = await songFileFor(ordner);
-  if ("error" in datei) return { ok: false, error: datei.error };
-  const ergebnis = await serializeFile(join(ordner, datei.name), () =>
+  const file = await songFileFor(dir);
+  if ("error" in file) return { ok: false, error: file.error };
+  const result = await serializeFile(join(dir, file.name), () =>
     Effect.runPromise(
-      Effect.either(saveEditedSong(ordner, req.song, req.revision, datei.name)),
+      Effect.either(saveEditedSong(dir, req.song, req.revision, file.name)),
     ),
   );
-  return Either.isLeft(ergebnis)
-    ? { ok: false, error: ergebnis.left }
-    : { ok: true, revision: ergebnis.right.revision };
+  return Either.isLeft(result)
+    ? { ok: false, error: result.left }
+    : { ok: true, revision: result.right.revision };
 };
 
 /**
@@ -214,20 +210,20 @@ export const fixOverlapsInLibrary = async (
   const result: FixOverlapsResult = { songs: 0, notes: 0, failed: 0, fixed: [] };
   if (!Array.isArray(songDirs)) return result;
   for (const songDir of songDirs) {
-    const ordner = await realSongDir(roots, songDir);
-    const datei = ordner === null ? null : await songFileFor(ordner);
-    if (ordner === null || datei === null || "error" in datei) {
+    const dir = await realSongDir(roots, songDir);
+    const file = dir === null ? null : await songFileFor(dir);
+    if (dir === null || file === null || "error" in file) {
       result.failed += 1;
       continue;
     }
-    const ergebnis = await serializeFile(join(ordner, datei.name), () =>
-      Effect.runPromise(Effect.either(fixSongOverlaps(ordner, datei.name))),
+    const fixed = await serializeFile(join(dir, file.name), () =>
+      Effect.runPromise(Effect.either(fixSongOverlaps(dir, file.name))),
     );
-    if (Either.isLeft(ergebnis)) result.failed += 1;
-    else if (ergebnis.right.notes > 0) {
+    if (Either.isLeft(fixed)) result.failed += 1;
+    else if (fixed.right.notes > 0) {
       result.fixed.push(songDir);
       result.songs += 1;
-      result.notes += ergebnis.right.notes;
+      result.notes += fixed.right.notes;
     }
   }
   return result;

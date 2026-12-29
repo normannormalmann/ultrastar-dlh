@@ -1,7 +1,7 @@
 // src/core/edit/songFile.test.ts
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Either } from "effect";
@@ -15,6 +15,7 @@ import {
   loadSongForEdit,
   looksLikeSongHead,
   mediaInside,
+  openSongFile,
   resolveSongFile,
   SONG_FILE,
   saveEditedSong,
@@ -345,5 +346,34 @@ describe("encodeSongText", () => {
       utf8: true,
     });
     expect([...out]).toEqual([...withBom(utf8("#TITLE:\u00c4\n: 0 4 5 a\nE\n"))]);
+  });
+});
+
+describe("openSongFile", () => {
+  // The shared folder already holds a song.txt.
+  let sub: string;
+  beforeEach(async () => {
+    sub = join(dir, "open");
+    await mkdir(sub);
+  });
+
+  it("names the song file with its checked path", async () => {
+    await writeFile(join(sub, "Artist - Title.txt"), TXT);
+    const found = await openSongFile(sub);
+    expect(found.kind).toBe("ok");
+    if (found.kind === "ok") {
+      expect(found.name).toBe("Artist - Title.txt");
+      expect(await readFile(found.path, "utf8")).toBe(TXT);
+    }
+  });
+
+  it("tells none, ambiguous and unsafe apart", async () => {
+    expect(await openSongFile(sub)).toEqual({ kind: "none" });
+    await writeFile(join(sub, "a.txt"), TXT);
+    await writeFile(join(sub, "b.txt"), TXT);
+    expect(await openSongFile(sub)).toEqual({ kind: "ambiguous" });
+    // song.txt wins without reading; an empty one is not safe to use.
+    await writeFile(join(sub, SONG_FILE), "");
+    expect(await openSongFile(sub)).toEqual({ kind: "unsafe" });
   });
 });

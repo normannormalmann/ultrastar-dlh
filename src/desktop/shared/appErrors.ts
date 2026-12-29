@@ -39,7 +39,6 @@ export const APP_ERROR_CODES = [
   // USDB update run (usdbUpdates.ts).
   "usdbRemoteUnreadable",
   "usdbSongFailed",
-  "usdbSongUnavailable",
   "usdbUndoChangedSince",
   "editorOpen",
   "stemsRunning",
