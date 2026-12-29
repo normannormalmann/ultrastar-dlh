@@ -664,6 +664,22 @@ describe("recoverJournal", () => {
     expect(await readJournal()).toEqual([]);
   });
 
+  test("finishing a swap that had not started leaves media another song file uses", async () => {
+    await writeSong("NEW TEXT", {
+      "song.txt.1.old": ARCHIVE_SONG,
+      "video.1.part.mp4": "NEW VIDEO",
+      "song.mp3": "OLD AUDIO",
+      "duet.txt": lines("#ARTIST:A", "#TITLE:T (Duet)", "#MP3:song.mp3", "#BPM:120", ": 0 4 1 x", "E"),
+    });
+    await writeFile(journalFile, JSON.stringify([journalEntry({})]));
+    const recovered = await recoverJournal(journalFile, [root]);
+    expect(recovered.map((r) => r.outcome)).toEqual(["finished"]);
+    expect(await readFile(join(songDir, "song.mp3"), "utf8")).toBe("OLD AUDIO");
+    expect(await readFile(join(songDir, "video.mp4"), "utf8")).toBe("NEW VIDEO");
+    expect((await listTrash(root)).map((o) => o.reason)).toEqual(["usdbText"]);
+    expect(await readJournal()).toEqual([]);
+  });
+
   test("rolls back an entry that crashed after starting", async () => {
     await writeSong(ARCHIVE_SONG, {
       "video.1.part.mp4": "PARTIAL",

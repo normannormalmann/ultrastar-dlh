@@ -737,7 +737,19 @@ const finishWritten = async (
       trashOpIds.length > 0 ||
       media.length < entry.oldMedia.length ||
       stems.length < entry.oldStems.length;
-    if (!conflict || started) {
+    const videoPath = join(songDir, VIDEO_FILE);
+    // A file another song file of the folder uses appeared since the check
+    // (or the check predates it): an unstarted swap leaves the old media.
+    const shared =
+      !started &&
+      (await filesOfOtherSongs(songDir, songFile)).some((s) =>
+        [...media, ...stems, videoPath].some((p) => sameFile(s, p)),
+      );
+    if (shared) {
+      // Only the new video arrives, and only into a free name; else it goes.
+      if (!(await isFile(videoPath))) await rename(tempPath, videoPath);
+      else if (entry.tempVideo) await removeTempVideo(songDir, entry.tempVideo);
+    } else if (!conflict || started) {
       const stray = join(songDir, VIDEO_FILE);
       if (!media.some((p) => sameFile(p, stray)) && (await isFile(stray)))
         media.push(stray);
