@@ -340,6 +340,76 @@ describe("usdbUpdates run", () => {
     expect(fetches.map((f) => f.apiId)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
+  test("5 x not found without any probe song also means a lost login", async () => {
+    const songs = [];
+    for (let i = 1; i <= 7; i++) songs.push(await addSong(i));
+    const u = make(songs, new Map());
+    await u.start({ scope: "all", autoApply: true });
+    expect(fetches.map((f) => f.apiId)).toEqual([1, 2, 3, 4, 5]);
+    const error = events.find((e) => e.channel === "event:error");
+    expect(error?.payload).toMatchObject({ code: "usdbLoginRequired" });
+    const state = JSON.parse(await readFile(files().run, "utf8"));
+    expect(state.position).toBe(0);
+  });
+
+  test("a song fetched in this run becomes the probe", async () => {
+    const songs = [];
+    for (let i = 1; i <= 7; i++) songs.push(await addSong(i));
+    // Song 1 exists at first and is gone by the time it serves as probe.
+    let probeGone = false;
+    const u = make(songs, new Map(), {
+      fetchLyrics: async (apiId) => {
+        fetches.push({ apiId, at: clock });
+        if (apiId === 1 && !probeGone) {
+          probeGone = true;
+          return remoteOf();
+        }
+        return null;
+      },
+    });
+    await u.start({ scope: "all", autoApply: true });
+    expect(fetches.map((f) => f.apiId)).toEqual([1, 2, 3, 4, 5, 6, 1]);
+    const state = JSON.parse(await readFile(files().run, "utf8"));
+    expect(state.position).toBe(1);
+  });
+
+  test("a song folder outside its library root is skipped", async () => {
+    const a = await addSong(1);
+    const outside = join(dir, "elsewhere", "Artist - Song 2");
+    await mkdir(outside, { recursive: true });
+    await writeFile(join(outside, "song.txt"), localText());
+    const stray: ResolvedEntry = { ...a, apiId: 2, songDir: outside, relDir: "Artist - Song 2" };
+    const u = make([a, stray], new Map([[1, remoteOf()], [2, remoteOf({ genre: "Rock" })]]));
+    await u.start({ scope: "all", autoApply: true });
+    expect(fetches.map((f) => f.apiId)).toEqual([1]);
+    expect(applies).toEqual([]);
+    const last = events.filter((e) => e.channel === "event:usdbUpdatesProgress").at(-2);
+    expect(last?.payload).toMatchObject({ skipped: 1 });
+    const r = await u.apply([keyOf(stray)]);
+    expect(r.failed).toEqual([{ key: keyOf(stray), code: "usdbSongUnavailable" }]);
+  });
+
+  test("a new run starts with the normal interval after a 429", async () => {
+    const a = await addSong(1);
+    const b = await addSong(2);
+    let failed = false;
+    const u = make([a, b], new Map(), {
+      fetchLyrics: async (apiId) => {
+        fetches.push({ apiId, at: clock });
+        if (!failed) {
+          failed = true;
+          throw new Error("Lyrics request failed: 429 Too Many Requests");
+        }
+        return remoteOf();
+      },
+    });
+    await u.start({ scope: "all", autoApply: true });
+    fetches = [];
+    await u.start({ scope: "all", autoApply: true, recheck: true });
+    expect(fetches.map((f) => f.apiId)).toEqual([1, 2]);
+    expect(fetches[1]!.at - fetches[0]!.at).toBe(1000);
+  });
+
   test("a found probe lets the run go on", async () => {
     const songs = [];
     for (let i = 1; i <= 6; i++) songs.push(await addSong(i));
@@ -529,6 +599,40 @@ describe("usdbUpdates manual actions", () => {
     const base = JSON.parse(await readFile(join(a.songDir, "usdbSource.json"), "utf8"));
     expect(base.remoteRevision).toBe(remoteRevision(remoteOf({ genre: "Rock" })));
     expect(await u.list()).toEqual([]);
+  });
+
+  test("a manual batch stops after 5 x not found with usdbLoginRequired", async () => {
+    const songs = [];
+    for (let i = 1; i <= 7; i++) songs.push(await addSong(i));
+    const u = make(songs, new Map());
+    const r = await u.apply(songs.map(keyOf));
+    expect(fetches.map((f) => f.apiId)).toEqual([1, 2, 3, 4, 5]);
+    expect(r.failed.map((f) => f.code)).toEqual([
+      "usdbNoSong",
+      "usdbNoSong",
+      "usdbNoSong",
+      "usdbNoSong",
+      "usdbNoSong",
+      "usdbLoginRequired",
+      "usdbLoginRequired",
+    ]);
+  });
+
+  test("undo puts a changed ARTIST back into the library entry", async () => {
+    const changes: unknown[] = [];
+    const { a, u } = await checked(remoteOf({ artist: "New Artist" }), {
+      onEntryChanged: (songDir, change) => {
+        changes.push({ songDir, change });
+      },
+      undo: async () => "undone",
+    });
+    await u.apply([keyOf(a)]);
+    // The library entry now carries the new artist.
+    a.artist = "New Artist";
+    changes.length = 0;
+    const r = await u.undo(keyOf(a));
+    expect(r).toEqual({ done: 1, reclassified: 0, failed: [] });
+    expect(changes).toEqual([{ songDir: a.songDir, change: { artist: "Artist" } }]);
   });
 
   test("undo leaves a song changed since the update alone", async () => {

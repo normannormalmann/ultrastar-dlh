@@ -15,7 +15,7 @@
 // between two request starts. HTTP 429/503 pauses all of them for a minute
 // and doubles the interval.
 
-import { readFile, rm } from "node:fs/promises";
+import { readFile, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { ParsedLyrics } from "../../core/api/usdb/lyrics.ts";
 import type { YoutubeLink } from "../../core/api/usdb/youtube.ts";
@@ -30,6 +30,7 @@ import {
 import {
   classifyUsdbUpdate,
   type UsdbClassification,
+  type UsdbFact,
 } from "../../core/library/usdbClassify.ts";
 import { mergeUsdbUpdate } from "../../core/library/usdbMerge.ts";
 import {
@@ -63,6 +64,7 @@ import type {
   UsdbResultRow,
   UsdbUpdatesProgress,
 } from "../shared/ipcContract.ts";
+import { insideLibrary } from "./editor.ts";
 import { throttleProgress } from "./progressThrottle.ts";
 
 /** Least time between the starts of two USDB requests. */
@@ -106,6 +108,8 @@ export type UsdbUpdatesDeps = {
   ) => void;
   sleep?: (ms: number) => Promise<void>;
   now?: () => Date;
+  /** undoUsdbApply; tests replace it. */
+  undo?: typeof undoUsdbApply;
 };
 
 export type UsdbStartRequest = {
@@ -198,6 +202,27 @@ const entryChangeOf = (
     : null;
 };
 
+/**
+ * The ARTIST/TITLE an undo puts back, for the library entry: the values
+ * before the update, but only where the entry still shows the update's.
+ */
+const entryRevertOf = (
+  facts: UsdbFact[],
+  e: ResolvedEntry,
+): { artist?: string; title?: string } | null => {
+  const change: { artist?: string; title?: string } = {};
+  for (const f of facts) {
+    if (f.code !== "metadata" || f.from === undefined || f.to === undefined)
+      continue;
+    const key = f.key.toUpperCase();
+    if (key === "ARTIST" && e.artist === f.to.trim()) change.artist = f.from.trim();
+    if (key === "TITLE" && e.title === f.to.trim()) change.title = f.from.trim();
+  }
+  return change.artist !== undefined || change.title !== undefined
+    ? change
+    : null;
+};
+
 const defaultSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -279,15 +304,22 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     checkedAt: now().toISOString(),
   });
 
-  /** Root path and real folder of an entry, or null if either is offline. */
+  /**
+   * Real root path and real folder of an entry, or null if either is
+   * offline. The folder must lie strictly inside its own root: realSongDir
+   * also accepts a folder in another listed root, and usdbApply derives the
+   * trash and journal paths from this pairing.
+   */
   const locate = async (
     e: ResolvedEntry,
   ): Promise<{ root: string; songDir: string } | null> => {
     if (!e.rootId || !e.relDir || e.missing || e.offline) return null;
-    const root = deps.rootPath(e.rootId);
+    const listed = deps.rootPath(e.rootId);
+    if (!listed) return null;
+    const root = await realpath(listed).catch(() => null);
     if (!root) return null;
     const songDir = await deps.resolveDir(e.songDir);
-    return songDir ? { root, songDir } : null;
+    return songDir && insideLibrary(root, songDir) ? { root, songDir } : null;
   };
 
   const isEditorOpen = (e: ResolvedEntry, songDir: string): boolean =>
@@ -545,14 +577,18 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
           progress.errors += 1;
           if (notFound === 0) streakStart = state.position;
           notFound += 1;
-          if (notFound >= NOT_FOUND_LIMIT && probe !== null) {
-            const probeId = probe;
-            let known: ParsedLyrics | undefined;
-            try {
-              known = await throttled(() => deps.fetchLyrics(probeId, cookie), signal);
-            } catch (error) {
-              if (error instanceof Cancelled) break;
-              known = undefined; // Inconclusive: go on.
+          if (notFound >= NOT_FOUND_LIMIT) {
+            // No song known to exist: a lost login is the likelier cause,
+            // and going on would fetch the whole library for nothing.
+            let known: ParsedLyrics | undefined = null;
+            if (probe !== null) {
+              const probeId = probe;
+              try {
+                known = await throttled(() => deps.fetchLyrics(probeId, cookie), signal);
+              } catch (error) {
+                if (error instanceof Cancelled) break;
+                known = undefined; // Inconclusive: go on.
+              }
             }
             if (known === null) {
               loginLost = true;
@@ -653,6 +689,8 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     const cookie = deps.cookie();
     if (!cookie) throw new CodedError("usdbLoginRequired");
     const controller = new AbortController();
+    // A 429 in an earlier run says nothing about USDB now.
+    interval = REQUEST_INTERVAL_MS;
     let release!: () => void;
     active = {
       controller,
@@ -740,11 +778,21 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     const results = await loadResults(deps.files.results);
     const byKey = entriesByKey();
     const out: UsdbBatchResult = { done: 0, reclassified: 0, failed: [] };
+    // As in the run: this many "not found" in a row look like a lost login,
+    // and the rest of the batch would only fail the same way.
+    let notFound = 0;
     for (const key of keys) {
+      if (notFound >= NOT_FOUND_LIMIT) {
+        out.failed.push({ key, code: "usdbLoginRequired" });
+        continue;
+      }
       try {
         out[await each(key, results.get(key), byKey)] += 1;
+        notFound = 0;
       } catch (error) {
-        out.failed.push({ key, code: codeOf(error) });
+        const code = codeOf(error);
+        notFound = code === "usdbNoSong" ? notFound + 1 : 0;
+        out.failed.push({ key, code });
       }
     }
     if (out.done + out.reclassified > 0) changedNow();
@@ -859,7 +907,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         const where = e ? await locate(e) : null;
         if (!e || !where) throw new SongFailure("usdbSongUnavailable");
         if (isEditorOpen(e, where.songDir)) throw new SongFailure("editorOpen");
-        const outcome = await undoUsdbApply(where.root, where.songDir, a);
+        const outcome = await (deps.undo ?? undoUsdbApply)(where.root, where.songDir, a);
         if (outcome === "changedSince")
           throw new SongFailure("usdbUndoChangedSince");
         await appendApplied(deps.files.applied, {
@@ -872,6 +920,8 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
             ...r,
             checkedAt: new Date(0).toISOString(),
           });
+        const revert = r?.facts ? entryRevertOf(r.facts, e) : null;
+        if (revert) await deps.onEntryChanged(e.songDir, revert);
         out.done += 1;
       } catch (error) {
         out.failed.push({ key: a.key, code: codeOf(error) });
