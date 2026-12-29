@@ -297,5 +297,65 @@ describe("classifyUsdbUpdate", () => {
     });
     expect(r.category).toBe("timing");
     expect(r.unambiguous).toBe(false);
+    expect(r.facts).toEqual([{ code: "timingHeader", key: "START", to: "12.5" }]);
+  });
+
+  test("a changed #PREVIEWSTART is a timingHeader fact, not metadata", () => {
+    const r = classifyUsdbUpdate({
+      localText: song({ headers: [...HEADERS, "#PREVIEWSTART:30"] }),
+      remoteText: song({ headers: [...HEADERS, "#PREVIEWSTART:42,5"] }),
+    });
+    expect(r.category).toBe("timing");
+    expect(r.facts).toEqual([
+      { code: "timingHeader", key: "PREVIEWSTART", from: "30", to: "42,5" },
+    ]);
+  });
+
+  const longer = NOTES.map((n, i): Note => (i === 2 ? [n[0], n[1], 3, n[3], n[4]] : n));
+
+  test("a note that only gets longer is timing with a lengthChanged fact", () => {
+    const r = classifyUsdbUpdate({ localText: song(), remoteText: song({ notes: longer }) });
+    expect(r.category).toBe("timing");
+    expect(r.unambiguous).toBe(false);
+    expect(r.facts).toEqual([{ code: "lengthChanged", count: 1 }]);
+  });
+
+  test("a note length edited since the base is localEdited", () => {
+    const r = classifyUsdbUpdate({
+      baseText: song(),
+      localText: song({ notes: longer }),
+      remoteText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Rock", "#MP3:song.mp3"] }),
+    });
+    expect(r.category).toBe("localEdited");
+    expect(r.unambiguous).toBe(false);
+  });
+
+  test("a local metadata edit since the base is not localEdited", () => {
+    const r = classifyUsdbUpdate({
+      baseText: song(),
+      localText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Schlager", "#MP3:song.mp3"] }),
+      remoteText: song({ bpm: 492, factor: 1.5, headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Schlager"] }),
+    });
+    expect(r.category).toBe("gridOnly");
+    expect(r.unambiguous).toBe(true);
+  });
+
+  test("without a usable BPM a changed beat is timing, never identical", () => {
+    const moved = NOTES.map((n, i): Note => (i === 2 ? [n[0], 13, n[2], n[3], n[4]] : n));
+    const r = classifyUsdbUpdate({
+      localText: song({ bpm: 0 }),
+      remoteText: song({ bpm: 0, notes: moved }),
+    });
+    expect(r.category).toBe("timing");
+    expect(r.facts).toContainEqual({ code: "notesMoved", count: 1 });
+  });
+
+  test("without a usable BPM a changed GAP is a timingHeader fact", () => {
+    const r = classifyUsdbUpdate({
+      localText: song({ bpm: 0 }),
+      remoteText: song({ bpm: 0, gap: 1200 }),
+    });
+    expect(r.category).toBe("timing");
+    expect(r.facts).toContainEqual({ code: "timingHeader", key: "GAP", from: "1000", to: "1200" });
   });
 });

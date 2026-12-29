@@ -13,6 +13,7 @@ import {
   withoutHeader,
 } from "../edit/songTxt.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
+import { LOCAL_HEADERS } from "./songHeaders.ts";
 
 export const USDB_SOURCE_FILE = "usdbSource.json";
 export const revisionOf = (text: string | Uint8Array): string =>
@@ -51,21 +52,6 @@ export const remoteTextOf = (remote: NonNullable<ParsedLyrics>): string =>
   `${Object.entries(remote.headers)
     .map(([key, value]) => `#${key.toUpperCase()}:${value}`)
     .join("\n")}\n${remote.lyrics.trim()}\n`;
-
-/** Headers that describe the local copy (media, encoding, format), not the song. */
-export const LOCAL_HEADERS: ReadonlySet<string> = new Set([
-  "AUDIO",
-  "MP3",
-  "VIDEO",
-  "VIDEOGAP",
-  "COVER",
-  "BACKGROUND",
-  "ENCODING",
-  "RELATIVE",
-  // Stem tracks are produced locally (library tools), USDB never has them.
-  "VOCALS",
-  "INSTRUMENTAL",
-]);
 
 /** Compare musical content, preserving meaningful syllable spaces and duet tracks. */
 export const musicalRevision = (text: string): string => {

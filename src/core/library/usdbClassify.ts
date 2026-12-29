@@ -18,7 +18,7 @@ import {
   timingOf,
 } from "../edit/songTxt.ts";
 import { inspectSongText, type LibraryIssueCode } from "./inspect.ts";
-import { LOCAL_HEADERS } from "./usdbUpdates.ts";
+import { LOCAL_HEADERS } from "./songHeaders.ts";
 
 export type UsdbCategory =
   | "identical"
@@ -37,7 +37,11 @@ export type UsdbFact =
         | "notesRemoved"
         | "pitchChanged"
         | "syllableChanged"
-        | "breaksMoved";
+        | "breaksMoved"
+        /** Notes whose length moved beyond the tolerance (start and end compared). */
+        | "lengthChanged"
+        /** Without a usable BPM on one side: notes whose beat or length differ. */
+        | "notesMoved";
       count: number;
     }
   | { code: "typeChanged"; from: NoteType; to: NoteType; count: number }
@@ -45,6 +49,11 @@ export type UsdbFact =
   | { code: "onsetShift"; meanMs: number; maxMs: number }
   | { code: "bpm"; from: number; to: number }
   | { code: "metadata"; key: string; from?: string; to?: string }
+  /**
+   * A musical header (MUSICAL_HEADERS) added or changed, values as written.
+   * Also BPM/GAP when one side has no usable BPM and no timeline exists.
+   */
+  | { code: "timingHeader"; key: string; from?: string; to?: string }
   | { code: "localHeaderRemoved"; key: string }
   | { code: "errorFixed" | "errorAdded"; issue: LibraryIssueCode }
   | { code: "localUnreadable" };
@@ -156,8 +165,26 @@ const textErrors = (text: string): Set<LibraryIssueCode> =>
       .filter((code) => TEXT_ERROR_CODES.has(code)),
   );
 
+/** A header fact; `from`/`to` are left out where the header is absent. */
+const headerFact = (
+  code: "metadata" | "timingHeader",
+  key: string,
+  from: string | undefined,
+  to: string | undefined,
+): UsdbFact => ({
+  code,
+  key,
+  ...(from === undefined ? {} : { from }),
+  ...(to === undefined ? {} : { to }),
+});
+
 type Comparison = {
   facts: UsdbFact[];
+  /**
+   * Decided from the flags below, never from `facts`: every difference sets
+   * a flag, even one no fact describes.
+   */
+  unchanged: boolean;
   /** Notes, syllables, pitches, types or line breaks differ. */
   content: boolean;
   /** The timeline or a musical header differs beyond the tolerance. */
@@ -247,18 +274,24 @@ const compare = (
     let outside = false;
     let sum = 0;
     let max = 0;
+    let lengths = 0;
     const at = (t: Timing, beat: number) => beatToMs(t, beat);
     for (const [x, y] of pairs) {
       const start = at(t2, y.beat) - at(t1, x.beat);
       const end = at(t2, y.beat + y.length) - at(t1, x.beat + x.length);
       sum += start;
       max = Math.max(max, Math.abs(start));
-      if (Math.max(Math.abs(start), Math.abs(end)) > tolerance + EPSILON_MS)
+      if (Math.max(Math.abs(start), Math.abs(end)) > tolerance + EPSILON_MS) {
         outside = true;
+        // onsetShift covers moved starts; a note that also changed length
+        // (its end moved differently from its start) is counted here.
+        if (Math.abs(end - start) > tolerance + EPSILON_MS) lengths += 1;
+      }
     }
     const mean = pairs.length > 0 ? sum / pairs.length : 0;
     if (allPaired && Math.round(max) > 0)
       facts.push({ code: "onsetShift", meanMs: Math.round(mean), maxMs: Math.round(max) });
+    if (lengths > 0) facts.push({ code: "lengthChanged", count: lengths });
     // Same BPM: the same notes land exactly, so any GAP change is a shift.
     const same =
       !outside &&
@@ -269,11 +302,20 @@ const compare = (
     else if (t1.bpm !== t2.bpm) grid = true;
   } else {
     // No usable BPM on one side: only a literal match counts as unchanged.
-    const literal =
-      beforeHeaders.get("BPM") === afterHeaders.get("BPM") &&
-      beforeHeaders.get("GAP") === afterHeaders.get("GAP") &&
-      pairs.every(([x, y]) => x.beat === y.beat && x.length === y.length);
-    if (!literal) timing = true;
+    for (const key of TIMELINE_HEADERS) {
+      const from = beforeHeaders.get(key);
+      const to = afterHeaders.get(key);
+      if (from === to) continue;
+      timing = true;
+      facts.push(headerFact("timingHeader", key, from, to));
+    }
+    const moved = pairs.filter(
+      ([x, y]) => x.beat !== y.beat || x.length !== y.length,
+    ).length;
+    if (moved > 0) {
+      timing = true;
+      facts.push({ code: "notesMoved", count: moved });
+    }
   }
 
   // Headers.
@@ -305,12 +347,7 @@ const compare = (
       blocked = true;
       continue;
     }
-    facts.push({
-      code: "metadata",
-      key,
-      ...(from === undefined ? {} : { from }),
-      to,
-    });
+    facts.push(headerFact(musical ? "timingHeader" : "metadata", key, from, to));
     // Filling in a missing artist or title is a fix; changing one is not.
     if (NAME_HEADERS.has(key) && from !== undefined) blocked = true;
   }
@@ -320,19 +357,26 @@ const compare = (
   const afterErrors = textErrors(afterText);
   const fixed = [...beforeErrors].filter((code) => !afterErrors.has(code));
   for (const issue of fixed) facts.push({ code: "errorFixed", issue });
-  for (const issue of afterErrors)
-    if (!beforeErrors.has(issue)) {
-      facts.push({ code: "errorAdded", issue });
-      blocked = true;
-    }
+  const errorsAdded = [...afterErrors].filter((code) => !beforeErrors.has(code));
+  for (const issue of errorsAdded) facts.push({ code: "errorAdded", issue });
+  if (errorsAdded.length > 0) blocked = true;
   if (fixed.some((code) => !CLEAN_FIXES.has(code))) blocked = true;
 
-  return { facts, content, timing, grid, metadata, fixed, blocked };
+  const unchanged =
+    !content &&
+    !timing &&
+    !grid &&
+    !metadata &&
+    fixed.length === 0 &&
+    errorsAdded.length === 0;
+  return { facts, unchanged, content, timing, grid, metadata, fixed, blocked };
 };
 
 /**
- * The user changed the file since the last USDB version was stored. Headers
- * the user added count as no change: the update keeps them anyway.
+ * The user changed the file musically since the last USDB version was
+ * stored: notes, line breaks, the timeline or a musical header. Metadata
+ * edits (GENRE, a fixed typo in TITLE) do not count; the update shows them
+ * as facts anyway.
  */
 const editedSinceBase = (
   baseText: string,
@@ -346,12 +390,8 @@ const editedSinceBase = (
     // A base that cannot be read proves nothing; assume the worst.
     return true;
   }
-  return compare(baseText, base, localText, local).facts.some(
-    (fact) =>
-      !(fact.code === "metadata" && fact.from === undefined) &&
-      fact.code !== "errorFixed" &&
-      fact.code !== "errorAdded",
-  );
+  const c = compare(baseText, base, localText, local);
+  return c.content || c.timing || c.grid;
 };
 
 /**
@@ -377,8 +417,8 @@ export const classifyUsdbUpdate = (input: {
   }
   const remote = parseSongTxt(input.remoteText);
   const c = compare(input.localText, local, input.remoteText, remote);
-  if (c.facts.length === 0)
-    return { category: "identical", unambiguous: false, facts: [] };
+  if (c.unchanged)
+    return { category: "identical", unambiguous: false, facts: c.facts };
   if (
     input.baseText !== undefined &&
     editedSinceBase(input.baseText, input.localText, local)
