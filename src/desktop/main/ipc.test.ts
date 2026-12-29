@@ -20,3 +20,17 @@ test("handlers are functions", () => {
     expect(typeof fn).toBe("function");
   }
 });
+
+test("stems do not start while a USDB batch is busy", async () => {
+  const { usdbUpdates } = await import("./ipc.ts");
+  const { errorCodeOf } = await import("../shared/appErrors.ts");
+  const run = usdbUpdates();
+  const original = run.isBusy;
+  run.isBusy = () => true;
+  try {
+    const error = await handlers["stems:start"]().catch((e: unknown) => e);
+    expect(errorCodeOf(error)).toBe("usdbUpdatesRunning");
+  } finally {
+    run.isBusy = original;
+  }
+});

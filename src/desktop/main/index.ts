@@ -107,7 +107,7 @@ const createWindow = (): BrowserWindow => {
 
   if (platz) win.once("ready-to-show", () => win.showInactive());
   // A (re)loaded renderer shows no editor; a reload skips editor:close.
-  win.webContents.on("did-start-loading", clearEditorOpen);
+  win.webContents.on("did-start-loading", () => void clearEditorOpen());
 
   // Open external links in the system browser, not in the app window
   win.webContents.setWindowOpenHandler(({ url }) => {

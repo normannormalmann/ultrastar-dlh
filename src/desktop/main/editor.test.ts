@@ -127,7 +127,7 @@ describe("open editor folders", () => {
   it("records a folder on open and releases it on close", async () => {
     const { markEditorOpen, markEditorClosed, isEditorOpen, clearEditorOpen } =
       await import("./editor.ts");
-    clearEditorOpen();
+    await clearEditorOpen();
     const song = join(bibliothek, "Song");
     expect(isEditorOpen(song)).toBe(false);
     await markEditorOpen([bibliothek], song);
@@ -142,26 +142,37 @@ describe("open editor folders", () => {
     const { markEditorOpen, isEditorOpen, clearEditorOpen } = await import(
       "./editor.ts"
     );
-    clearEditorOpen();
+    await clearEditorOpen();
     await markEditorOpen([wurzel], join(bibliothek, "Abzweig"));
     expect(isEditorOpen(draussen)).toBe(true);
     expect(isEditorOpen(join(bibliothek, "Abzweig"))).toBe(true);
-    clearEditorOpen();
+    await clearEditorOpen();
   });
 
   it("ignores folders outside the library", async () => {
     const { markEditorOpen, isEditorOpen, clearEditorOpen } = await import(
       "./editor.ts"
     );
-    clearEditorOpen();
+    await clearEditorOpen();
     await markEditorOpen([bibliothek], draussen);
     expect(isEditorOpen(draussen)).toBe(false);
+  });
+
+  it("a clear also drops an open that was still on its way", async () => {
+    const { markEditorOpen, isEditorOpen, clearEditorOpen } = await import(
+      "./editor.ts"
+    );
+    const song = join(bibliothek, "Song");
+    const late = markEditorOpen([bibliothek], song);
+    await clearEditorOpen();
+    await late;
+    expect(isEditorOpen(song)).toBe(false);
   });
 
   it("keeps the order of open and close", async () => {
     const { markEditorOpen, markEditorClosed, isEditorOpen, clearEditorOpen } =
       await import("./editor.ts");
-    clearEditorOpen();
+    await clearEditorOpen();
     const song = join(bibliothek, "Song");
     const opened = markEditorOpen([bibliothek], song);
     const closed = markEditorClosed([bibliothek], song);

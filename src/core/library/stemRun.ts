@@ -2,7 +2,7 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
 import { decodeSongBytes } from "../edit/songFile.ts";
-import { atomicWrite } from "../storage/atomicFile.ts";
+import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
 import { safeSongFile } from "./inspect.ts";
 import {
   type ScannedSong,
@@ -405,18 +405,22 @@ const runGroup = async (
     return;
   }
   for (const song of open) {
-    const bytes = await readFile(song.file).catch(() => null);
-    if (!bytes) {
-      addFailure(state, song.file, "unreadable");
-      continue;
-    }
-    // Something else may have set working stems meanwhile: leave it alone.
-    if ((await stemState(bytes, song.songDir)) === "done") continue;
-    try {
-      await atomicWrite(song.file, withStemHeaders(bytes, names));
-      addDone(state, song.file);
-    } catch {
-      addFailure(state, song.file, "writeFailed");
-    }
+    // Read, check and write as one step: a USDB apply or an editor save of
+    // the same txt goes through serializeFile too.
+    await serializeFile(song.file, async () => {
+      const bytes = await readFile(song.file).catch(() => null);
+      if (!bytes) {
+        addFailure(state, song.file, "unreadable");
+        return;
+      }
+      // Something else may have set working stems meanwhile: leave it alone.
+      if ((await stemState(bytes, song.songDir)) === "done") return;
+      try {
+        await atomicWrite(song.file, withStemHeaders(bytes, names));
+        addDone(state, song.file);
+      } catch {
+        addFailure(state, song.file, "writeFailed");
+      }
+    });
   }
 };

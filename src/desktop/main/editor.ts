@@ -114,10 +114,14 @@ export const isEditorOpen = (dir: string): boolean => {
   return openFolders.some((f) => f.real === key || f.asked === key);
 };
 
-/** A fresh renderer has no editor open. */
-export const clearEditorOpen = (): void => {
-  openFolders.length = 0;
-};
+/**
+ * A fresh renderer has no editor open. Queued like open and close, so an
+ * open the old page sent just before the reload cannot outlive the clear.
+ */
+export const clearEditorOpen = (): Promise<void> =>
+  enqueue(async () => {
+    openFolders.length = 0;
+  });
 
 export const loadForEditor = async (
   roots: readonly string[],

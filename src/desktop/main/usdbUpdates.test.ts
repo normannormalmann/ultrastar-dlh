@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ParsedLyrics } from "../../core/api/usdb/lyrics.ts";
@@ -499,6 +499,46 @@ describe("usdbUpdates run", () => {
     expect(u.isRunning()).toBe(false);
   });
 
+  /** A link at `path` to `target`: a file symlink where allowed, else a junction to a folder. */
+  const linkOut = async (path: string, target: string): Promise<"file" | "junction"> => {
+    try {
+      await symlink(target, path, "file");
+      return "file";
+    } catch {
+      const outsideDir = `${target}.dir`;
+      await mkdir(outsideDir, { recursive: true });
+      await writeFile(join(outsideDir, "song.txt"), localText());
+      await symlink(outsideDir, path, "junction");
+      return "junction";
+    }
+  };
+
+  test("a song.txt that links out of the folder is never read", async () => {
+    const a = await addSong(1);
+    const outside = join(dir, "outside.txt");
+    await writeFile(outside, localText({ genre: "Secret" }));
+    await rm(join(a.songDir, "song.txt"));
+    await linkOut(join(a.songDir, "song.txt"), outside);
+    const u = make([a], new Map([[1, remoteOf({ genre: "Rock" })]]));
+    await u.start({ scope: "all", autoApply: true });
+    expect(applies).toEqual([]);
+    expect(await resultOf(a)).toMatchObject({ outcome: "error", errorCode: "usdbSongUnavailable" });
+    const detail = await u.detail(keyOf(a)).catch((e) => e);
+    expect(errorCodeOf(detail)).toBe("usdbSongUnavailable");
+    expect(await readFile(outside, "utf8")).toContain("Secret");
+  });
+
+  test("a usdbSource.json that links out of the folder blocks the song", async () => {
+    const a = await addSong(1);
+    const outside = join(dir, "outsideSource.json");
+    await writeFile(outside, "keep");
+    await linkOut(join(a.songDir, "usdbSource.json"), outside);
+    const u = make([a], new Map([[1, remoteOf()]]));
+    await u.start({ scope: "all", autoApply: true });
+    expect(await resultOf(a)).toMatchObject({ outcome: "error", errorCode: "usdbSongUnavailable" });
+    expect(await readFile(outside, "utf8")).toBe("keep");
+  });
+
   test("start is refused while stems are separated", async () => {
     const u = make([], new Map(), { stemsRunning: () => true });
     const error = await u.start({ scope: "all", autoApply: true }).catch((e) => e);
@@ -521,6 +561,30 @@ describe("usdbUpdates manual actions", () => {
     fetches = [];
     return { a, u, remotes };
   };
+
+  test("a manual batch counts as busy until it has ended", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const { a, u } = await checked(remoteOf({ genre: "Rock" }), {
+      apply: async (req) => {
+        await gate;
+        return okApply()(req);
+      },
+    });
+    expect(u.isBusy()).toBe(false);
+    const pending = u.apply([keyOf(a)]);
+    expect(u.isBusy()).toBe(true);
+    expect(u.isRunning()).toBe(false);
+    release();
+    expect((await pending).done).toBe(1);
+    expect(u.isBusy()).toBe(false);
+    const undone = u.undo("all");
+    expect(u.isBusy()).toBe(true);
+    await undone.catch(() => {});
+    expect(u.isBusy()).toBe(false);
+  });
 
   test("apply with a stale remoteRevision reclassifies instead", async () => {
     const { a, u, remotes } = await checked(remoteOf({ genre: "Rock" }));

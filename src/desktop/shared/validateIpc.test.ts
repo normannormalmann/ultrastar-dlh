@@ -154,6 +154,7 @@ test("trash:restore takes a root id and operation ids", () => {
     expect(() => validateIpcPayload("trash:restore", v)).toThrow();
   ok({ rootId: "r1", opIds: ["op1", "op2"] });
   bad({ rootId: "r1", opIds: "all" });
+  bad({ rootId: "r1", opIds: [] });
   bad({ rootId: "r1", opIds: [""] });
   bad({ rootId: "r1", opIds: [3] });
   bad({ rootId: "", opIds: ["op1"] });
@@ -169,6 +170,7 @@ test("trash:delete takes a root id and operation ids or all", () => {
   ok({ rootId: "r1", opIds: ["op1"] });
   ok({ rootId: "r1", opIds: "all" });
   bad({ rootId: "r1", opIds: "some" });
+  bad({ rootId: "r1", opIds: [] });
   bad({ rootId: "r1", opIds: [""] });
   bad({ rootId: "r1" });
   bad("r1");

@@ -929,9 +929,10 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       saveFromEditor(state.onlineRootPaths(), req),
     "stems:plan": async () => stems.plan(),
     "stems:lastPlan": async () => stems.lastPlan(),
-    // Both runs write song.txt; neither starts while the other runs.
+    // Both write song.txt; stems do not start while the USDB run or a
+    // manual apply, keep-local or undo is busy (and the reverse, there).
     "stems:start": async () => {
-      if (usdbUpdates().isRunning()) throw new CodedError("usdbUpdatesRunning");
+      if (usdbUpdates().isBusy()) throw new CodedError("usdbUpdatesRunning");
       return stems.start();
     },
     "stems:cancel": async () => {
@@ -964,12 +965,18 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     // trash:list without a payload covers every online root.
     "trash:list": async (request?: { rootId: string }) =>
       trash.list(request?.rootId),
-    "trash:restore": async (request: { rootId: string; opIds: string[] }) =>
-      trash.restore(request.rootId, request.opIds),
+    // Not before the journal recovery: it may still move files in or out.
+    "trash:restore": async (request: { rootId: string; opIds: string[] }) => {
+      await usdbStartup;
+      return trash.restore(request.rootId, request.opIds);
+    },
     "trash:delete": async (request: {
       rootId: string;
       opIds: string[] | "all";
-    }) => trash.remove(request.rootId, request.opIds),
+    }) => {
+      await usdbStartup;
+      return trash.remove(request.rootId, request.opIds);
+    },
   };
 
 export const registerIpcHandlers = (ipcMain: IpcMain): void => {

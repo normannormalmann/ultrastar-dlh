@@ -15,11 +15,12 @@
 // between two request starts. HTTP 429/503 pauses all of them for a minute
 // and doubles the interval.
 
-import { readFile, realpath, rm } from "node:fs/promises";
+import { lstat, readFile, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { ParsedLyrics } from "../../core/api/usdb/lyrics.ts";
 import type { YoutubeLink } from "../../core/api/usdb/youtube.ts";
 import { decodeSongBytes } from "../../core/edit/songFile.ts";
+import { safeSongFile } from "../../core/library/inspect.ts";
 import type { ResolvedEntry } from "../../core/library/migrateEntries.ts";
 import {
   type ApplyRequest,
@@ -233,6 +234,16 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
 
   let active: { controller: AbortController; done: Promise<void> } | null =
     null;
+  /** Manual apply, keep-local and undo batches in progress. */
+  let batches = 0;
+  const asBatch = async <T>(task: () => Promise<T>): Promise<T> => {
+    batches += 1;
+    try {
+      return await task();
+    } finally {
+      batches -= 1;
+    }
+  };
 
   // --- throttle -------------------------------------------------------------
 
@@ -325,11 +336,36 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   const isEditorOpen = (e: ResolvedEntry, songDir: string): boolean =>
     deps.editorOpen(e.songDir) || deps.editorOpen(songDir);
 
+  /**
+   * song.txt of a real song folder, refused when it is missing, empty or a
+   * link leading out of the folder: the run must never read or replace a
+   * file elsewhere on disk.
+   */
+  const songFileOf = async (songDir: string): Promise<string> => {
+    const path = await safeSongFile(songDir, SONG_FILE);
+    if (!path) throw new SongFailure("usdbSongUnavailable");
+    return path;
+  };
+
+  /**
+   * True when `name` in the folder is absent or a plain file. A link (or a
+   * junction) there is refused: the baseline is read and written by name.
+   */
+  const plainOrAbsent = async (songDir: string, name: string): Promise<boolean> => {
+    try {
+      const info = await lstat(join(songDir, name));
+      return info.isFile() && !info.isSymbolicLink();
+    } catch {
+      return true;
+    }
+  };
+
   /** The stored USDB text, if the baseline belongs to this apiId. */
   const readBaseText = async (
     songDir: string,
     apiId: number,
   ): Promise<string | undefined> => {
+    if (!(await plainOrAbsent(songDir, USDB_SOURCE_FILE))) return undefined;
     try {
       const b = JSON.parse(
         await readFile(join(songDir, USDB_SOURCE_FILE), "utf8"),
@@ -343,8 +379,9 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   };
 
   /**
-   * Stores the baseline like checkUsdbSong: only if song.txt is still the
-   * revision that was compared. False if it changed meanwhile.
+   * Stores the baseline, but only if song.txt is still the revision that
+   * was compared. False if it changed meanwhile; throws when song.txt or
+   * usdbSource.json became a link out of the folder.
    */
   const writeBaseline = (
     songDir: string,
@@ -353,8 +390,10 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     readRevision: string,
   ): Promise<boolean> =>
     serializeFile(join(songDir, SONG_FILE), async () => {
-      const current = await readFile(join(songDir, SONG_FILE));
+      const current = await readFile(await songFileOf(songDir));
       if (revisionOf(current) !== readRevision) return false;
+      if (!(await plainOrAbsent(songDir, USDB_SOURCE_FILE)))
+        throw new SongFailure("usdbSongUnavailable");
       await atomicWrite(
         join(songDir, USDB_SOURCE_FILE),
         JSON.stringify(sourceSnapshot(apiId, remote)),
@@ -377,7 +416,11 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     apiId: number,
     remote: NonNullable<ParsedLyrics>,
   ): Promise<Checked> => {
-    const bytes = await readFile(join(songDir, SONG_FILE));
+    // Every path that reads or replaces the song (run, apply, keep local,
+    // detail) classifies first, so this check guards them all.
+    if (!(await plainOrAbsent(songDir, USDB_SOURCE_FILE)))
+      throw new SongFailure("usdbSongUnavailable");
+    const bytes = await readFile(await songFileOf(songDir));
     const localText = decodeSongBytes(bytes).text;
     const baseText = await readBaseText(songDir, apiId);
     let classification: UsdbClassification;
@@ -822,7 +865,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
 
   const apply = async (keys: string[]): Promise<UsdbBatchResult> => {
     if (deps.stemsRunning()) throw new CodedError("stemsRunning");
-    return batch(keys, async (key, stored, byKey) => {
+    return asBatch(() => batch(keys, async (key, stored, byKey) => {
       const p = await prepare(key, stored, byKey);
       if (p.stale) return reclassify(key, p);
       if (isEditorOpen(p.e, p.where.songDir)) throw new SongFailure("editorOpen");
@@ -840,12 +883,12 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         classifiedResult(key, p.e, p.checked, "resolved"),
       );
       return "done";
-    });
+    }));
   };
 
   /** Keeps the local file and remembers this USDB version as the baseline. */
   const keepLocal = (keys: string[]): Promise<UsdbBatchResult> =>
-    batch(keys, async (key, stored, byKey) => {
+    asBatch(() => batch(keys, async (key, stored, byKey) => {
       const p = await prepare(key, stored, byKey);
       if (stored?.remoteRevision !== p.checked.remoteRevision)
         return reclassify(key, p);
@@ -861,7 +904,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         classifiedResult(key, p.e, p.checked, "resolved"),
       );
       return "done";
-    });
+    }));
 
   /** The three texts of the comparison, with USDB fetched fresh. */
   const detail = async (
@@ -890,8 +933,12 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
    * Undoes the last apply of a song (`target` is its result key) or of every
    * song. The result row is dated back, so the next run checks it again.
    */
-  const undo = async (target: string | "all"): Promise<UsdbBatchResult> => {
-    if (deps.stemsRunning()) throw new CodedError("stemsRunning");
+  const undo = (target: string | "all"): Promise<UsdbBatchResult> => {
+    if (deps.stemsRunning()) return Promise.reject(new CodedError("stemsRunning"));
+    return asBatch(() => undoBatch(target));
+  };
+
+  const undoBatch = async (target: string | "all"): Promise<UsdbBatchResult> => {
     const last = new Map<UsdbResultKey, UsdbAppliedEntry>();
     for (const entry of await loadApplied(deps.files.applied))
       last.set(entry.key, entry);
@@ -985,6 +1032,8 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     start,
     cancel,
     isRunning: (): boolean => active !== null,
+    /** The run or a manual batch is writing song files. */
+    isBusy: (): boolean => active !== null || batches > 0,
     list,
     applied,
     detail,

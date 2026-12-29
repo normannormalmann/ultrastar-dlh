@@ -64,6 +64,9 @@ const nonEmpty = (value: unknown): value is string =>
 /** A list of folders, result keys or trash op ids. */
 const nonEmptyList = (value: unknown): boolean =>
   Array.isArray(value) && value.length <= 100_000 && value.every(nonEmpty);
+/** Trash op ids: at least one; "all" is a separate literal. */
+const opIds = (value: unknown): boolean =>
+  nonEmptyList(value) && (value as unknown[]).length > 0;
 const search = (value: unknown): boolean =>
   object(value) &&
   string(value.artist, 512) &&
@@ -160,13 +163,13 @@ export const validateIpcPayload = (
       break;
     case "trash:restore":
       valid =
-        object(value) && nonEmpty(value.rootId) && nonEmptyList(value.opIds);
+        object(value) && nonEmpty(value.rootId) && opIds(value.opIds);
       break;
     case "trash:delete":
       valid =
         object(value) &&
         nonEmpty(value.rootId) &&
-        (value.opIds === "all" || nonEmptyList(value.opIds));
+        (value.opIds === "all" || opIds(value.opIds));
       break;
     case "editor:save":
       valid =
