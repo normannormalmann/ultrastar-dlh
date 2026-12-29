@@ -24,7 +24,9 @@ import {
   scopeOf,
   selectableKeys,
   selectedIn,
+  unambiguousKeys,
 } from "./usdbUpdatesView.ts";
+import { needsMediaReload } from "../../../core/library/usdbMediaReload.ts";
 
 const row = (over: Partial<UsdbResultRow>): UsdbResultRow => ({
   key: "r/a#1",
@@ -305,5 +307,26 @@ describe("coalesced reloads", () => {
     c.cancel();
     clock.advance(10000);
     expect(runs).toBe(1);
+  });
+});
+
+describe("first run reports only", () => {
+  test("unambiguousKeys lists open unambiguous results, no errors or resolved ones", () => {
+    expect(
+      unambiguousKeys([
+        row({ key: "1", unambiguous: true }),
+        row({ key: "2", unambiguous: false }),
+        row({ key: "3", unambiguous: true, outcome: "error" }),
+        row({ key: "4", unambiguous: true, outcome: "resolved" }),
+      ]),
+    ).toEqual(["1"]);
+  });
+
+  test("only timing rows that move notes against the audio offer a media reload", () => {
+    expect(needsMediaReload(row({ category: "timing", facts: [{ code: "gapShift", ms: 65 }] }))).toBe(true);
+    expect(
+      needsMediaReload(row({ category: "timing", facts: [{ code: "lengthChanged", count: 2 }] })),
+    ).toBe(false);
+    expect(needsMediaReload(row({ category: "content", facts: [{ code: "gapShift", ms: 65 }] }))).toBe(false);
   });
 });

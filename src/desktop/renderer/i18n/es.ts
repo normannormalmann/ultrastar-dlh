@@ -810,7 +810,12 @@ export const es: Katalog = {
       "Vuelve a comprobar todas las canciones del alcance, también las de los últimos 30 días.",
     autoApply: "Aplicar automáticamente",
     autoApplyHint:
-      "La aplicación aplica en el acto las actualizaciones inequívocas (solo cuadrícula, solo metadatos, errores corregidos). Desactivado, solo se genera un informe; los casos inequívocos se pueden aplicar después en bloque.",
+      "La aplicación aplica en el acto las actualizaciones inequívocas (solo metadatos, errores corregidos; con «solo cuadrícula» guarda la versión de USDB y el archivo se queda igual). Desactivado por defecto: entonces solo se genera un informe y los casos inequívocos se pueden aplicar en bloque.",
+    pendingUnambiguous: (n) =>
+      `${n.toLocaleString(LOCALE)} ${n === 1 ? "actualización inequívoca te espera" : "actualizaciones inequívocas te esperan"}. La comprobación no ha cambiado nada.`,
+    applyAllUnambiguous: (n) =>
+      `Aplicar ahora todas las inequívocas (${n.toLocaleString(LOCALE)})`,
+    alwaysAutoApply: "Aplicar siempre automáticamente a partir de ahora",
     noSongs: "No hay ninguna canción con ID de USDB en el alcance.",
     progress: (done, total, autoApplied, needsReview, errors) =>
       `${done.toLocaleString(LOCALE)} de ${total.toLocaleString(LOCALE)} · ${autoApplied.toLocaleString(LOCALE)} aplicadas automáticamente · ${needsReview.toLocaleString(LOCALE)} por revisar · ${errors.toLocaleString(LOCALE)} ${errors === 1 ? "error" : "errores"}`,
@@ -848,7 +853,10 @@ export const es: Katalog = {
     apply: "Aplicar",
     keepLocal: "Conservar la versión local",
     applyHint:
-      "Sustituye las notas y las cabeceras que tiene USDB; las líneas locales adicionales y las cabeceras que solo tú cambiaste se conservan. Si la actualización cambia la sincronización, la aplicación vuelve a descargar vídeo y audio. El archivo de la canción antiguo y los medios sustituidos van a la papelera de la aplicación.",
+      "Sustituye las notas y las cabeceras que tiene USDB; las líneas locales adicionales y las cabeceras que solo tú cambiaste se conservan. También una actualización de sincronización se aplica solo como texto; la aplicación vuelve a descargar vídeo y sonido solo si lo eliges en los detalles de una canción. Con «solo cuadrícula» el archivo se queda igual. El archivo de la canción antiguo va a la papelera de la aplicación.",
+    reloadMedia: "Volver a descargar vídeo y sonido",
+    reloadMediaHint:
+      "Esta actualización desplaza notas respecto al audio. Sin marcar, solo se aplica el texto, ajustado al vídeo de la carpeta. Marcado, la aplicación vuelve a descargar el vídeo enlazado en USDB y mueve los medios anteriores a la papelera.",
     keepLocalHint:
       "Deja los archivos como están y guarda la versión de USDB como referencia. Solo un cambio posterior en USDB vuelve a aparecer.",
     working: "En curso …",

@@ -36,6 +36,7 @@ import {
   type UsdbClassification,
   type UsdbFact,
 } from "../../core/library/usdbClassify.ts";
+import { needsMediaReload } from "../../core/library/usdbMediaReload.ts";
 import { mergeUsdbUpdate } from "../../core/library/usdbMerge.ts";
 import {
   appendApplied,
@@ -201,20 +202,6 @@ const codeOf = (error: unknown): string =>
   error instanceof SongFailure
     ? error.code
     : (errorCodeOf(error) ?? "usdbSongFailed");
-
-/**
- * Media are fetched again only when the update moves notes against the
- * audio: a GAP or onset shift, or a new #START/#END.
- */
-export const needsMediaReload = (c: UsdbClassification): boolean =>
-  c.category === "timing" &&
-  c.facts.some(
-    (f) =>
-      f.code === "gapShift" ||
-      f.code === "onsetShift" ||
-      (f.code === "timingHeader" &&
-        ["START", "END"].includes(f.key.toUpperCase())),
-  );
 
 /** The new ARTIST/TITLE an update brings, for the library entry. */
 const entryChangeOf = (

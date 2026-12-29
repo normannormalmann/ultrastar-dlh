@@ -803,7 +803,12 @@ export const en: Katalog = {
       "Checks every song in scope again, including those checked in the last 30 days.",
     autoApply: "Apply automatically",
     autoApplyHint:
-      "The app applies unambiguous updates (grid only, metadata only, fixed errors) right away. Switched off, the check only reports; the unambiguous cases can then be applied together.",
+      "The app applies unambiguous updates (metadata only, fixed errors; for “grid only” it remembers the USDB version and the file stays) right away. Off by default: the check then only reports, and the unambiguous cases can be applied together.",
+    pendingUnambiguous: (n) =>
+      `${n.toLocaleString(LOCALE)} unambiguous ${n === 1 ? "update is" : "updates are"} waiting for you. The check changed nothing.`,
+    applyAllUnambiguous: (n) =>
+      `Apply all unambiguous now (${n.toLocaleString(LOCALE)})`,
+    alwaysAutoApply: "Always apply automatically from now on",
     noSongs: "No song with a USDB id in scope.",
     progress: (done, total, autoApplied, needsReview, errors) =>
       `${done.toLocaleString(LOCALE)} of ${total.toLocaleString(LOCALE)} · ${autoApplied.toLocaleString(LOCALE)} applied automatically · ${needsReview.toLocaleString(LOCALE)} to review · ${errors.toLocaleString(LOCALE)} ${errors === 1 ? "error" : "errors"}`,
@@ -840,7 +845,10 @@ export const en: Katalog = {
     apply: "Apply",
     keepLocal: "Keep local version",
     applyHint:
-      "Replaces the notes and the headers USDB has; local extra lines and headers only you changed stay. If the update changes the timing, the app downloads video and audio again. The old song file and replaced media go to the app's trash.",
+      "Replaces the notes and the headers USDB has; local extra lines and headers only you changed stay. A timing update, too, is applied as text only; the app downloads video and sound again only when you choose so in a song's details. For “grid only” the file stays as it is. The old song file goes to the app's trash.",
+    reloadMedia: "Reload video and sound",
+    reloadMediaHint:
+      "This update moves notes against the audio. Unticked, only the text is applied, matched to the video in the folder. Ticked, the app downloads the video linked on USDB again and moves the old media to the trash.",
     keepLocalHint:
       "Leaves the files as they are and remembers the USDB version as the baseline. Only a later change on USDB shows up again.",
     working: "Working …",

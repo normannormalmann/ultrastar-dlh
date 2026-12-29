@@ -826,7 +826,12 @@ export const de = {
       "Prüft alle Songs im Umfang erneut, auch die in den letzten 30 Tagen geprüften.",
     autoApply: "Automatisch übernehmen",
     autoApplyHint:
-      "Eindeutige Updates (nur Raster, nur Metadaten, behobene Fehler) übernimmt die App sofort. Ausgeschaltet entsteht nur ein Bericht; die eindeutigen Fälle lassen sich dann gesammelt übernehmen.",
+      "Eindeutige Updates (nur Metadaten, behobene Fehler; bei „nur Raster“ merkt sich die App die USDB-Fassung, die Datei bleibt) übernimmt die App sofort. Voreingestellt aus: Dann entsteht nur ein Bericht, und die eindeutigen Fälle lassen sich gesammelt übernehmen.",
+    pendingUnambiguous: (n: number) =>
+      `${n.toLocaleString(LOCALE)} ${n === 1 ? "eindeutiges Update wartet" : "eindeutige Updates warten"} auf dich. Die Prüfung hat nichts geändert.`,
+    applyAllUnambiguous: (n: number) =>
+      `Alle eindeutigen jetzt übernehmen (${n.toLocaleString(LOCALE)})`,
+    alwaysAutoApply: "Künftig immer automatisch übernehmen",
     noSongs: "Im Umfang ist kein Song mit USDB-ID.",
     progress: (
       done: number,
@@ -871,7 +876,10 @@ export const de = {
     apply: "Übernehmen",
     keepLocal: "Lokale Fassung behalten",
     applyHint:
-      "Ersetzt die Noten und die Kopfzeilen, die USDB hat; lokale Zusatzzeilen und Kopfzeilen, die nur du geändert hast, bleiben. Ändert das Update das Timing, lädt die App Video und Ton neu. Die alte Songdatei und ersetzte Medien kommen in den Papierkorb der App.",
+      "Ersetzt die Noten und die Kopfzeilen, die USDB hat; lokale Zusatzzeilen und Kopfzeilen, die nur du geändert hast, bleiben. Auch bei geändertem Timing wird nur der Text übernommen; Video und Ton lädt die App nur neu, wenn du das in den Details eines Songs wählst. Bei „nur Raster“ bleibt die Datei, wie sie ist. Die alte Songdatei kommt in den Papierkorb der App.",
+    reloadMedia: "Video und Ton neu laden",
+    reloadMediaHint:
+      "Das Update verschiebt Noten gegen den Ton. Ohne Haken wird nur der Text übernommen, abgestimmt auf das Video im Ordner. Mit Haken lädt die App das auf USDB verlinkte Video neu und legt die alten Medien in den Papierkorb.",
     keepLocalHint:
       "Lässt die Dateien unverändert und merkt sich die USDB-Fassung als Ausgangsstand. Erst eine spätere Änderung auf USDB erscheint wieder.",
     working: "Wird ausgeführt …",

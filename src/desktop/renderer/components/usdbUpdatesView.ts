@@ -69,6 +69,12 @@ export const rowsOf = (
         collator.compare(a.key, b.key),
     );
 
+/** Open results the app could take over by itself, for "apply all unambiguous". */
+export const unambiguousKeys = (rows: readonly UsdbResultRow[]): string[] =>
+  rows
+    .filter((row) => row.outcome === "classified" && row.unambiguous === true)
+    .map((row) => row.key);
+
 /** Drops selected keys that are no longer listed (applied, kept, gone). */
 export const pruneSelection = (
   selected: ReadonlySet<string>,

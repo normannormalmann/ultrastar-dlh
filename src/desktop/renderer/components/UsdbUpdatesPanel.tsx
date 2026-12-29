@@ -20,6 +20,7 @@ import {
   useState,
 } from "react";
 import type { ResolvedEntry } from "../../../core/library/migrateEntries.ts";
+import { needsMediaReload } from "../../../core/library/usdbMediaReload.ts";
 import type { UsdbAppliedEntry } from "../../../core/library/usdbStore.ts";
 import { errorCodeOf } from "../../shared/appErrors.ts";
 import type {
@@ -48,6 +49,7 @@ import {
   selectableKeys,
   selectedIn,
   createCoalescer,
+  unambiguousKeys,
   type UsdbFilter,
 } from "./usdbUpdatesView.ts";
 
@@ -56,12 +58,15 @@ const PAGE = 100;
 /** How often a running check reloads the list at most. */
 const RUN_RELOAD_MS = 4000;
 
-/** On unless the user switched it off; storage may be unavailable. */
+/**
+ * Off unless the user switched it on: a first run only reports. Storage
+ * may be unavailable.
+ */
 const loadAutoApply = (): boolean => {
   try {
-    return localStorage.getItem(AUTO_APPLY_KEY) !== "false";
+    return localStorage.getItem(AUTO_APPLY_KEY) === "true";
   } catch {
-    return true;
+    return false;
   }
 };
 
@@ -109,6 +114,8 @@ const RowDetail = ({
   const u = t.usdb;
   const [detail, setDetail] = useState<UsdbUpdateDetail | null>(null);
   const [error, setError] = useState("");
+  const [reloadMedia, setReloadMedia] = useState(false);
+  const mediaChoice = needsMediaReload(row);
   useEffect(() => {
     let live = true;
     setDetail(null);
@@ -147,6 +154,20 @@ const RowDetail = ({
           </>
         )}
       </p>
+      {actions && mediaChoice && (
+        <p className="muted">
+          <label title={u.reloadMediaHint}>
+            <input
+              type="checkbox"
+              checked={reloadMedia}
+              onChange={(e) => setReloadMedia(e.target.checked)}
+            />{" "}
+            {u.reloadMedia}
+          </label>
+          <br />
+          {u.reloadMediaHint}
+        </p>
+      )}
       {actions && (
         <div className="row">
           <button
@@ -154,7 +175,7 @@ const RowDetail = ({
             className="btn"
             disabled={actions.writeBlocked}
             title={actions.writeTitle ?? u.applyHint}
-            onClick={() => actions.onApply(row.key)}
+            onClick={() => actions.onApply(row.key, mediaChoice && reloadMedia)}
           >
             <Check size={14} aria-hidden /> {u.apply}
           </button>
@@ -205,7 +226,8 @@ type RowActions = {
   busy: boolean;
   writeTitle: string | undefined;
   onToggle: (key: string) => void;
-  onApply: (key: string) => void;
+  /** `reloadMedia`: the user chose to load video and sound again. */
+  onApply: (key: string, reloadMedia: boolean) => void;
   onKeep: (key: string) => void;
 };
 
@@ -402,10 +424,11 @@ export const UsdbUpdatesPanel = ({
   useEffect(
     () =>
       window.ultrastar.on("event:error", (err) => {
-        if (err.context === "usdbUpdates" && err.code === "usdbLoginRequired")
-          setLoginRequired(true);
+        if (err.context !== "usdbUpdates") return;
+        if (err.code === "usdbLoginRequired") setLoginRequired(true);
+        else if (err.code) setError(codeText(t, err.code));
       }),
-    [],
+    [t],
   );
 
   // The run ended: remember where, so it can be resumed from here.
@@ -515,8 +538,12 @@ export const UsdbUpdatesPanel = ({
     }
   };
 
-  const applyKeys = (keys: string[]) =>
-    void runBatch(keys, () => window.ultrastar.usdbUpdatesApply(keys));
+  const applyKeys = (keys: string[], reloadMedia = false) =>
+    void runBatch(keys, () =>
+      reloadMedia
+        ? window.ultrastar.usdbUpdatesApplyWithMedia(keys)
+        : window.ultrastar.usdbUpdatesApply(keys),
+    );
   const keepKeys = (keys: string[]) =>
     void runBatch(keys, () => window.ultrastar.usdbUpdatesKeepLocal(keys));
   const undo = (target: string | "all") =>
@@ -538,7 +565,8 @@ export const UsdbUpdatesPanel = ({
   const latest = useRef({ applyKeys, keepKeys });
   latest.current = { applyKeys, keepKeys };
   const onApply = useCallback(
-    (key: string) => latest.current.applyKeys([key]),
+    (key: string, reloadMedia: boolean) =>
+      latest.current.applyKeys([key], reloadMedia),
     [],
   );
   const onKeep = useCallback(
@@ -554,6 +582,8 @@ export const UsdbUpdatesPanel = ({
       ? u.busyHint
       : undefined;
   const startTitle = stemsRunning ? t.errors.code.stemsRunning : undefined;
+  // First runs only report: what the app could have taken over itself.
+  const pending = useMemo(() => unambiguousKeys(rows), [rows]);
   // Bulk actions take the selected songs of this filter only.
   const selectable = useMemo(() => selectableKeys(shown), [shown]);
   const selectedKeys = useMemo(
@@ -676,6 +706,31 @@ export const UsdbUpdatesPanel = ({
         </p>
       )}
       {message && <p role="status">{message}</p>}
+      {!running && !autoApply && pending.length > 0 && (
+        <div className="row usdb-pending" role="status">
+          <span>{u.pendingUnambiguous(pending.length)}</span>
+          <button
+            type="button"
+            className="btn"
+            disabled={writeBlocked}
+            title={writeTitle ?? u.autoApplyHint}
+            onClick={() => applyKeys(pending)}
+          >
+            <Check size={14} aria-hidden /> {u.applyAllUnambiguous(pending.length)}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            title={u.autoApplyHint}
+            onClick={() => {
+              setAutoApply(true);
+              saveAutoApply(true);
+            }}
+          >
+            {u.alwaysAutoApply}
+          </button>
+        </div>
+      )}
 
       <div className="row" role="group" aria-label={u.filterLabel}>
         {FILTER_ORDER.filter(
