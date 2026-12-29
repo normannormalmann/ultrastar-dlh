@@ -5,15 +5,10 @@ import { Effect } from "effect";
 import { codedError } from "../codedError.ts";
 import { getLyricsById, type ParsedLyrics } from "../api/usdb/lyrics.ts";
 import { decodeSongBytes } from "../edit/songFile.ts";
-import {
-  headerValue,
-  parseSongTxt,
-  serializeSongTxt,
-  withHeader,
-  withoutHeader,
-} from "../edit/songTxt.ts";
+import { parseSongTxt } from "../edit/songTxt.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
 import { LOCAL_HEADERS } from "./songHeaders.ts";
+import { mergeUsdbUpdate } from "./usdbMerge.ts";
 
 export const USDB_SOURCE_FILE = "usdbSource.json";
 export const revisionOf = (text: string | Uint8Array): string =>
@@ -84,29 +79,7 @@ export const sourceSnapshot = (
 export const mergeUsdbText = (
   localText: string,
   remote: NonNullable<ParsedLyrics>,
-): string => {
-  const local = parseSongTxt(localText);
-  const remoteText = `${Object.entries(remote.headers)
-    .map(([key, value]) => `#${key.toUpperCase()}:${value}`)
-    .join("\n")}\n${remote.lyrics.trim()}\n`;
-  let song = parseSongTxt(remoteText);
-  for (const key of [
-    "AUDIO",
-    "MP3",
-    "VIDEO",
-    "VIDEOGAP",
-    "COVER",
-    "BACKGROUND",
-    "VOCALS",
-    "INSTRUMENTAL",
-  ]) {
-    song = withoutHeader(song, key);
-    const value = headerValue(local, key);
-    if (value !== undefined) song = withHeader(song, key, value);
-  }
-  song = withoutHeader(song, "ENCODING");
-  return serializeSongTxt(song);
-};
+): string => mergeUsdbUpdate(localText, remoteTextOf(remote)).text;
 
 export const checkUsdbSong = (
   songDir: string,
