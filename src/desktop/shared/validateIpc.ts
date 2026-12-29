@@ -127,6 +127,7 @@ export const validateIpcPayload = (
       valid = value === undefined;
       break;
     case "library:fixOverlaps":
+    case "library:fixVideoGap":
     case "library:redownload":
       valid =
         Array.isArray(value) &&

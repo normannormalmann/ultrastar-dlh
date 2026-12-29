@@ -20,11 +20,17 @@ const real = {
 };
 
 let videoFails = false;
+let linkVideoGap: string | undefined;
+let lyricsGap = "1000";
 
 mock.module(paths.links, () => ({
   ...real.links,
   getYoutubeLinksById: () =>
-    Effect.succeed([{ link: "https://youtu.be/abc" }]),
+    Effect.succeed([
+      linkVideoGap === undefined
+        ? { link: "https://youtu.be/abc" }
+        : { link: "https://youtu.be/abc", videoGap: linkVideoGap },
+    ]),
 }));
 mock.module(paths.cover, () => ({
   ...real.cover,
@@ -34,7 +40,7 @@ mock.module(paths.lyrics, () => ({
   ...real.lyrics,
   getLyricsById: (id: number) =>
     Effect.succeed({
-      headers: { artist: "Abba", title: "Tiger" },
+      headers: { artist: "Abba", title: "Tiger", bpm: "300", gap: lyricsGap },
       metadata: {},
       lyrics: `: 0 1 1 new${id}`,
     }),
@@ -63,6 +69,8 @@ afterAll(() => {
 let base = "";
 beforeEach(async () => {
   videoFails = false;
+  linkVideoGap = undefined;
+  lyricsGap = "1000";
   base = await mkdtemp(join(tmpdir(), "download-song-"));
 });
 afterEach(async () => {
@@ -147,4 +155,52 @@ test("a finished download leaves no marker; an interrupted one's folder is reuse
   expect((await readdir(left)).sort()).toEqual(
     ["cover.jpg", "song.txt", "usdbSource.json", "video.mp4"].sort(),
   );
+});
+
+const songText = (dir: string) => readFile(join(dir, "song.txt"), "utf8");
+
+test("the link's video offset is folded into GAP and marked", async () => {
+  linkVideoGap = "2.5";
+
+  const text = await songText((await download()).songDir);
+
+  expect(text).toContain("#GAP:3500\n");
+  expect(text).toContain("#DLHVIDEOGAP:2.5\n");
+  expect(text).not.toContain("#VIDEOGAP:");
+});
+
+test("a comma offset is folded in as well", async () => {
+  linkVideoGap = "1,5";
+
+  const text = await songText((await download()).songDir);
+
+  expect(text).toContain("#GAP:2500\n");
+  expect(text).toContain("#DLHVIDEOGAP:1,5\n");
+});
+
+test("a video that starts later than the singing keeps the plain #VIDEOGAP", async () => {
+  linkVideoGap = "-2";
+
+  const text = await songText((await download()).songDir);
+
+  expect(text).toContain("#GAP:1000\n");
+  expect(text).toContain("#VIDEOGAP:-2\n");
+  expect(text).not.toContain("DLHVIDEOGAP");
+});
+
+test("an offset that cannot be folded in keeps the plain #VIDEOGAP", async () => {
+  linkVideoGap = "3";
+  lyricsGap = "9800.50";
+
+  const text = await songText((await download()).songDir);
+
+  expect(text).toContain("#GAP:9800.50\n");
+  expect(text).toContain("#VIDEOGAP:3\n");
+});
+
+test("without an offset the text stays as before", async () => {
+  const text = await songText((await download()).songDir);
+
+  expect(text).toContain("#GAP:1000\n");
+  expect(text).not.toContain("VIDEOGAP");
 });

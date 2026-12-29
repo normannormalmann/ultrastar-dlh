@@ -6,6 +6,7 @@ import {
   songDirOf,
   songDirsOf,
   withoutFixedOverlaps,
+  withoutFixedVideoGaps,
 } from "./issueGroups.ts";
 
 const issue = (over: Partial<LibraryIssue>): LibraryIssue => ({
@@ -68,5 +69,33 @@ test("fixableOverlaps counts notes and songs; withoutFixedOverlaps drops them", 
     ["/l/b/song.txt", 3],
     ["/l/c/song.txt", 3],
     ["/l/a/song.txt", undefined],
+  ]);
+});
+
+test("video offset hints come last; fixed ones leave the list", () => {
+  const unshifted: LibraryIssue = {
+    file: "D:/Lib/A/song.txt",
+    severity: "warning",
+    code: "videoGapUnshifted",
+  };
+  const unfixable: LibraryIssue = {
+    file: "D:/Lib/B/song.txt",
+    severity: "warning",
+    code: "videoGapUnfixable",
+  };
+  const cover: LibraryIssue = {
+    file: "D:/Lib/C/song.txt",
+    severity: "warning",
+    code: "mediaMissing",
+    media: "cover",
+  };
+  expect(groupIssues([unfixable, unshifted, cover]).map((g) => g.key)).toEqual([
+    "mediaMissing:cover",
+    "videoGapUnshifted",
+    "videoGapUnfixable",
+  ]);
+  expect(withoutFixedVideoGaps([unshifted, unfixable, cover], ["D:/Lib/A"])).toEqual([
+    unfixable,
+    cover,
   ]);
 });

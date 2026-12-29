@@ -189,6 +189,16 @@ export type QueueAddResult = {
   skippedExisting: number;
 };
 
+/**
+ * library:fixVideoGap, per song as the request named it: ok also when
+ * nothing was pending; errorCode says why a song was left as it is.
+ */
+export type VideoGapFixResult = {
+  songDir: string;
+  ok: boolean;
+  errorCode?: AppErrorCode;
+};
+
 /** library:fixOverlaps: songs and notes changed, folders that failed. */
 export type FixOverlapsResult = {
   songs: number;
@@ -292,6 +302,7 @@ export const INVOKE_CHANNELS = [
   "library:forgetEntry",
   "library:forgetDuplicates",
   "library:fixOverlaps",
+  "library:fixVideoGap",
   "library:redownload",
   "library:roots",
   "library:addRoot",
@@ -579,6 +590,7 @@ export type UltrastarApi = {
    * folders. song.txt.bak is written once before the first change.
    */
   libraryFixOverlaps: (songDirs: string[]) => Promise<FixOverlapsResult>;
+  libraryFixVideoGap: (songDirs: string[]) => Promise<VideoGapFixResult[]>;
   /** Queues these folders' songs again; the download takes a free folder. */
   libraryRedownload: (songDirs: string[]) => Promise<RedownloadResult>;
   libraryRoots: () => Promise<LibraryRootInfo[]>;

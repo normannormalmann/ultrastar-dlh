@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import { decodeSongBytes, mediaInside } from "../edit/songFile.ts";
 import { headerValue, parseSongTxt, type SongTxt } from "../edit/songTxt.ts";
 import { isTrashDir } from "./trash.ts";
+import { applyVideoGapShift, pendingVideoGap } from "./videoGapShift.ts";
 
 /**
  * What is wrong, as a code: core does not know the UI language, the
@@ -20,6 +21,8 @@ export type LibraryIssueCode =
   | "mediaMissing"
   | "noteInvalid"
   | "noteOverlap"
+  | "videoGapUnshifted"
+  | "videoGapUnfixable"
   | "unreadable";
 export type LibraryMedia = "audio" | "video" | "cover" | "background";
 export type LibraryIssue = {
@@ -183,6 +186,23 @@ const noteIssues = (song: SongTxt): TextIssue[] => {
 };
 
 /**
+ * A USDB video offset not yet folded into the timeline (videoGapShift.ts):
+ * videoGapUnshifted when the repair can fold it in, videoGapUnfixable when it
+ * cannot (mostly: the video starts later than the singing, so GAP would drop
+ * below 0).
+ */
+export const videoGapIssues = (text: string): TextIssue[] => {
+  const seconds = pendingVideoGap(text);
+  if (seconds === null) return [];
+  try {
+    applyVideoGapShift(text, seconds);
+    return [{ severity: "warning", code: "videoGapUnshifted" }];
+  } catch {
+    return [{ severity: "warning", code: "videoGapUnfixable" }];
+  }
+};
+
+/**
  * The checks inspectLibrary runs on a song's text, without the media checks
  * that need its folder. A text that does not parse yields "unreadable".
  */
@@ -300,6 +320,8 @@ export const inspectLibrary = (
             });
           }
           for (const found of noteIssues(song)) issues.push({ file, ...found });
+          for (const found of videoGapIssues(text))
+            issues.push({ file, ...found });
           if (artist && title) {
             const key = `${duplicateKey(artist)}\0${duplicateKey(title)}`;
             const group = groups.get(key) ?? [];

@@ -4,6 +4,7 @@ import {
   FolderOpen,
   Pencil,
   RefreshCw,
+  Timer,
   Wrench,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -12,6 +13,7 @@ import type {
   LibraryReport,
   LibrarySong,
 } from "../../../core/library/inspect.ts";
+import type { VideoGapFixResult } from "../../shared/ipcContract.ts";
 import { thrownErrorText } from "../errorText.ts";
 import { type Katalog, useT } from "../i18n/index.tsx";
 import { useIpcEvent } from "../hooks.ts";
@@ -24,6 +26,7 @@ import {
   songDirOf,
   songDirsOf,
   withoutFixedOverlaps,
+  withoutFixedVideoGaps,
 } from "./issueGroups.ts";
 import { StemTools } from "./StemTools.tsx";
 
@@ -245,9 +248,12 @@ const OpenFolderButton = ({
 const IssueRows = ({
   issues,
   onError,
+  videoGap,
 }: {
   issues: readonly LibraryIssue[];
   onError: (e: unknown) => void;
+  /** The per-song video offset repair, for videoGapUnshifted rows. */
+  videoGap?: { disabled: boolean; onFix: (songDirs: string[]) => void };
 }) => {
   const t = useT();
   const openEditor = useOpenEditor();
@@ -281,6 +287,17 @@ const IssueRows = ({
                   )}
                   {issue.code === "mediaMissing" && (
                     <OpenFolderButton songDir={songDir} onError={onError} />
+                  )}
+                  {issue.code === "videoGapUnshifted" && videoGap && (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={videoGap.disabled}
+                      onClick={() => videoGap.onFix([songDir])}
+                    >
+                      <Timer size={14} aria-hidden />
+                      {t.library.fixVideoGap}
+                    </button>
                   )}
                 </div>
               </li>
@@ -342,6 +359,79 @@ const FixOverlapsAction = ({
   );
 };
 
+/** "Fix all" for the video offset group, with an inline confirmation. */
+const FixVideoGapAction = ({
+  issues,
+  disabled,
+  onFix,
+}: {
+  issues: readonly LibraryIssue[];
+  disabled: boolean;
+  onFix: (songDirs: string[]) => void;
+}) => {
+  const t = useT();
+  const [confirming, setConfirming] = useState(false);
+  const songDirs = songDirsOf(issues);
+  if (confirming)
+    return (
+      <span className="row">
+        <span>{t.library.confirmFixVideoGap(songDirs.length)}</span>
+        <button
+          type="button"
+          className="btn"
+          disabled={disabled}
+          onClick={() => {
+            setConfirming(false);
+            onFix(songDirs);
+          }}
+        >
+          {t.library.confirmYes}
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => setConfirming(false)}
+        >
+          {t.library.confirmNo}
+        </button>
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      className="btn"
+      disabled={disabled || songDirs.length === 0}
+      onClick={() => setConfirming(true)}
+    >
+      <Timer size={14} aria-hidden />
+      {disabled ? t.library.fixingVideoGap : t.library.fixVideoGapAll}
+    </button>
+  );
+};
+
+/** Songs the video offset repair left as they were, with the reason. */
+const VideoGapFailures = ({
+  failures,
+}: {
+  failures: readonly VideoGapFixResult[];
+}) => {
+  const t = useT();
+  if (failures.length === 0) return null;
+  return (
+    <ul className="library-issue-rows" role="status">
+      {failures.map((failure) => (
+        <li key={failure.songDir}>
+          {failure.errorCode
+            ? t.errors.code[failure.errorCode]
+            : t.errors.code.usdbSongFailed}
+          <br />
+          <small>{failure.songDir}</small>
+        </li>
+      ))}
+    </ul>
+  );
+};
+
 /** Possible song duplicates: each group's folders side by side. */
 const SongDuplicates = ({
   groups,
@@ -389,6 +479,11 @@ export const LibraryTools = () => {
   const [fixing, setFixing] = useState(false);
   const [redownloading, setRedownloading] = useState(false);
   const [fixResult, setFixResult] = useState<string | null>(null);
+  const [fixingVideoGap, setFixingVideoGap] = useState(false);
+  const [videoGapResult, setVideoGapResult] = useState<string | null>(null);
+  const [videoGapFailures, setVideoGapFailures] = useState<
+    VideoGapFixResult[]
+  >([]);
   const [redownloadResult, setRedownloadResult] = useState<string | null>(
     null,
   );
@@ -405,6 +500,8 @@ export const LibraryTools = () => {
       setReport(await window.ultrastar.libraryInspect());
       setFixResult(null);
       setRedownloadResult(null);
+      setVideoGapResult(null);
+      setVideoGapFailures([]);
     } catch (e) {
       setError(thrownErrorText(t, e));
     } finally {
@@ -477,6 +574,28 @@ export const LibraryTools = () => {
       setFixing(false);
     }
   };
+  const fixVideoGap = async (songDirs: string[]) => {
+    setFixingVideoGap(true);
+    setError("");
+    try {
+      const results = await window.ultrastar.libraryFixVideoGap(songDirs);
+      const fixed = results.filter((r) => r.ok).map((r) => r.songDir);
+      const failures = results.filter((r) => !r.ok);
+      setVideoGapResult(t.library.fixedVideoGap(fixed.length, failures.length));
+      setVideoGapFailures(failures);
+      setReport(
+        (previous) =>
+          previous && {
+            ...previous,
+            issues: withoutFixedVideoGaps(previous.issues, fixed),
+          },
+      );
+    } catch (e) {
+      showError(e);
+    } finally {
+      setFixingVideoGap(false);
+    }
+  };
   const redownload = async (songDirs: string[]) => {
     setRedownloading(true);
     setError("");
@@ -502,6 +621,14 @@ export const LibraryTools = () => {
           issues={group.issues}
           disabled={fixing}
           onFix={(songDirs) => void fixOverlaps(songDirs)}
+        />
+      );
+    if (group.key === "videoGapUnshifted")
+      return (
+        <FixVideoGapAction
+          issues={group.issues}
+          disabled={fixingVideoGap}
+          onFix={(songDirs) => void fixVideoGap(songDirs)}
         />
       );
     if (group.key === "mediaMissing:audio")
@@ -561,6 +688,8 @@ export const LibraryTools = () => {
           )}
           {fixResult && <p role="status">{fixResult}</p>}
           {redownloadResult && <p role="status">{redownloadResult}</p>}
+          {videoGapResult && <p role="status">{videoGapResult}</p>}
+          <VideoGapFailures failures={videoGapFailures} />
           {duplicateEntries.length > 0 && (
             <DuplicateEntries
               issues={duplicateEntries}
@@ -585,7 +714,20 @@ export const LibraryTools = () => {
               {group.key === "mediaMissing:audio" && (
                 <p className="muted">{t.library.redownloadHint}</p>
               )}
-              <IssueRows issues={group.issues} onError={showError} />
+              {group.key === "videoGapUnshifted" && (
+                <p className="muted">{t.library.videoGapHint}</p>
+              )}
+              {group.key === "videoGapUnfixable" && (
+                <p className="muted">{t.library.videoGapUnfixableHint}</p>
+              )}
+              <IssueRows
+                issues={group.issues}
+                onError={showError}
+                videoGap={{
+                  disabled: fixingVideoGap,
+                  onFix: (songDirs) => void fixVideoGap(songDirs),
+                }}
+              />
             </GroupBox>
           ))}
           {report.duplicates.length > 0 && (

@@ -226,3 +226,37 @@ test("a long note with two short notes inside is one fixable finding", async () 
     }),
   ]);
 });
+
+const videoGapSong = async (gap: string, videoGap: string, extra = "") => {
+  const root = await mkdtemp(join(tmpdir(), "ultrastar-inspect-videogap-"));
+  roots.push(root);
+  const dir = join(root, "Artist - Song");
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, "video.mp4"), "video");
+  await writeFile(
+    join(dir, "song.txt"),
+    `#ARTIST:A\n#TITLE:S\n#BPM:120\n#GAP:${gap}\n#VIDEOGAP:${videoGap}\n${extra}#MP3:video.mp4\n#VIDEO:video.mp4\n: 0 4 12 Hi\nE\n`,
+  );
+  return (await Effect.runPromise(inspectLibrary([root]))).issues;
+};
+
+test("an unfolded video offset is a warning the repair can fix", async () => {
+  const issues = await videoGapSong("1000", "2.5");
+
+  expect(issues.map((issue) => [issue.code, issue.severity])).toEqual([
+    ["videoGapUnshifted", "warning"],
+  ]);
+});
+
+test("an offset that would push GAP below 0 is reported as unfixable", async () => {
+  const issues = await videoGapSong("1000", "-2");
+
+  expect(issues.map((issue) => [issue.code, issue.severity])).toEqual([
+    ["videoGapUnfixable", "warning"],
+  ]);
+});
+
+test("a folded offset or a zero offset is no finding", async () => {
+  expect(await videoGapSong("3500", "0", "#DLHVIDEOGAP:2.5\n")).toEqual([]);
+  expect(await videoGapSong("1000", "0")).toEqual([]);
+});

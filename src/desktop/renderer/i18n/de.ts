@@ -656,6 +656,10 @@ export const de = {
         `Spur ${i.track ?? "?"}, Note ${i.note ?? "?"}: ungültige Notenwerte.`,
       noteOverlap: (i: IssueInfo) =>
         `Spur ${i.track ?? "?"}, Note ${i.note ?? "?"}: Überlappung oder falsche Reihenfolge.`,
+      videoGapUnshifted: (_i: IssueInfo) =>
+        "Der Video-Versatz von USDB (#VIDEOGAP) ist noch nicht eingerechnet; die Noten laufen gegen Bild und Ton versetzt.",
+      videoGapUnfixable: (_i: IssueInfo) =>
+        "Der Video-Versatz von USDB (#VIDEOGAP) lässt sich nicht einrechnen: Das Video beginnt später als der Gesang, GAP würde unter 0 fallen. Bitte im Editor von Hand anpassen.",
       unreadable: (i: IssueInfo) =>
         `Datei kann nicht gelesen werden: ${i.detail ?? ""}`,
     },
@@ -679,6 +683,8 @@ export const de = {
       "mediaMissing:video": "Videodatei fehlt",
       "mediaMissing:cover": "Cover fehlt",
       "mediaMissing:background": "Hintergrundbild fehlt (ohne Video)",
+      videoGapUnshifted: "Video-Versatz nicht eingerechnet",
+      videoGapUnfixable: "Video-Versatz nicht einrechenbar",
     } satisfies Record<IssueGroupKey, string>,
     groupHeading: (label: string, count: number) =>
       `${label} (${count.toLocaleString(LOCALE)})`,
@@ -692,6 +698,17 @@ export const de = {
     fixingOverlaps: "Wird korrigiert …",
     fixedOverlaps: (notes: number, songs: number, failed: number) =>
       `${notes === 1 ? "1 Note" : `${notes.toLocaleString(LOCALE)} Noten`} in ${songs === 1 ? "1 Song" : `${songs.toLocaleString(LOCALE)} Songs`} gekürzt${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} nicht änderbar` : ""}.`,
+    fixVideoGap: "Versatz korrigieren",
+    fixVideoGapAll: "Alle korrigieren",
+    fixingVideoGap: "Wird korrigiert …",
+    videoGapHint:
+      "Bei USDB bezieht sich der Start der Noten auf eine MP3 ohne Video-Vorspann; #VIDEOGAP sagt, wie weit das Video dagegen verschoben ist. Die App spielt Ton und Bild aus derselben Videodatei, deshalb wird der Versatz in GAP, START, END und PREVIEWSTART eingerechnet und mit #DLHVIDEOGAP vermerkt. Die bisherige song.txt landet im Papierkorb der App.",
+    videoGapUnfixableHint:
+      "Hier beginnt das Video später als der Gesang. Den Versatz einzurechnen würde GAP unter 0 drücken, deshalb bleibt die Datei unverändert. Bitte die Songs im Editor von Hand anpassen.",
+    confirmFixVideoGap: (songs: number) =>
+      `Versatz in ${songs === 1 ? "1 Song" : `${songs.toLocaleString(LOCALE)} Songs`} korrigieren?`,
+    fixedVideoGap: (fixed: number, failed: number) =>
+      `${fixed === 1 ? "1 Song" : `${fixed.toLocaleString(LOCALE)} Songs`} korrigiert${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} nicht änderbar` : ""}.`,
     redownload: "Neu herunterladen",
     redownloading: "Wird eingereiht …",
     redownloadHint:
@@ -770,6 +787,7 @@ export const de = {
       usdbText: "USDB-Update: Songdatei",
       usdbMedia: "USDB-Update: Audio/Video",
       usdbStems: "USDB-Update: Gesangs- und Instrumentalspur",
+      videoGapFix: "Video-Versatz eingerechnet: Songdatei",
     } satisfies Record<TrashReason, string>,
     restore: "Wiederherstellen",
     restoreSelected: "Auswahl wiederherstellen",
@@ -933,6 +951,8 @@ export const de = {
       noteInvalid: "ungültige Noten",
       noteOverlap: "überlappende Noten",
       unreadable: "Datei nicht lesbar",
+      videoGapUnshifted: "Video-Versatz nicht eingerechnet",
+      videoGapUnfixable: "Video-Versatz nicht einrechenbar",
     } satisfies Record<LibraryIssueCode, string>,
     noteType: {
       ":": "Normal",

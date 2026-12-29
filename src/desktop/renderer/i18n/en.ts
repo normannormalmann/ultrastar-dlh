@@ -636,6 +636,10 @@ export const en: Katalog = {
         `Track ${i.track ?? "?"}, note ${i.note ?? "?"}: invalid note values.`,
       noteOverlap: (i) =>
         `Track ${i.track ?? "?"}, note ${i.note ?? "?"}: overlap or wrong order.`,
+      videoGapUnshifted: () =>
+        "The USDB video offset (#VIDEOGAP) is not folded in yet; the notes run out of step with picture and sound.",
+      videoGapUnfixable: () =>
+        "The USDB video offset (#VIDEOGAP) cannot be folded in: the video starts later than the singing, so GAP would drop below 0. Please adjust it by hand in the editor.",
       unreadable: (i) => `The file cannot be read: ${i.detail ?? ""}`,
     },
     moreIssues: "Show more findings",
@@ -658,6 +662,8 @@ export const en: Katalog = {
       "mediaMissing:video": "Video file missing",
       "mediaMissing:cover": "Cover missing",
       "mediaMissing:background": "Background image missing (no video)",
+      videoGapUnshifted: "Video offset not folded in",
+      videoGapUnfixable: "Video offset cannot be folded in",
     },
     groupHeading: (label, count) =>
       `${label} (${count.toLocaleString(LOCALE)})`,
@@ -671,6 +677,17 @@ export const en: Katalog = {
     fixingOverlaps: "Fixing …",
     fixedOverlaps: (notes, songs, failed) =>
       `Shortened ${notes === 1 ? "1 note" : `${notes.toLocaleString(LOCALE)} notes`} in ${songs === 1 ? "1 song" : `${songs.toLocaleString(LOCALE)} songs`}${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} could not be changed` : ""}.`,
+    fixVideoGap: "Fix offset",
+    fixVideoGapAll: "Fix all",
+    fixingVideoGap: "Fixing …",
+    videoGapHint:
+      "On USDB, the notes are timed against an MP3 without the video's intro; #VIDEOGAP says how far the video is shifted against it. The app plays sound and picture from the same video file, so the offset is folded into GAP, START, END and PREVIEWSTART and noted as #DLHVIDEOGAP. The previous song.txt goes to the app's trash.",
+    videoGapUnfixableHint:
+      "Here the video starts later than the singing. Folding the offset in would push GAP below 0, so the file stays as it is. Please adjust these songs by hand in the editor.",
+    confirmFixVideoGap: (songs) =>
+      `Fix the offset in ${songs === 1 ? "1 song" : `${songs.toLocaleString(LOCALE)} songs`}?`,
+    fixedVideoGap: (fixed, failed) =>
+      `Fixed ${fixed === 1 ? "1 song" : `${fixed.toLocaleString(LOCALE)} songs`}${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} could not be changed` : ""}.`,
     redownload: "Download again",
     redownloading: "Queueing …",
     redownloadHint:
@@ -748,6 +765,7 @@ export const en: Katalog = {
       usdbText: "USDB update: song file",
       usdbMedia: "USDB update: audio/video",
       usdbStems: "USDB update: vocal and instrumental tracks",
+      videoGapFix: "Video offset folded in: song file",
     },
     restore: "Restore",
     restoreSelected: "Restore selection",
@@ -899,6 +917,8 @@ export const en: Katalog = {
       noteInvalid: "invalid notes",
       noteOverlap: "overlapping notes",
       unreadable: "file unreadable",
+      videoGapUnshifted: "video offset not folded in",
+      videoGapUnfixable: "video offset cannot be folded in",
     },
     noteType: {
       ":": "normal",

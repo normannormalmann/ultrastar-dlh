@@ -33,6 +33,8 @@ const ORDER: readonly IssueGroupKey[] = [
   "mediaMissing:video",
   "mediaMissing:cover",
   "mediaMissing:background",
+  "videoGapUnshifted",
+  "videoGapUnfixable",
 ];
 
 const keyOf = (issue: LibraryIssue): IssueGroupKey | null => {
@@ -90,5 +92,17 @@ export const withoutFixedOverlaps = (
         issue.fixable &&
         fixed.has(songDirOf(issue))
       ),
+  );
+};
+
+/** After the video offset repair: the hints of the fixed folders are gone. */
+export const withoutFixedVideoGaps = (
+  issues: readonly LibraryIssue[],
+  fixedDirs: readonly string[],
+): LibraryIssue[] => {
+  const fixed = new Set(fixedDirs);
+  return issues.filter(
+    (issue) =>
+      !(issue.code === "videoGapUnshifted" && fixed.has(songDirOf(issue))),
   );
 };

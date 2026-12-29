@@ -50,8 +50,12 @@ test("forgetEntry takes exactly one folder path", () => {
   expect(() => validateIpcPayload("library:forgetEntry", ["a"])).toThrow();
 });
 
-test("fixOverlaps and redownload take a list of folder paths", () => {
-  for (const channel of ["library:fixOverlaps", "library:redownload"] as const) {
+test("fixOverlaps, fixVideoGap and redownload take a list of folder paths", () => {
+  for (const channel of [
+    "library:fixOverlaps",
+    "library:fixVideoGap",
+    "library:redownload",
+  ] as const) {
     expect(() => validateIpcPayload(channel, ["D:/Lib/A - B"])).not.toThrow();
     expect(() => validateIpcPayload(channel, [])).not.toThrow();
     expect(() => validateIpcPayload(channel, undefined)).toThrow();

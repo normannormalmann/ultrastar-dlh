@@ -23,6 +23,7 @@ import {
 } from "../../core/library/usdbApply.ts";
 import { compactResults } from "../../core/library/usdbStore.ts";
 import { createTrashIpc } from "./trashIpc.ts";
+import { createVideoGapFix } from "./videoGapFixIpc.ts";
 import { createUsdbUpdates } from "./usdbUpdates.ts";
 import { stableHash } from "../../core/download/repairSongs.ts";
 import { Effect } from "effect";
@@ -420,6 +421,15 @@ export const recoverUsdbUpdates = async (): Promise<void> => {
   }
 };
 
+/** The library check's video offset repair, see videoGapFixIpc.ts. */
+const videoGapFix = createVideoGapFix({
+  onlineRoots: () => state.onlineRootList,
+  usdbBusy: () => usdbUpdates().isBusy(),
+  stemsRunning: () => stems.isRunning(),
+  editorOpen: isEditorOpen,
+  changed: trashChanged,
+});
+
 /** The app trash per library root, see trashIpc.ts. */
 const trash = createTrashIpc({
   onlineRoots: () => state.onlineRootList,
@@ -674,6 +684,8 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       ),
     "library:fixOverlaps": async (songDirs: unknown) =>
       fixOverlapsInLibrary(state.onlineRootPaths(), songDirs),
+    "library:fixVideoGap": async (songDirs: string[]) =>
+      videoGapFix.fix(songDirs),
 
     "queue:remove": async (apiId: number) => {
       state.setQueue(state.queue.filter((s) => s.apiId !== apiId));

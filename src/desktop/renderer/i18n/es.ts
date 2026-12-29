@@ -641,6 +641,10 @@ export const es: Katalog = {
         `Pista ${i.track ?? "?"}, nota ${i.note ?? "?"}: valores de nota no válidos.`,
       noteOverlap: (i) =>
         `Pista ${i.track ?? "?"}, nota ${i.note ?? "?"}: solapamiento u orden incorrecto.`,
+      videoGapUnshifted: () =>
+        "El desfase de vídeo de USDB (#VIDEOGAP) aún no está incorporado; las notas van desfasadas respecto a la imagen y el sonido.",
+      videoGapUnfixable: () =>
+        "El desfase de vídeo de USDB (#VIDEOGAP) no se puede incorporar: el vídeo empieza más tarde que el canto y GAP quedaría por debajo de 0. Ajústalo a mano en el editor.",
       unreadable: (i) => `No se puede leer el archivo: ${i.detail ?? ""}`,
     },
     moreIssues: "Mostrar más avisos",
@@ -663,6 +667,8 @@ export const es: Katalog = {
       "mediaMissing:video": "Falta el archivo de vídeo",
       "mediaMissing:cover": "Falta la portada",
       "mediaMissing:background": "Falta la imagen de fondo (sin vídeo)",
+      videoGapUnshifted: "Desfase de vídeo sin incorporar",
+      videoGapUnfixable: "Desfase de vídeo no incorporable",
     },
     groupHeading: (label, count) =>
       `${label} (${count.toLocaleString(LOCALE)})`,
@@ -676,6 +682,17 @@ export const es: Katalog = {
     fixingOverlaps: "Corrigiendo …",
     fixedOverlaps: (notes, songs, failed) =>
       `${notes === 1 ? "1 nota acortada" : `${notes.toLocaleString(LOCALE)} notas acortadas`} en ${songs === 1 ? "1 canción" : `${songs.toLocaleString(LOCALE)} canciones`}${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} no se pudieron cambiar` : ""}.`,
+    fixVideoGap: "Corregir desfase",
+    fixVideoGapAll: "Corregir todos",
+    fixingVideoGap: "Corrigiendo …",
+    videoGapHint:
+      "En USDB, las notas se sincronizan con un MP3 sin la introducción del vídeo; #VIDEOGAP indica cuánto está desplazado el vídeo respecto a él. La app reproduce sonido e imagen del mismo archivo de vídeo, por eso el desfase se incorpora en GAP, START, END y PREVIEWSTART y se anota como #DLHVIDEOGAP. El song.txt anterior va a la papelera de la app.",
+    videoGapUnfixableHint:
+      "Aquí el vídeo empieza más tarde que el canto. Incorporar el desfase dejaría GAP por debajo de 0, así que el archivo se queda como está. Ajusta estas canciones a mano en el editor.",
+    confirmFixVideoGap: (songs) =>
+      `¿Corregir el desfase en ${songs === 1 ? "1 canción" : `${songs.toLocaleString(LOCALE)} canciones`}?`,
+    fixedVideoGap: (fixed, failed) =>
+      `${fixed === 1 ? "1 canción corregida" : `${fixed.toLocaleString(LOCALE)} canciones corregidas`}${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} no se pudieron cambiar` : ""}.`,
     redownload: "Volver a descargar",
     redownloading: "Añadiendo a la cola …",
     redownloadHint:
@@ -753,6 +770,7 @@ export const es: Katalog = {
       usdbText: "Actualización de USDB: archivo de la canción",
       usdbMedia: "Actualización de USDB: audio/vídeo",
       usdbStems: "Actualización de USDB: pistas vocal e instrumental",
+      videoGapFix: "Desfase de vídeo incorporado: archivo de canción",
     },
     restore: "Restaurar",
     restoreSelected: "Restaurar selección",
@@ -908,6 +926,8 @@ export const es: Katalog = {
       noteInvalid: "notas no válidas",
       noteOverlap: "notas superpuestas",
       unreadable: "archivo ilegible",
+      videoGapUnshifted: "desfase de vídeo sin incorporar",
+      videoGapUnfixable: "desfase de vídeo no incorporable",
     },
     noteType: {
       ":": "normal",
