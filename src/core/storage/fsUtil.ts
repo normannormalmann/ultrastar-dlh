@@ -3,8 +3,8 @@
 // video gap repair, logs), so each answers "is it there", "which errno" and
 // "the same path" the same way.
 
-import { lstat, readFile } from "node:fs/promises";
-import { relative, resolve, sep } from "node:path";
+import { lstat, readFile, realpath } from "node:fs/promises";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 /** The errno code of a file-system error ("ENOENT", ...), if any. */
 export const errnoCode = (error: unknown): string | undefined =>
@@ -59,3 +59,14 @@ export const pathKey = (path: string): string =>
 /** True if both paths name the same place (pathKey). */
 export const samePath = (a: string, b: string): boolean =>
   pathKey(a) === pathKey(b);
+
+/**
+ * The path a song file writer locks (serializeFile): the real path of its
+ * folder plus the file name, so a junction, a linked folder or another
+ * spelling of the same folder shares one queue with every other writer.
+ * Falls back to the path as given when the folder cannot be resolved.
+ */
+export const songLockPath = async (file: string): Promise<string> => {
+  const dir = await realpath(dirname(file)).catch(() => null);
+  return dir ? join(dir, basename(file)) : file;
+};

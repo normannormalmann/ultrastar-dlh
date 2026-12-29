@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -8,9 +8,11 @@ import {
   isFree,
   isLockError,
   lstatOrNull,
+  pathKey,
   readOrNull,
   relativeSlashed,
   samePath,
+  songLockPath,
 } from "./fsUtil.ts";
 
 let dir: string;
@@ -49,4 +51,17 @@ test("relativeSlashed and samePath", () => {
   expect(samePath(join(dir, "x"), join(dir, "y"))).toBe(false);
   if (process.platform === "win32")
     expect(samePath(join(dir, "X"), join(dir, "x"))).toBe(true);
+});
+
+test("songLockPath maps a linked folder and its real path to one lock key", async () => {
+  const real = join(dir, "Real");
+  await mkdir(real);
+  await writeFile(join(real, "song.txt"), "S");
+  const alias = join(dir, "Alias");
+  await symlink(real, alias, "junction");
+  const viaAlias = await songLockPath(join(alias, "song.txt"));
+  const viaReal = await songLockPath(join(real, "song.txt"));
+  expect(pathKey(viaAlias)).toBe(pathKey(viaReal));
+  // A missing folder falls back to the path as given.
+  expect(await songLockPath(join(dir, "none", "song.txt"))).toBe(join(dir, "none", "song.txt"));
 });
