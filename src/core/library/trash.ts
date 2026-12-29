@@ -6,9 +6,14 @@
 // `/`. Nothing in the trash ends in .txt (song.txt is stored as
 // song.txt.trashed), so no player reads the trash as songs.
 //
-// trash.json is a file on disk anyone can edit, so every entry is validated
-// before the trash acts on it: an entry whose paths could leave the trash
-// or the root is moved to trash.invalid.json and never touched again.
+// trash.json is a file on disk anyone can edit, and the folders around it
+// can be replaced by links, so nothing is trusted:
+// - every entry is validated before the trash acts on it; an entry whose
+//   paths could leave the trash or the root, whose id is taken twice, or
+//   whose folder or files are links, is moved to trash.invalid.json and
+//   never touched again;
+// - a linked trash folder stops every operation;
+// - a file only goes back to an origin whose real path lies in the root.
 
 import { constants } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -18,6 +23,7 @@ import {
   lstat,
   mkdir,
   readFile,
+  realpath,
   rename as fsRename,
   rm,
   rmdir,
@@ -48,17 +54,30 @@ export type TrashOp = {
 /** A file to trash: an absolute path inside the root, or a temporary copy recorded under its origin `from` (root-relative). */
 export type TrashFile = string | { file: string; from: string };
 
+/**
+ * Injectable file moves (for tests). `rename` moves into the trash, whose
+ * targets are fresh slots; `place` moves out of it and must never replace
+ * an existing file (default: placeBack).
+ */
 export type TrashFs = {
   rename: (from: string, to: string) => Promise<void>;
+  place?: (from: string, to: string) => Promise<void>;
 };
 
 /** "pending" is written before the first rename, "done" after the last. */
 type StoredOp = TrashOp & { status: "pending" | "done" };
 
+/** Valid operations plus the ids that quarantined entries also name. */
+type Index = { ops: StoredOp[]; foreign: Set<string> };
+
 const ID = /^[\w-]+$/;
 
 const trashDir = (root: string) => join(root, TRASH_DIR);
 const indexPath = (root: string) => join(trashDir(root), INDEX);
+
+/** A relative path (from path.relative) that leaves its base. */
+const escapes = (back: string) =>
+  back === ".." || back.startsWith(`..${sep}`) || isAbsolute(back);
 
 /**
  * Absolute path of a root-relative `/` path. Second guard after index
@@ -67,7 +86,7 @@ const indexPath = (root: string) => join(trashDir(root), INDEX);
 const abs = (root: string, rel: string): string => {
   const path = join(root, ...rel.split("/"));
   const back = relative(root, path);
-  if (!back || back.startsWith("..") || isAbsolute(back))
+  if (!back || escapes(back))
     throw new Error(`Trash path leaves the library folder: ${rel}`);
   return path;
 };
@@ -84,6 +103,46 @@ const errnoCode = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
 const isLock = (error: unknown) =>
   ["EBUSY", "EPERM", "EACCES"].includes(errnoCode(error) ?? "");
 
+const isFree = (path: string): Promise<boolean> =>
+  lstat(path).then(
+    () => false,
+    (error) => errnoCode(error) === "ENOENT",
+  );
+
+/** lstat, or null when nothing is there. Other errors are thrown. */
+const lstatOrNull = (path: string) =>
+  lstat(path).catch((error) => {
+    if (errnoCode(error) === "ENOENT") return null;
+    throw error;
+  });
+
+/**
+ * True when the real path of the target's deepest existing ancestor (the
+ * target itself if it exists) lies in the real root, so no link on the way
+ * leads out of the library.
+ */
+const isInside = async (root: string, target: string): Promise<boolean> => {
+  try {
+    const realRoot = await realpath(root);
+    let path = target;
+    while (await isFree(path)) {
+      const up = dirname(path);
+      if (up === path) return false;
+      path = up;
+    }
+    return !escapes(relative(realRoot, await realpath(path)));
+  } catch {
+    return false;
+  }
+};
+
+/** A linked trash folder could send every operation outside the root. */
+const checkTrashDir = async (root: string): Promise<void> => {
+  const info = await lstatOrNull(trashDir(root));
+  if (info && (info.isSymbolicLink() || !info.isDirectory()))
+    throw new Error(`The trash folder is not a plain folder: ${trashDir(root)}`);
+};
+
 /** Normalized root-relative path, or null for anything that could escape or is not plain. */
 const normalizeFrom = (from: string): string | null => {
   if (isAbsolute(from)) return null;
@@ -94,10 +153,7 @@ const normalizeFrom = (from: string): string | null => {
 };
 
 const isSegment = (name: string) =>
-  name !== "" &&
-  name !== "." &&
-  name !== ".." &&
-  !/[\\/:]/.test(name);
+  name !== "" && name !== "." && name !== ".." && !/[\\/:]/.test(name);
 
 const validItem = (id: string, item: unknown): boolean => {
   if (!item || typeof item !== "object") return false;
@@ -112,7 +168,7 @@ const validItem = (id: string, item: unknown): boolean => {
   );
 };
 
-const validOp = (value: unknown): value is StoredOp => {
+const validShape = (value: unknown): value is StoredOp => {
   if (!value || typeof value !== "object") return false;
   const op = value as Record<string, unknown>;
   return (
@@ -125,54 +181,101 @@ const validOp = (value: unknown): value is StoredOp => {
   );
 };
 
-/** Appends entries to trash.invalid.json; they are kept for a human, never acted on. */
-const quarantine = async (root: string, entries: unknown[]): Promise<void> => {
-  const path = join(trashDir(root), INVALID);
-  let kept: unknown[] = [];
-  try {
-    const old = JSON.parse(await readFile(path, "utf8"));
-    if (Array.isArray(old)) kept = old;
-  } catch {
-    // Missing or unreadable: start a new list.
+/** The op folder, if present, is a real folder and each stored file, if present, a regular file. */
+const validOnDisk = async (root: string, op: StoredOp): Promise<boolean> => {
+  const dir = await lstatOrNull(opDir(root, op.id));
+  if (!dir) return true;
+  if (dir.isSymbolicLink() || !dir.isDirectory()) return false;
+  for (const item of op.items) {
+    const file = await lstatOrNull(abs(root, item.stored));
+    if (file && !file.isFile()) return false;
   }
-  await atomicWrite(path, JSON.stringify([...kept, ...entries], null, 2));
+  return true;
 };
 
-const readIndex = async (root: string): Promise<StoredOp[]> => {
+/** Moves an unreadable file aside so nothing in it is lost. */
+const setAside = (path: string, aside: string) => fsRename(path, aside);
+
+/** Entries quarantined so far. A broken file is set aside; read errors other than a missing file are thrown. */
+const readInvalid = async (root: string): Promise<unknown[]> => {
+  const path = join(trashDir(root), INVALID);
   let text: string;
   try {
-    text = await readFile(indexPath(root), "utf8");
+    text = await readFile(path, "utf8");
   } catch (error) {
     if (errnoCode(error) === "ENOENT") return [];
     throw error;
   }
-  let value: unknown;
   try {
-    value = JSON.parse(text);
+    const value = JSON.parse(text);
+    if (Array.isArray(value)) return value;
   } catch {
-    value = undefined;
+    // Set aside below.
   }
-  if (!Array.isArray(value)) {
-    // A broken index is set aside, not overwritten: the files stay in their
-    // operation folders and the old index can still be read by hand.
-    await fsRename(indexPath(root), `${indexPath(root)}.broken-${Date.now()}`);
-    return [];
+  await setAside(path, join(trashDir(root), `trash.invalid.broken-${Date.now()}.json`));
+  return [];
+};
+
+const idOf = (entry: unknown) =>
+  entry && typeof entry === "object" && typeof (entry as { id?: unknown }).id === "string"
+    ? (entry as { id: string }).id
+    : null;
+
+const readIndex = async (root: string): Promise<Index> => {
+  let text: string | null;
+  try {
+    text = await readFile(indexPath(root), "utf8");
+  } catch (error) {
+    if (errnoCode(error) !== "ENOENT") throw error;
+    text = null;
   }
-  const invalid = value.filter((op) => !validOp(op));
-  if (invalid.length > 0) await quarantine(root, invalid);
-  return value.filter(validOp);
+  let value: unknown = [];
+  if (text !== null) {
+    try {
+      value = JSON.parse(text);
+    } catch {
+      value = undefined;
+    }
+    if (!Array.isArray(value)) {
+      // A broken index is set aside, not overwritten: the files stay in their
+      // operation folders and the old index can still be read by hand.
+      await setAside(indexPath(root), `${indexPath(root)}.broken-${Date.now()}`);
+      value = [];
+    }
+  }
+  const ops: StoredOp[] = [];
+  const invalid: unknown[] = [];
+  const seen = new Set<string>();
+  for (const entry of value as unknown[]) {
+    if (validShape(entry) && !seen.has(entry.id) && (await validOnDisk(root, entry))) {
+      seen.add(entry.id);
+      ops.push(entry);
+    } else invalid.push(entry);
+  }
+  let quarantined = await readInvalid(root);
+  if (invalid.length > 0) {
+    quarantined = [...quarantined, ...invalid];
+    await atomicWrite(join(trashDir(root), INVALID), JSON.stringify(quarantined, null, 2));
+    // Rewrite the index at once, so a failing caller cannot quarantine the same entry twice.
+    await atomicWrite(indexPath(root), JSON.stringify(ops, null, 2));
+  }
+  const foreign = new Set(
+    quarantined.map(idOf).filter((id): id is string => id !== null),
+  );
+  return { ops, foreign };
 };
 
 /** Read-modify-write of trash.json, serialized per root. */
 const updateIndex = <T>(
   root: string,
-  change: (ops: StoredOp[]) => Promise<{ ops: StoredOp[]; result: T }>,
+  change: (ops: StoredOp[], foreign: Set<string>) => Promise<{ ops: StoredOp[]; result: T }>,
 ): Promise<T> =>
   serializeFile(indexPath(root), async () => {
+    await checkTrashDir(root);
     const before = await readIndex(root);
-    const { ops, result } = await change(before);
+    const { ops, result } = await change(before.ops, before.foreign);
     // Reading an empty trash must not create the folder.
-    if (before.length === 0 && ops.length === 0 && (await isFree(indexPath(root))))
+    if (before.ops.length === 0 && ops.length === 0 && (await isFree(indexPath(root))))
       return result;
     await mkdir(trashDir(root), { recursive: true });
     await atomicWrite(indexPath(root), JSON.stringify(ops, null, 2));
@@ -184,7 +287,7 @@ const publicOp = ({ status: _status, ...op }: StoredOp): TrashOp => op;
 /** Root-relative `/` path, or null when the path is not inside the root. */
 const relativeTo = (root: string, path: string): string | null => {
   const rel = relative(root, path);
-  if (!rel || rel.startsWith("..") || isAbsolute(rel)) return null;
+  if (!rel || escapes(rel)) return null;
   return normalizeFrom(rel.split(sep).join("/"));
 };
 
@@ -196,15 +299,25 @@ const storedName = (from: string): string => {
 const makeId = (at: string) =>
   `${at.replace(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}`;
 
-const isFree = (path: string): Promise<boolean> =>
-  lstat(path).then(
-    () => false,
-    (error) => errnoCode(error) === "ENOENT",
-  );
-
 /** Removes the operation folder if nothing is left in it. */
 const dropEmptyOpDir = (root: string, id: string) =>
   rmdir(opDir(root, id)).catch(() => {});
+
+/**
+ * Removes an operation's files. A folder that a quarantined entry also
+ * names loses only the files this entry lists; otherwise it goes as a whole.
+ */
+const removeOpFiles = async (root: string, op: StoredOp, foreign: Set<string>) => {
+  if (!foreign.has(op.id)) {
+    await rm(opDir(root, op.id), { recursive: true, force: true });
+    return;
+  }
+  for (const item of op.items)
+    await unlink(abs(root, item.stored)).catch((error) => {
+      if (errnoCode(error) !== "ENOENT") throw error;
+    });
+  await dropEmptyOpDir(root, op.id);
+};
 
 /**
  * Moves a file to a target that must not exist, without ever replacing one
@@ -233,10 +346,10 @@ export const placeBack = async (
   }
 };
 
-/** Puts one trashed file back at its origin; false if the origin is taken or the move fails. */
+/** Puts one trashed file back at its origin; false if the origin is taken, leads out of the root, or the move fails. */
 const tryPlaceBack = async (root: string, item: TrashItem): Promise<boolean> => {
   const origin = abs(root, item.from);
-  if (!(await isFree(origin))) return false;
+  if (!(await isFree(origin)) || !(await isInside(root, origin))) return false;
   try {
     await mkdir(dirname(origin), { recursive: true });
     await placeBack(abs(root, item.stored), origin);
@@ -272,9 +385,10 @@ const settlePending = async (root: string, ops: StoredOp[]): Promise<StoredOp[]>
 /**
  * Moves the files into a new operation folder of the root's trash. The
  * entry is written (pending) before the first rename. If a rename fails,
- * the files already moved go back and the entry is removed; a file whose
- * way back fails too stays in the trash under a finished entry, so it is
- * never lost. A locked file throws `fileLocked`; other errors are rethrown.
+ * the files already moved go back (never over a file that appeared at the
+ * origin meanwhile) and the entry is removed; a file whose way back fails
+ * stays in the trash under a finished entry, so it is never lost. A locked
+ * file throws `fileLocked`; other errors are rethrown.
  */
 export const moveToTrash = async (
   root: string,
@@ -283,6 +397,7 @@ export const moveToTrash = async (
   fs: TrashFs = { rename: fsRename },
 ): Promise<TrashOp> => {
   if (files.length === 0) throw new Error("Nothing to move to the trash.");
+  const place = fs.place ?? placeBack;
   const at = new Date().toISOString();
   const id = makeId(at);
   const used = new Set<string>();
@@ -293,7 +408,8 @@ export const moveToTrash = async (
       typeof entry === "string"
         ? relativeTo(root, entry)
         : relativeTo(root, source) && normalizeFrom(entry.from);
-    if (!from) throw new Error(`Not inside the library folder: ${source}`);
+    if (!from || !(await isInside(root, dirname(source))))
+      throw new Error(`Not inside the library folder: ${source}`);
     let name = storedName(from);
     for (let n = 2; used.has(name.toLowerCase()); n++)
       name = `${n}-${storedName(from)}`;
@@ -322,7 +438,7 @@ export const moveToTrash = async (
     } catch (error) {
       const stranded: TrashItem[] = [];
       for (const p of moved.reverse())
-        await fs.rename(abs(root, p.item.stored), p.source).catch(() => {
+        await place(abs(root, p.item.stored), p.source).catch(() => {
           stranded.unshift(p.item);
         });
       await updateIndex(root, async (ops) => ({
@@ -355,22 +471,26 @@ export const listTrash = (root: string): Promise<TrashOp[]> =>
   });
 
 /**
- * Puts all files of one operation back, never over an existing file. If any
- * origin is taken, nothing is moved and the taken origins come back as
- * `blocked`; one taken between the check and the move blocks the same way,
- * after the files already restored went back into the trash.
+ * Puts all files of one operation back, never over an existing file and
+ * never through a link out of the root. If any origin is taken or leads
+ * out, nothing is moved and those origins come back as `blocked`; one taken
+ * between the check and the move blocks the same way, after the files
+ * already restored went back into the trash.
  */
 export const restoreTrash = (
   root: string,
   opId: string,
   fs: TrashFs = { rename: fsRename },
 ): Promise<{ restored: number; blocked: string[] }> =>
-  updateIndex(root, async (ops) => {
+  updateIndex(root, async (ops, foreign) => {
+    const place = fs.place ?? placeBack;
     const op = ops.find((o) => o.id === opId && o.status === "done");
     if (!op) throw new Error(`Unknown trash operation: ${opId}`);
     const blocked: string[] = [];
-    for (const item of op.items)
-      if (!(await isFree(abs(root, item.from)))) blocked.push(item.from);
+    for (const item of op.items) {
+      const origin = abs(root, item.from);
+      if (!(await isFree(origin)) || !(await isInside(root, origin))) blocked.push(item.from);
+    }
     if (blocked.length > 0) return { ops, result: { restored: 0, blocked } };
     const present: TrashItem[] = [];
     for (const item of op.items)
@@ -379,10 +499,10 @@ export const restoreTrash = (
     for (const item of present) {
       try {
         await mkdir(dirname(abs(root, item.from)), { recursive: true });
-        await placeBack(abs(root, item.stored), abs(root, item.from));
+        await place(abs(root, item.stored), abs(root, item.from));
         back.push(item);
       } catch (error) {
-        // The way back into the trash is our own fresh slot, so rename is safe.
+        // The way back into the trash is the slot just vacated, so rename is safe.
         for (const done of back.reverse())
           await fs.rename(abs(root, done.from), abs(root, done.stored)).catch(() => {});
         if (errnoCode(error) === "EEXIST")
@@ -390,7 +510,7 @@ export const restoreTrash = (
         throw isLock(error) ? codedError("fileLocked") : error;
       }
     }
-    await rm(opDir(root, op.id), { recursive: true, force: true });
+    await removeOpFiles(root, op, foreign);
     return {
       ops: ops.filter((o) => o.id !== opId),
       result: { restored: back.length, blocked: [] },
@@ -402,13 +522,12 @@ export const restoreTrash = (
  * leftovers are settled first, so their files go back instead of away.
  */
 export const deleteTrash = (root: string, opIds: string[] | "all"): Promise<void> =>
-  updateIndex(root, async (ops) => {
+  updateIndex(root, async (ops, foreign) => {
     const settled = await settlePending(root, ops);
     const chosen = (o: StoredOp) =>
       o.status === "done" &&
       !inFlight.has(o.id) &&
       (opIds === "all" || opIds.includes(o.id));
-    for (const op of settled.filter(chosen))
-      await rm(opDir(root, op.id), { recursive: true, force: true });
+    for (const op of settled.filter(chosen)) await removeOpFiles(root, op, foreign);
     return { ops: settled.filter((o) => !chosen(o)), result: undefined };
   });

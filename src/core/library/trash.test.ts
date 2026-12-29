@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
@@ -324,18 +324,21 @@ test("a failed rollback keeps the stranded file listed and restorable", async ()
     error.code = "EBUSY";
     return error;
   };
-  // 1: song.txt into the trash, 2: audio.mp3 locked, 3: rollback of song.txt locked.
+  // Rename 1: song.txt into the trash, rename 2: audio.mp3 locked; the way back of song.txt is locked too.
   const flaky = async (from: string, to: string) => {
     calls++;
-    if (calls === 2 || calls === 3) throw busy();
+    if (calls === 2) throw busy();
     await rename(from, to);
+  };
+  const lockedPlace = async () => {
+    throw busy();
   };
   await expect(
     moveToTrash(
       root,
       { reason: "usdbMedia", song },
       [join(dir, "song.txt"), join(dir, "audio.mp3")],
-      { rename: flaky },
+      { rename: flaky, place: lockedPlace },
     ),
   ).rejects.toThrow("US_ERR:fileLocked");
   const [op, ...rest] = await listTrash(root);
@@ -397,4 +400,221 @@ test("placeBack without hard links copies exclusively and never overwrites", asy
   await placeBack(source, join(dir, "free.mp3"), noLinks);
   expect(await exists(source)).toBe(false);
   expect(await readFile(join(dir, "free.mp3"), "utf8")).toBe("old");
+});
+
+test("the rollback never replaces a file that appeared at the origin", async () => {
+  const { root, dir } = await library();
+  const { rename } = await import("node:fs/promises");
+  let calls = 0;
+  const flaky = async (from: string, to: string) => {
+    if (++calls === 2) {
+      // Something writes a new song.txt while audio.mp3 is locked.
+      await writeFile(join(dir, "song.txt"), "new text");
+      const error = new Error("busy") as NodeJS.ErrnoException;
+      error.code = "EBUSY";
+      throw error;
+    }
+    await rename(from, to);
+  };
+  await expect(
+    moveToTrash(
+      root,
+      { reason: "usdbMedia", song },
+      [join(dir, "song.txt"), join(dir, "audio.mp3")],
+      { rename: flaky },
+    ),
+  ).rejects.toThrow("US_ERR:fileLocked");
+  expect(await readFile(join(dir, "song.txt"), "utf8")).toBe("new text");
+  const [op] = await listTrash(root);
+  expect(op?.items.map((item) => item.from)).toEqual(["A - T/song.txt"]);
+});
+
+test("restore reports a file that appears mid-restore as blocked", async () => {
+  const { root, dir } = await library();
+  const op = await moveToTrash(root, { reason: "usdbMedia", song }, [
+    join(dir, "song.txt"),
+    join(dir, "audio.mp3"),
+  ]);
+  const { rename } = await import("node:fs/promises");
+  let calls = 0;
+  const racing = async (from: string, to: string) => {
+    if (++calls === 2) {
+      const error = new Error("exists") as NodeJS.ErrnoException;
+      error.code = "EEXIST";
+      throw error;
+    }
+    await placeBack(from, to);
+  };
+  expect(await restoreTrash(root, op.id, { rename, place: racing })).toEqual({
+    restored: 0,
+    blocked: ["A - T/audio.mp3"],
+  });
+  expect(await exists(join(dir, "song.txt"))).toBe(false);
+  expect(await listTrash(root)).toEqual([op]);
+});
+
+test("a top-level folder named like ..X can be trashed and restored", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ultrastar-trash-dots-"));
+  roots.push(root);
+  await mkdir(join(root, "..X"));
+  await writeFile(join(root, "..X", "audio.mp3"), "dots");
+  const op = await moveToTrash(root, { reason: "usdbMedia", song }, [
+    join(root, "..X", "audio.mp3"),
+  ]);
+  expect(op.items[0]?.from).toBe("..X/audio.mp3");
+  expect(await listTrash(root)).toEqual([op]);
+  expect(await restoreTrash(root, op.id)).toEqual({ restored: 1, blocked: [] });
+  expect(await readFile(join(root, "..X", "audio.mp3"), "utf8")).toBe("dots");
+});
+
+const invalidList = async (root: string) =>
+  JSON.parse(await readFile(join(root, TRASH_DIR, "trash.invalid.json"), "utf8"));
+
+test("an op is quarantined once even when the call that found it fails", async () => {
+  const { root } = await library();
+  await mkdir(join(root, TRASH_DIR), { recursive: true });
+  const bad = { id: "..", at: "x", reason: "usdbMedia", song, status: "done", items: [] };
+  await writeFile(join(root, TRASH_DIR, "trash.json"), JSON.stringify([bad]));
+  await expect(restoreTrash(root, "unknown")).rejects.toThrow();
+  await expect(restoreTrash(root, "unknown")).rejects.toThrow();
+  expect(await invalidList(root)).toEqual([bad]);
+});
+
+test("a broken trash.invalid.json is set aside, not overwritten", async () => {
+  const { root } = await library();
+  await mkdir(join(root, TRASH_DIR), { recursive: true });
+  await writeFile(join(root, TRASH_DIR, "trash.invalid.json"), "{ not json");
+  const bad = { id: "", at: "x", reason: "usdbMedia", song, status: "done", items: [] };
+  await writeFile(join(root, TRASH_DIR, "trash.json"), JSON.stringify([bad]));
+  await listTrash(root);
+  expect(await invalidList(root)).toEqual([bad]);
+  const names = await readdir(join(root, TRASH_DIR));
+  const broken = names.filter((name) => name.startsWith("trash.invalid.broken-"));
+  expect(broken).toHaveLength(1);
+  expect(await readFile(join(root, TRASH_DIR, broken[0] ?? ""), "utf8")).toBe("{ not json");
+});
+
+test("a duplicate op id is quarantined and its folder only loses the kept op's files", async () => {
+  const { root } = await library();
+  const id = "shared";
+  await mkdir(join(root, TRASH_DIR, id), { recursive: true });
+  await writeFile(join(root, TRASH_DIR, id, "a.mp3"), "a");
+  await writeFile(join(root, TRASH_DIR, id, "b.mp3"), "b");
+  const op = (name: string) => ({
+    id,
+    at: "2026-12-29T00:00:00.000Z",
+    reason: "usdbMedia",
+    song,
+    status: "done",
+    items: [{ from: `A - T/${name}`, stored: `${TRASH_DIR}/${id}/${name}`, size: 1 }],
+  });
+  await writeFile(join(root, TRASH_DIR, "trash.json"), JSON.stringify([op("a.mp3"), op("b.mp3")]));
+  expect((await listTrash(root)).map((o) => o.items[0]?.from)).toEqual(["A - T/a.mp3"]);
+  expect(await invalidList(root)).toEqual([op("b.mp3")]);
+  await deleteTrash(root, "all");
+  expect(await exists(join(root, TRASH_DIR, id, "a.mp3"))).toBe(false);
+  expect(await readFile(join(root, TRASH_DIR, id, "b.mp3"), "utf8")).toBe("b");
+});
+
+/** Creates a directory link (a junction on Windows); null where links are not permitted. */
+const dirLink = async (target: string, path: string): Promise<boolean> => {
+  try {
+    await symlink(target, path, process.platform === "win32" ? "junction" : "dir");
+    return true;
+  } catch {
+    console.warn("directory links not permitted, skipping link test");
+    return false;
+  }
+};
+
+const outsideFolder = async () => {
+  const outside = await mkdtemp(join(tmpdir(), "ultrastar-trash-outside-"));
+  roots.push(outside);
+  await writeFile(join(outside, "keep.mp3"), "outside");
+  return outside;
+};
+
+test("a linked trash folder is refused", async () => {
+  const { root, dir } = await library();
+  const outside = await outsideFolder();
+  await writeFile(join(outside, "trash.json"), "[]");
+  if (!(await dirLink(outside, join(root, TRASH_DIR)))) return;
+  await expect(
+    moveToTrash(root, { reason: "usdbMedia", song }, [join(dir, "audio.mp3")]),
+  ).rejects.toThrow();
+  await expect(listTrash(root)).rejects.toThrow();
+  await expect(deleteTrash(root, "all")).rejects.toThrow();
+  expect(await readFile(join(dir, "audio.mp3"), "utf8")).toBe("audio-bytes");
+  expect((await readdir(outside)).sort()).toEqual(["keep.mp3", "trash.json"]);
+  expect(await readFile(join(outside, "trash.json"), "utf8")).toBe("[]");
+});
+
+test("a linked op folder is quarantined and never emptied", async () => {
+  const { root } = await library();
+  const outside = await outsideFolder();
+  await mkdir(join(root, TRASH_DIR), { recursive: true });
+  if (!(await dirLink(outside, join(root, TRASH_DIR, "linked")))) return;
+  const op = {
+    id: "linked",
+    at: "2026-12-29T00:00:00.000Z",
+    reason: "usdbMedia",
+    song,
+    status: "done",
+    items: [{ from: "A - T/keep.mp3", stored: `${TRASH_DIR}/linked/keep.mp3`, size: 7 }],
+  };
+  await writeFile(join(root, TRASH_DIR, "trash.json"), JSON.stringify([op]));
+  await restoreTrash(root, "linked").catch(() => {});
+  await deleteTrash(root, "all");
+  expect(await readFile(join(outside, "keep.mp3"), "utf8")).toBe("outside");
+  expect(await exists(join(root, "A - T", "keep.mp3"))).toBe(false);
+  expect(await invalidList(root)).toEqual([op]);
+});
+
+test("restore through a linked song folder is blocked", async () => {
+  const { root, dir } = await library();
+  const outside = await outsideFolder();
+  const op = await moveToTrash(root, { reason: "usdbMedia", song }, [join(dir, "audio.mp3")]);
+  await rm(dir, { recursive: true });
+  if (!(await dirLink(outside, dir))) return;
+  expect(await restoreTrash(root, op.id)).toEqual({ restored: 0, blocked: ["A - T/audio.mp3"] });
+  expect(await readdir(outside)).toEqual(["keep.mp3"]);
+  expect(await listTrash(root)).toEqual([op]);
+});
+
+test("a pending op is not put back through a linked song folder", async () => {
+  const { root, dir } = await library();
+  const outside = await outsideFolder();
+  const id = "crashed";
+  await mkdir(join(root, TRASH_DIR, id), { recursive: true });
+  const { rename } = await import("node:fs/promises");
+  await rename(join(dir, "audio.mp3"), join(root, TRASH_DIR, id, "audio.mp3"));
+  await rm(dir, { recursive: true });
+  if (!(await dirLink(outside, dir))) return;
+  await writeFile(
+    join(root, TRASH_DIR, "trash.json"),
+    JSON.stringify([
+      {
+        id,
+        at: "2026-12-29T00:00:00.000Z",
+        reason: "usdbMedia",
+        song,
+        status: "pending",
+        items: [{ from: "A - T/audio.mp3", stored: `${TRASH_DIR}/${id}/audio.mp3`, size: 11 }],
+      },
+    ]),
+  );
+  const [op] = await listTrash(root);
+  expect(op?.id).toBe(id);
+  expect(await readdir(outside)).toEqual(["keep.mp3"]);
+  expect(await exists(join(root, TRASH_DIR, id, "audio.mp3"))).toBe(true);
+});
+
+test("moveToTrash refuses a file reached through a linked folder", async () => {
+  const { root } = await library();
+  const outside = await outsideFolder();
+  if (!(await dirLink(outside, join(root, "Linked")))) return;
+  await expect(
+    moveToTrash(root, { reason: "usdbMedia", song }, [join(root, "Linked", "keep.mp3")]),
+  ).rejects.toThrow();
+  expect(await readFile(join(outside, "keep.mp3"), "utf8")).toBe("outside");
 });
