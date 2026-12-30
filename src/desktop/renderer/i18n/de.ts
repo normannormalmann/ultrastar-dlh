@@ -498,6 +498,7 @@ export const de = {
     saved: "Gespeichert",
     unsaved: "Ungespeicherte Änderungen",
     discardAndClose: "Verwerfen und schließen",
+    discardQuestion: "Ungespeicherte Noten verwerfen?",
     saveAndClose: "Speichern und schließen",
     keepEditing: "Weiter bearbeiten",
     conflictReload: "Von der Festplatte neu laden",

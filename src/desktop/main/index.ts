@@ -25,6 +25,7 @@ import {
   stems,
   usdbUpdates,
 } from "./ipc.ts";
+import { closeDialogOptions } from "./closeDialog.ts";
 import { clearEditorOpen } from "./editor.ts";
 import { MEDIA_SCHEME, serveMedia } from "./editorMedia.ts";
 import { broadcast, initializeState, loadStartConfig, state } from "./state.ts";
@@ -94,13 +95,10 @@ const createWindow = (): BrowserWindow => {
   });
 
   win.webContents.on("will-prevent-unload", (event) => {
-    const answer = dialog.showMessageBoxSync(win, {
-      type: "question",
-      buttons: ["Weiter bearbeiten", "Verwerfen und schlie\u00dfen"],
-      defaultId: 0,
-      cancelId: 0,
-      message: "Ungespeicherte Noten verwerfen?",
-    });
+    const answer = dialog.showMessageBoxSync(
+      win,
+      closeDialogOptions(state.config?.uiLanguage, app.getLocale()),
+    );
     if (answer === 1) event.preventDefault();
     else quitting = false;
   });

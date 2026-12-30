@@ -480,6 +480,7 @@ export const en: Katalog = {
     saved: "Saved",
     unsaved: "Unsaved changes",
     discardAndClose: "Discard and close",
+    discardQuestion: "Discard unsaved notes?",
     saveAndClose: "Save and close",
     keepEditing: "Keep editing",
     conflictReload: "Reload from disk",
