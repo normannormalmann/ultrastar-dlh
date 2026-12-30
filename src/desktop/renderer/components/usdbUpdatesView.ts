@@ -62,11 +62,15 @@ export const groupRows = (
 /**
  * The summary line's numbers: every checked song is current (nothing open)
  * or listed; `changed` are the listed ones with an update to decide on.
+ * Null while a run is paused: the stored results are not that run's progress,
+ * so their count would contradict the "paused at x of y" line.
  */
 export const summaryOf = (
   rows: readonly UsdbResultRow[],
   current: number,
-): { checked: number; current: number; changed: number; failed: number } => {
+  paused = false,
+): { checked: number; current: number; changed: number; failed: number } | null => {
+  if (paused) return null;
   const failed = rows.filter((row) => groupOf(row) === "failed").length;
   return {
     checked: current + rows.length,

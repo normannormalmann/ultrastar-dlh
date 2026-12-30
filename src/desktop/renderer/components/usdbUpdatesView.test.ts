@@ -119,6 +119,12 @@ describe("groups", () => {
     ];
     expect(summaryOf(rows, 8)).toEqual({ checked: 11, current: 8, changed: 2, failed: 1 });
   });
+
+  test("paused run summary does not double count", () => {
+    // The stored results are not the run's progress: the paused line stands alone.
+    expect(summaryOf([row({ category: "timing" })], 7, true)).toBeNull();
+    expect(summaryOf([], 8, true)).toBeNull();
+  });
 });
 
 describe("scope and keys", () => {

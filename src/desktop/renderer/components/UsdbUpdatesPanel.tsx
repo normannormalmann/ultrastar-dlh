@@ -454,7 +454,11 @@ export const UsdbUpdatesPanel = ({
   const collator = useMemo(() => new Intl.Collator(t.locale), [t.locale]);
   const applied = useMemo(() => openApplied(log), [log]);
   const groups = useMemo(() => groupRows(rows, collator), [rows, collator]);
-  const summary = useMemo(() => summaryOf(rows, current), [rows, current]);
+  const paused = resumable !== null;
+  const summary = useMemo(
+    () => summaryOf(rows, current, paused),
+    [rows, current, paused],
+  );
   const names = useMemo(() => namesByKey(allEntries), [allEntries]);
   const { scope, count } = useMemo(
     () => scopeOf(entries, filtered),
@@ -656,6 +660,7 @@ export const UsdbUpdatesPanel = ({
           {cancelling && <p className="muted">{u.cancelling}</p>}
         </div>
       ) : (
+        summary !== null &&
         summary.checked > 0 && (
           <p className="usdb-summary">
             {u.summary(summary.checked, summary.current, summary.changed)}
@@ -672,7 +677,10 @@ export const UsdbUpdatesPanel = ({
       )}
       {message && <p role="status">{message}</p>}
       {busy && <p role="status">{u.working}</p>}
-      {!running && summary.checked > 0 && rows.length === 0 && (
+      {!running &&
+        summary !== null &&
+        summary.checked > 0 &&
+        rows.length === 0 && (
         <p className="usdb-all-current">
           <CircleCheck size={16} aria-hidden /> {u.allCurrent}
         </p>
