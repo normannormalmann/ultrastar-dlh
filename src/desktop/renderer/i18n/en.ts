@@ -1031,6 +1031,8 @@ export const en: Katalog = {
     },
   },
   errors: {
+    usdbPauseMinutes: (n: number) =>
+      `USDB asks for a break. Please try again in ${n === 1 ? "1 minute" : `${n} minutes`}.`,
     context: {
       erstellen: "Create",
       warnung: "Notice",
@@ -1094,6 +1096,7 @@ export const en: Katalog = {
         "The song has changed since the update, so undo leaves it as it is.",
       editorOpen: "The song is open in the editor. Please close the editor first.",
       stemsRunning: "Please finish or cancel the track separation first.",
+      usdbPause: "USDB asks for a break. Please try again in a few minutes.",
       usdbRequestsFailing:
         "The USDB update check was paused: five requests in a row failed (no connection or USDB unreachable). Earlier results stay; “Resume” checks the affected songs again.",
       downloadsRunning: "Please finish or cancel the downloads first.",

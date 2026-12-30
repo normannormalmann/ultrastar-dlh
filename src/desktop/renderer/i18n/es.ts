@@ -1041,6 +1041,8 @@ export const es: Katalog = {
     },
   },
   errors: {
+    usdbPauseMinutes: (n: number) =>
+      `USDB pide una pausa. Vuelve a intentarlo dentro de ${n === 1 ? "1 minuto" : `${n} minutos`}.`,
     context: {
       erstellen: "Crear",
       warnung: "Aviso",
@@ -1104,6 +1106,7 @@ export const es: Katalog = {
         "La canción ha cambiado desde la actualización, así que deshacer la deja como está.",
       editorOpen: "La canción está abierta en el editor. Cierra primero el editor.",
       stemsRunning: "Termina o cancela primero la separación de pistas.",
+      usdbPause: "USDB pide una pausa. Vuelve a intentarlo dentro de unos minutos.",
       usdbRequestsFailing:
         "La búsqueda de actualizaciones de USDB se ha detenido: cinco solicitudes seguidas fallaron (sin conexión o USDB no disponible). Los resultados anteriores se conservan; «Continuar» vuelve a comprobar las canciones afectadas.",
       downloadsRunning: "Termina o cancela primero las descargas.",

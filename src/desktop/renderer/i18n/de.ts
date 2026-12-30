@@ -1065,6 +1065,9 @@ export const de = {
     } satisfies Record<NoteType, string>,
   },
   errors: {
+    /** usdbPause with its minutes (the detail of the coded error). */
+    usdbPauseMinutes: (n: number) =>
+      `USDB bittet um eine Pause. Bitte in ${n === 1 ? "einer Minute" : `${n} Minuten`} noch einmal versuchen.`,
     context: {
       erstellen: "Erstellen",
       warnung: "Hinweis",
@@ -1131,6 +1134,7 @@ export const de = {
       editorOpen: "Der Song ist im Editor geöffnet. Bitte den Editor zuerst schließen.",
       stemsRunning: "Bitte zuerst das Trennen der Spuren abschließen oder abbrechen.",
       usdbUpdatesRunning: "Bitte zuerst die Suche nach USDB-Updates abschließen oder abbrechen.",
+      usdbPause: "USDB bittet um eine Pause. Bitte in ein paar Minuten noch einmal versuchen.",
       usdbRequestsFailing:
         "Die Suche nach USDB-Updates wurde angehalten: fünf Anfragen hintereinander sind fehlgeschlagen (keine Verbindung oder USDB nicht erreichbar). Bisherige Ergebnisse bleiben; „Fortsetzen“ prüft die betroffenen Songs erneut.",
       downloadsRunning: "Bitte zuerst die Downloads abschließen oder abbrechen.",

@@ -26,7 +26,7 @@ import {
   revisionOf,
   sourceSnapshot,
 } from "../../core/library/usdbUpdates.ts";
-import { errorCodeOf } from "../shared/appErrors.ts";
+import { errorCodeOf, errorDetailOf } from "../shared/appErrors.ts";
 import { createUsdbUpdates, type UsdbUpdatesDeps } from "./usdbUpdates.ts";
 
 const T0 = Date.parse("2026-12-29T10:00:00Z");
@@ -292,26 +292,54 @@ describe("usdbUpdates run", () => {
     const u = make([], new Map());
     let sends = 0;
     const limited = new UsdbHttpError("Search failed: 429 Too Many Requests", 429, 120_000);
-    await expect(
-      u.request(async () => {
+    const first = await u
+      .request(async () => {
         sends += 1;
         throw limited;
-      }),
-    ).rejects.toBe(limited);
+      })
+      .catch((e: unknown) => e);
+    expect(errorCodeOf(first)).toBe("usdbPause");
+    expect(errorDetailOf(first)).toBe("2");
     expect(sends).toBe(1);
     const failedAt = clock;
     let next = 0;
+    await u.request(async () => {
+      next = clock;
+    }).catch(() => {});
+    expect(next).toBe(0);
+    clock += 120_000;
     await u.request(async () => {
       next = clock;
     });
     expect(next - failedAt).toBeGreaterThanOrEqual(120_000);
   });
 
+  test("an interactive request during a pause fails at once and says how long to wait", async () => {
+    const u = make([], new Map());
+    const limited = new UsdbHttpError("Search failed: 429 Too Many Requests", 429, 150_000);
+    await u.request(async () => Promise.reject(limited)).catch(() => {});
+    clock += 20_000;
+    let sends = 0;
+    const error = await u
+      .request(async () => {
+        sends += 1;
+      })
+      .catch((e: unknown) => e);
+    expect(sends).toBe(0);
+    expect(sleeps).toEqual([]);
+    expect(errorCodeOf(error)).toBe("usdbPause");
+    // 130 s left: rounded up to 3 minutes.
+    expect(errorDetailOf(error)).toBe("3");
+  });
+
   test("the doubled interval relaxes back to the base after successes", async () => {
     const u = make([], new Map());
     const busy = Object.assign(new Error("busy"), { status: 503 });
-    for (let i = 0; i < 3; i++)
-      await expect(u.request(async () => Promise.reject(busy))).rejects.toBe(busy);
+    for (let i = 0; i < 3; i++) {
+      await u.request(async () => Promise.reject(busy)).catch(() => {});
+      // Past the pause, so the next request goes out.
+      clock += 60_000;
+    }
     // Three 503s: 1 s -> 8 s; every success halves it, down to 1 s.
     const starts: number[] = [];
     for (let i = 0; i < 5; i++) await u.request(async () => starts.push(clock));
@@ -831,16 +859,37 @@ describe("usdbUpdates manual actions", () => {
     limitNext = true;
     const r = await u.apply([keyOf(a)]);
     expect(r.done).toBe(0);
-    expect(r.failed.map((f) => f.key)).toEqual([keyOf(a)]);
+    expect(r.failed).toEqual([{ key: keyOf(a), code: "usdbPause|2" }]);
     expect(fetches.length).toBe(1);
     expect(applies).toEqual([]);
-    const failedAt = clock;
 
-    limitNext = true;
+    // During the pause the detail fails at once, without asking USDB.
     const error = await u.detail(keyOf(a)).catch((e) => e);
-    expect(errorCodeOf(error)).toBe("usdbSongFailed");
-    expect(fetches.length).toBe(2);
-    expect(fetches[1]!.at - failedAt).toBeGreaterThanOrEqual(120_000);
+    expect(errorCodeOf(error)).toBe("usdbPause");
+    expect(fetches.length).toBe(1);
+    expect(sleeps.filter((ms) => ms >= 60_000)).toEqual([]);
+  });
+
+  test("a manual batch during a pause fails its rows at once", async () => {
+    const limited = new UsdbHttpError("Lyrics request failed: 429 Too Many Requests", 429, 60_000);
+    const a = await addSong(1);
+    const b = await addSong(2);
+    let limit = false;
+    const u = make([a, b], new Map(), {
+      fetchLyrics: async (apiId) => {
+        fetches.push({ apiId, at: clock });
+        if (limit) throw limited;
+        return remoteOf({ genre: "Rock" });
+      },
+    });
+    await u.start({ scope: "all", autoApply: false });
+    fetches = [];
+    sleeps = [];
+    limit = true;
+    const r = await u.apply([keyOf(a), keyOf(b)]);
+    expect(r.failed.map((f) => f.code)).toEqual(["usdbPause|1", "usdbPause|1"]);
+    expect(fetches.length).toBe(1);
+    expect(sleeps.filter((ms) => ms >= 60_000)).toEqual([]);
   });
 
   test("a manual media reload fails on 429 for the links at once", async () => {

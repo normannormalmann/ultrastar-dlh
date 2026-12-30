@@ -18,8 +18,9 @@
 // all of them for a minute, or as long as Retry-After asks, and doubles the
 // interval; every successful request halves it again, down to the base.
 // Run requests retry after the pause; interactive ones (search, preview,
-// manual apply / keep / detail) fail at once, so the UI shows the error
-// instead of hanging.
+// manual apply / keep / detail) fail at once, also when they come while a
+// pause is set, with "usdbPause" and the minutes left, so the UI says how
+// long to wait instead of hanging.
 
 import { randomUUID } from "node:crypto";
 import { readFile, realpath, rm } from "node:fs/promises";
@@ -65,7 +66,12 @@ import { removeVideoGapShift } from "../../core/library/videoGapShift.ts";
 import { writeJson } from "../../core/storage/atomicFile.ts";
 import { samePath } from "../../core/storage/fsUtil.ts";
 import { locateSongDir } from "../../core/storage/paths.ts";
-import { type AppErrorCode, CodedError, errorCodeOf } from "../shared/appErrors.ts";
+import {
+  type AppErrorCode,
+  CodedError,
+  errorCodeOf,
+  errorDetailOf,
+} from "../shared/appErrors.ts";
 import { createCoalescer, systemTimers } from "../shared/coalescer.ts";
 import type {
   EventChannel,
@@ -201,8 +207,15 @@ const isRunFile = (v: unknown): v is RunFile => {
 const sameScope = (a: RunState["scope"], b: RunState["scope"]): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
-const codeOf = (error: unknown): string =>
-  errorCodeOf(error) ?? "usdbSongFailed";
+/**
+ * A failure as a batch row's code. The USDB pause keeps its minutes:
+ * "usdbPause|3" (codeText in the renderer reads it).
+ */
+const codeOf = (error: unknown): string => {
+  const code = errorCodeOf(error) ?? "usdbSongFailed";
+  const detail = code === "usdbPause" ? errorDetailOf(error) : null;
+  return detail ? `${code}|${detail}` : code;
+};
 
 /** The new ARTIST/TITLE an update brings, for the library entry. */
 const entryChangeOf = (
@@ -288,10 +301,18 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       });
     });
 
+  /** An interactive request while USDB asked for a pause: the minutes left, rounded up. */
+  const pauseError = (): CodedError =>
+    new CodedError(
+      "usdbPause",
+      String(Math.max(1, Math.ceil((holdUntil - nowMs()) / 60_000))),
+    );
+
   /**
    * Runs `request` in its slot on the shared clock. A 429/503 sets the
    * pause for everyone; with `retry` the same request goes out again after
-   * it, otherwise the error is rethrown.
+   * it. Without `retry` (interactive) a 429/503, or a pause already set,
+   * fails at once with "usdbPause".
    */
   const throttled = async <T>(
     request: () => Promise<T>,
@@ -300,6 +321,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   ): Promise<T> => {
     for (;;) {
       const mine = turn.then(async () => {
+        if (!retry && holdUntil > nowMs()) throw pauseError();
         const wait = Math.max(lastStart + interval, holdUntil) - nowMs();
         if (wait > 0) await pause(wait, signal);
         if (signal?.aborted) throw new Cancelled();
@@ -321,7 +343,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         );
         holdUntil = nowMs() + pauseMs;
         interval = Math.min(interval * 2, MAX_INTERVAL_MS);
-        if (!retry) throw error;
+        if (!retry) throw pauseError();
       }
     }
   };
@@ -1261,8 +1283,8 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
      * same clock: browsing and a background run together stay within the
      * rate. The queue is first come, first served and the run has at most
      * one request waiting, so a search waits at most two intervals (the
-     * run's slot and its own; longer only while USDB asked for a pause).
-     * A 429/503 is not retried here: it sets the shared pause and rejects.
+     * run's slot and its own). A 429/503 is not retried here: it sets the
+     * shared pause and rejects, as does every request while it lasts.
      */
     request: <T>(send: () => Promise<T>): Promise<T> =>
       throttled(send, undefined, false),
