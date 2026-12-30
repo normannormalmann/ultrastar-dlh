@@ -886,7 +886,7 @@ export const es: Katalog = {
     noBase:
       "No hay versión base guardada: la canción se descargó antes de que la aplicación la guardara.",
     localVersion: "Mi versión local",
-    proposedVersion: "Propuesta: el archivo tras aplicar",
+    proposedVersion: "Propuesta: el archivo tras aceptar",
     log: {
       hint: "Deshacer restaura el archivo de la canción antiguo y los medios sustituidos desde la papelera, solo si la canción no ha cambiado desde entonces.",
       auto: "automática",
@@ -897,7 +897,7 @@ export const es: Katalog = {
         n === 1
           ? "¿Deshacer de verdad 1 actualización?"
           : `¿Deshacer de verdad ${n.toLocaleString(LOCALE)} actualizaciones?`,
-      at: (date) => `aplicada ${date}`,
+      at: (date) => `aceptada ${date}`,
     },
     text: {
       usdbDid: (list) => `USDB ha ${list}.`,
@@ -1098,7 +1098,7 @@ export const es: Katalog = {
       usdbRollbackIncomplete:
         "No se pudo deshacer la actualización por completo. Los archivos anteriores están en la papelera de la aplicación; la actualización se completará en el próximo inicio.",
       usdbMediaShared:
-        "Otro archivo de canción en la misma carpeta (por ejemplo, un dueto) usa el audio, el vídeo o las pistas de esta canción, así que no se vuelven a descargar vídeo ni sonido. Aplica solo el texto o divide antes la carpeta.",
+        "Otro archivo de canción en la misma carpeta (por ejemplo, un dueto) usa el audio, el vídeo o las pistas de esta canción, así que no se vuelven a descargar vídeo ni sonido. Acepta solo el texto o divide antes la carpeta.",
       usdbRemoteUnreadable: "La versión de USDB de esta canción está dañada y no se puede leer.",
       usdbSongFailed: "Se produjo un error con esta canción.",
       usdbSongUnavailable: "No se puede acceder a la carpeta de la canción en este momento.",
@@ -1198,6 +1198,7 @@ export const es: Katalog = {
     ],
     again: "Ver el recorrido otra vez",
     showNews: "Ver novedades",
+    saveFirst: "Guarda primero tus cambios de arriba.",
   },
   whatsNew: {
     title: (v: string) => `Novedades de la versión ${v}`,
@@ -1208,7 +1209,7 @@ export const es: Katalog = {
         points: [
           "Actualizaciones de USDB: Revisar biblioteca compara tus canciones con USDB y ordena lo que hay que hacer.",
           "Papelera: todo lo que la app sustituye o borra se puede recuperar.",
-          "Aceptar automáticamente (Ajustes): la app aplica sola las correcciones pequeñas y claras.",
+          "Aceptar automáticamente (Ajustes): la app acepta sola las correcciones pequeñas y claras.",
           "Desfase de vídeo: las canciones en las que imagen y sonido van desfasados se pueden corregir.",
           "Los archivos de canción ya pueden llamarse como quieras.",
         ],
@@ -1223,7 +1224,7 @@ export const es: Katalog = {
           },
           {
             title: "Aceptar automáticamente",
-            text: "Si lo activas, la app aplica sola las correcciones pequeñas y claras. También se pueden deshacer.",
+            text: "Si lo activas, la app acepta sola las correcciones pequeñas y claras. También se pueden deshacer.",
           },
         ],
       },

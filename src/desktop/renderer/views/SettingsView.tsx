@@ -31,6 +31,7 @@ import {
 } from "../i18n/index.tsx";
 import { COFFEE_URL, GITHUB_URL } from "../supportPrompt.ts";
 import { saveAutoApply, useAutoApply } from "../usdbAutoApply.ts";
+import { formFromConfig, settingsFormDirty } from "./settingsForm.ts";
 
 const BROWSERS = [
   "edge",
@@ -121,21 +122,27 @@ export const SettingsView: FC<{
   const sprache = useSprache();
   // Owned by the library section; never a local copy that could go stale.
   const downloadDir = initialConfig?.downloadDir ?? "";
-  const [browser, setBrowser] = useState(initialConfig?.browser ?? "edge");
-  const [genreProvider, setGenreProvider] = useState(
-    initialConfig?.genreProvider ?? "deezer",
-  );
-  const [lastfmApiKey, setLastfmApiKey] = useState(
-    initialConfig?.lastfmApiKey ?? "",
-  );
-  const [folderLayout, setFolderLayout] = useState(
-    initialConfig?.folderLayout ?? "flat",
-  );
+  const [startForm] = useState(() => formFromConfig(initialConfig));
+  const [browser, setBrowser] = useState(startForm.browser);
+  const [genreProvider, setGenreProvider] = useState(startForm.genreProvider);
+  const [lastfmApiKey, setLastfmApiKey] = useState(startForm.lastfmApiKey);
+  const [folderLayout, setFolderLayout] = useState(startForm.folderLayout);
   const [downloadConcurrency, setDownloadConcurrency] = useState(
-    initialConfig?.downloadConcurrency ?? 3,
+    startForm.downloadConcurrency,
   );
-  const [videoQuality, setVideoQuality] = useState(
-    initialConfig?.videoQuality ?? "1080",
+  const [videoQuality, setVideoQuality] = useState(startForm.videoQuality);
+  // The tour switches views and so unmounts this form: unsaved edits would
+  // be lost without a word, so the tour waits until they are saved.
+  const unsaved = settingsFormDirty(
+    {
+      browser,
+      genreProvider,
+      lastfmApiKey,
+      folderLayout,
+      downloadConcurrency,
+      videoQuality,
+    },
+    initialConfig,
   );
   const [saved, setSaved] = useState(false);
   const [binaries, setBinaries] = useState<BinariesStatus | null>(null);
@@ -574,14 +581,27 @@ export const SettingsView: FC<{
         <div className="error-banner">{update.message}</div>
       )}
       <div className="row" style={{ marginTop: 8 }}>
-        <button className="btn" type="button" onClick={onTour}>
+        <button
+          className="btn"
+          type="button"
+          data-return-focus="tour-again"
+          disabled={unsaved}
+          onClick={onTour}
+        >
           <MapIcon size={16} /> {t.tour.again}
         </button>
         {onNews && (
-          <button className="btn" type="button" onClick={onNews}>
+          <button
+            className="btn"
+            type="button"
+            data-return-focus="show-news"
+            disabled={unsaved}
+            onClick={onNews}
+          >
             <Sparkles size={16} /> {t.tour.showNews}
           </button>
         )}
+        {unsaved && <span className="muted">{t.tour.saveFirst}</span>}
       </div>
 
       <h3 style={{ marginTop: 28 }}>{t.settings.supportProject}</h3>

@@ -1188,6 +1188,7 @@ export const en: Katalog = {
     ],
     again: "Take the tour again",
     showNews: "Show what's new",
+    saveFirst: "Save your changes above first.",
   },
   whatsNew: {
     title: (v: string) => `New in ${v}`,

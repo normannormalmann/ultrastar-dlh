@@ -1232,6 +1232,7 @@ export const de = {
     ],
     again: "Tour noch einmal ansehen",
     showNews: "Neuigkeiten anzeigen",
+    saveFirst: "Speichere zuerst deine Änderungen oben.",
   },
   whatsNew: {
     title: (v: string) => `Neu in ${v}`,
