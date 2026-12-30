@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { listTrash, moveToTrash } from "../../core/library/trash.ts";
 import { fixVideoGap } from "../../core/library/videoGapFix.ts";
-import { errorCodeOf } from "../shared/appErrors.ts";
+import { CodedError, errorCodeOf } from "../shared/appErrors.ts";
+import type { UsdbBatchResult } from "../shared/ipcContract.ts";
 import { codeTrashError, createTrashIpc } from "./trashIpc.ts";
 
 const dirs: string[] = [];
@@ -117,4 +118,92 @@ test("raw errnos of a whole trash call become codes", () => {
   expect(errorCodeOf(codeTrashError(errno("EPERM")))).toBe("fileLocked");
   const other = errno("EIO");
   expect(codeTrashError(other)).toBe(other);
+});
+
+/** setup() with a fake USDB module: both ops belong to one open apply. */
+const withUsdb = async (undo: () => Promise<UsdbBatchResult>) => {
+  const s = await setup();
+  const calls: unknown[] = [];
+  const ipc = createTrashIpc({
+    onlineRoots: () => [{ id: "r1", path: s.root }],
+    changed: () => {},
+    usdb: {
+      appliedOf: async (rootId, opId) =>
+        rootId === "r1" && [s.text.id, s.media.id].includes(opId)
+          ? { key: "k1", opIds: [s.text.id, s.media.id] }
+          : null,
+      undo: async (key) => {
+        calls.push(["undo", key]);
+        return undo();
+      },
+      settle: async (key, textBack) => {
+        calls.push(["settle", key, textBack]);
+      },
+    },
+  });
+  return { ...s, ipc, calls };
+};
+
+test("restoring an op of an open USDB apply undoes that apply", async () => {
+  const { ipc, text, media, calls } = await withUsdb(async () => ({
+    done: 1,
+    reclassified: 0,
+    failed: [],
+  }));
+  const results = await ipc.restore("r1", [text.id, media.id]);
+  expect(calls).toEqual([["undo", "k1"]]);
+  expect(results).toEqual([
+    { opId: text.id, restored: 1, blocked: [] },
+    { opId: media.id, restored: 1, blocked: [] },
+  ]);
+});
+
+test("an apply the undo refuses is restored plainly and settled", async () => {
+  const { ipc, dir, text, calls } = await withUsdb(async () => ({
+    done: 0,
+    reclassified: 0,
+    failed: [{ key: "k1", code: "usdbUndoChangedSince" }],
+  }));
+  // song.txt is gone, so the plain restore can put the old one back.
+  const [result] = await ipc.restore("r1", [text.id]);
+  expect(result).toEqual({ opId: text.id, restored: 1, blocked: [] });
+  expect(await readFile(join(dir, "song.txt"), "utf8")).toContain("#ARTIST:A");
+  expect(calls).toEqual([["undo", "k1"], ["settle", "k1", true]]);
+});
+
+test("an apply neither the undo nor a plain restore can put back reports the undo's code", async () => {
+  const { ipc, dir, text, calls } = await withUsdb(async () => ({
+    done: 0,
+    reclassified: 0,
+    failed: [{ key: "k1", code: "usdbUndoChangedSince" }],
+  }));
+  await writeFile(join(dir, "song.txt"), "edited");
+  const [result] = await ipc.restore("r1", [text.id]);
+  expect(result).toEqual({
+    opId: text.id,
+    restored: 0,
+    blocked: ["A - T/song.txt"],
+    error: "usdbUndoChangedSince",
+  });
+  expect(calls).toEqual([["undo", "k1"]]);
+});
+
+test("an undo refused for other work or an open editor restores nothing", async () => {
+  for (const undo of [
+    async (): Promise<UsdbBatchResult> => {
+      throw new CodedError("stemsRunning");
+    },
+    async (): Promise<UsdbBatchResult> => ({
+      done: 0,
+      reclassified: 0,
+      failed: [{ key: "k1", code: "editorOpen" }],
+    }),
+  ]) {
+    const { ipc, dir, text, calls } = await withUsdb(undo);
+    const [result] = await ipc.restore("r1", [text.id]);
+    expect(result?.restored).toBe(0);
+    expect(["stemsRunning", "editorOpen"]).toContain(result?.error ?? "");
+    expect(calls).toEqual([["undo", "k1"]]);
+    expect(await readFile(join(dir, "song.txt")).catch(() => null)).toBeNull();
+  }
 });

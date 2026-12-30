@@ -912,8 +912,19 @@ export const undoUsdbApply = (
       await putClearedBack();
       throw error;
     }
-    const baselinePath = join(songDir, USDB_SOURCE_FILE);
-    if (entry.baselineBefore === null) await rm(baselinePath, { force: true });
-    else await atomicWrite(baselinePath, entry.baselineBefore);
+    await restoreUsdbBaseline(songDir, entry.baselineBefore);
     return "undone";
   });
+
+/**
+ * Puts the baseline of a song back to its state before an apply
+ * (`baselineBefore` of the applied entry; null: there was none).
+ */
+export const restoreUsdbBaseline = async (
+  songDir: string,
+  baselineBefore: string | null,
+): Promise<void> => {
+  const baselinePath = join(songDir, USDB_SOURCE_FILE);
+  if (baselineBefore === null) await rm(baselinePath, { force: true });
+  else await atomicWrite(baselinePath, baselineBefore);
+};

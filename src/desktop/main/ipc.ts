@@ -463,6 +463,11 @@ const videoGapFix = createVideoGapFix({
 const trash = createTrashIpc({
   onlineRoots: () => state.onlineRootList,
   changed: trashChanged,
+  usdb: {
+    appliedOf: (rootId, opId) => usdbUpdates().appliedOfTrashOp(rootId, opId),
+    undo: (key) => usdbUpdates().undo(key),
+    settle: (key, textBack) => usdbUpdates().settleRestored(key, textBack),
+  },
 });
 
 // biome-ignore lint/suspicious/noExplicitAny: central IPC boundary, types are per-channel in the contract

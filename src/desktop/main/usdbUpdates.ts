@@ -32,6 +32,7 @@ import {
   type ApplyRequest,
   type ApplyResult,
   type RecoveredEntry,
+  restoreUsdbBaseline,
   undoUsdbApply,
 } from "../../core/library/usdbApply.ts";
 import {
@@ -1130,18 +1131,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         const outcome = await (deps.undo ?? undoUsdbApply)(where.root, where.songDir, a);
         if (outcome === "changedSince")
           throw new CodedError("usdbUndoChangedSince");
-        await appendApplied(deps.files.applied, {
-          ...a,
-          undoneAt: now().toISOString(),
-        });
-        const r = results.get(a.key);
-        if (r)
-          await appendResult(deps.files.results, {
-            ...r,
-            checkedAt: UNDONE_AT,
-          });
-        const revert = r?.facts ? entryRevertOf(r.facts, e) : null;
-        if (revert) await deps.onEntryChanged(e.songDir, revert);
+        await markUndone(a, results.get(a.key), e);
         out.done += 1;
       } catch (error) {
         out.failed.push({ key: a.key, code: codeOf(error) });
@@ -1149,6 +1139,68 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     }
     if (out.done > 0) changedNow();
     return out;
+  };
+
+  /**
+   * The bookkeeping of an undone apply: the applied entry is closed, the
+   * result row dated back (listed as open, due for the next check) and the
+   * library entry gets its ARTIST/TITLE back.
+   */
+  const markUndone = async (
+    a: UsdbAppliedEntry,
+    r: UsdbResult | undefined,
+    e: PlacedEntry | undefined,
+  ): Promise<void> => {
+    await appendApplied(deps.files.applied, {
+      ...a,
+      undoneAt: now().toISOString(),
+    });
+    if (r)
+      await appendResult(deps.files.results, {
+        ...r,
+        checkedAt: UNDONE_AT,
+      });
+    const revert = r?.facts && e ? entryRevertOf(r.facts, e) : null;
+    if (revert && e) await deps.onEntryChanged(e.songDir, revert);
+  };
+
+  /**
+   * The open apply a trash operation belongs to (its result key and every
+   * op it put into the trash), or null: restoring such an op from the trash
+   * is that apply's undo (trashIpc.ts).
+   */
+  const appliedOfTrashOp = async (
+    rootId: string,
+    opId: string,
+  ): Promise<{ key: UsdbResultKey; opIds: string[] } | null> => {
+    const a = openAppliedEntries(await loadApplied(deps.files.applied)).find(
+      (x) => x.rootId === rootId && x.trashOpIds.includes(opId),
+    );
+    return a ? { key: a.key, opIds: [...a.trashOpIds] } : null;
+  };
+
+  /**
+   * The trash put files of an open apply back by plain restore (the undo
+   * could not run, e.g. the song file was gone): the apply counts as
+   * undone. With its old song file back (`textBack`) the baseline returns
+   * to its state before the apply as well, so the next check offers the
+   * update again.
+   */
+  const settleRestored = async (
+    key: UsdbResultKey,
+    textBack: boolean,
+  ): Promise<void> => {
+    const a = openAppliedEntries(await loadApplied(deps.files.applied)).find(
+      (x) => x.key === key,
+    );
+    if (!a) return;
+    const e = entriesByKey().get(key);
+    if (textBack && e) {
+      const where = await locate(e);
+      if (where) await restoreUsdbBaseline(where.songDir, a.baselineBefore);
+    }
+    await markUndone(a, (await loadResults(deps.files.results)).get(key), e);
+    changedNow();
   };
 
   /**
@@ -1220,6 +1272,8 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     apply,
     keepLocal,
     undo,
+    appliedOfTrashOp,
+    settleRestored,
     logRecovered,
     shutdown,
   };

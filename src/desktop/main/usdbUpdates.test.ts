@@ -1382,3 +1382,48 @@ describe("usdbUpdates panel data", () => {
     });
   });
 });
+
+describe("usdbUpdates trash restore", () => {
+  /** An applied ARTIST change whose apply put op1 into the trash. */
+  const appliedSong = async (over: Partial<UsdbUpdatesDeps> = {}) => {
+    const changes: unknown[] = [];
+    const a = await withBase(await addSong(1));
+    const u = make([a], new Map([[1, remoteOf({ artist: "New Artist" })]]), {
+      apply: okApply({ baselineBefore: '{"old":true}' }),
+      onEntryChanged: (songDir, change) => {
+        changes.push({ songDir, change });
+      },
+      ...over,
+    });
+    await u.start({ scope: "all", autoApply: false });
+    expect((await u.apply([keyOf(a)])).done).toBe(1);
+    a.artist = "New Artist";
+    changes.length = 0;
+    return { a, u, changes };
+  };
+
+  test("an op of an open apply names that apply", async () => {
+    const { a, u } = await appliedSong();
+    expect(await u.appliedOfTrashOp("r1", "op1")).toEqual({ key: keyOf(a), opIds: ["op1"] });
+    expect(await u.appliedOfTrashOp("r2", "op1")).toBeNull();
+    expect(await u.appliedOfTrashOp("r1", "other")).toBeNull();
+  });
+
+  test("an apply the trash put back by itself counts as undone", async () => {
+    const { a, u, changes } = await appliedSong();
+    await u.settleRestored(keyOf(a), true);
+    expect((await loadApplied(files().applied)).at(-1)?.undoneAt).toBeDefined();
+    expect(await u.appliedOfTrashOp("r1", "op1")).toBeNull();
+    expect((await u.list()).rows.map((r) => r.key)).toEqual([keyOf(a)]);
+    expect(await readFile(join(a.songDir, "usdbSource.json"), "utf8")).toBe('{"old":true}');
+    expect(changes).toEqual([{ songDir: a.songDir, change: { artist: "Artist" } }]);
+  });
+
+  test("without the old song file back the baseline stays", async () => {
+    const { a, u } = await appliedSong();
+    const before = await readFile(join(a.songDir, "usdbSource.json"), "utf8");
+    await u.settleRestored(keyOf(a), false);
+    expect((await loadApplied(files().applied)).at(-1)?.undoneAt).toBeDefined();
+    expect(await readFile(join(a.songDir, "usdbSource.json"), "utf8")).toBe(before);
+  });
+});
