@@ -165,10 +165,12 @@ const Shell: FC<{
       );
   };
   const endTour = useCallback(() => {
-    if (tour?.kind === "basic")
-      void window.ultrastar.onboardingSeen("tour").catch(() => {});
+    // Close first: a failed save (e.g. a broken config.json) must not keep
+    // the tour on screen.
     setTour(null);
     setView(viewBeforeTour.current);
+    if (tour?.kind === "basic")
+      void window.ultrastar.onboardingSeen("tour").catch(() => {});
   }, [tour]);
 
   return (
