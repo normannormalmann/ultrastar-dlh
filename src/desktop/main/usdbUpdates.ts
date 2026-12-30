@@ -71,6 +71,7 @@ import type {
   EventPayloads,
   UsdbBatchResult,
   UsdbResultList,
+  UsdbResumableRun,
   UsdbResultRow,
   UsdbUpdatesProgress,
 } from "../shared/ipcContract.ts";
@@ -913,7 +914,19 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       const row: UsdbResult = undone ? { ...r, outcome: "classified" } : r;
       rows.push(e ? { ...row, songDir: e.songDir } : row);
     }
-    return { rows, current };
+    return { rows, current, resumable: await resumableRun() };
+  };
+
+  /** A finished run leaves no files, so a saved one was stopped early. */
+  const resumableRun = async (): Promise<UsdbResumableRun | null> => {
+    if (active) return null;
+    const saved = await loadRunState();
+    if (!saved || saved.position >= saved.keys.length) return null;
+    return {
+      request: { scope: saved.scope, recheck: saved.recheck },
+      done: saved.position,
+      total: saved.keys.length,
+    };
   };
 
   const applied = (): Promise<UsdbAppliedEntry[]> =>

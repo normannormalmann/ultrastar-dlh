@@ -512,6 +512,15 @@ export type UsdbResultList = {
   rows: UsdbResultRow[];
   /** Checked songs with nothing open: unchanged, settled or taken over. */
   current: number;
+  /** A cancelled or interrupted run that can be continued; null while one runs. */
+  resumable: UsdbResumableRun | null;
+};
+
+/** The saved run: what to start it with, and how far it came. */
+export type UsdbResumableRun = {
+  request: Pick<UsdbUpdatesStartRequest, "scope" | "recheck">;
+  done: number;
+  total: number;
 };
 
 /** What a manual apply, keep-local or undo over several songs did. */

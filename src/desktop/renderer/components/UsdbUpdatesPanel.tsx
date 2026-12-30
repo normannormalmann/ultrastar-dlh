@@ -29,8 +29,8 @@ import { createCoalescer, systemTimers } from "../../shared/coalescer.ts";
 import type {
   UsdbBatchResult,
   UsdbResultRow,
+  UsdbResumableRun,
   UsdbUpdateDetail,
-  UsdbUpdatesProgress,
   UsdbUpdatesStartRequest,
 } from "../../shared/ipcContract.ts";
 import { codeText, thrownErrorText } from "../errorText.ts";
@@ -365,13 +365,9 @@ export const UsdbUpdatesPanel = ({
   const [recentToo, setRecentToo] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [confirmUndoAll, setConfirmUndoAll] = useState(false);
-  const [resumable, setResumable] = useState<{
-    request: UsdbUpdatesStartRequest;
-    done: number;
-    total: number;
-  } | null>(null);
-  const lastRequest = useRef<UsdbUpdatesStartRequest | null>(null);
-  const lastProgress = useRef<UsdbUpdatesProgress | null>(null);
+  // Main keeps the run's position, so the button survives a reload.
+  const [resumable, setResumable] = useState<UsdbResumableRun | null>(null);
+  const wasRunning = useRef(false);
   const reloadSeq = useRef(0);
 
   const reload = useCallback(async () => {
@@ -385,6 +381,7 @@ export const UsdbUpdatesPanel = ({
       if (seq !== reloadSeq.current) return;
       setRows(listed.rows);
       setCurrent(listed.current);
+      setResumable(listed.resumable);
       setLog(applied);
     } catch (e) {
       if (seq === reloadSeq.current) setError(thrownErrorText(t, e));
@@ -439,25 +436,18 @@ export const UsdbUpdatesPanel = ({
     [t],
   );
 
-  // The run ended: remember where, so it can be resumed from here.
+  // The run ended: show the final state, with where it can be resumed.
   useEffect(() => {
     if (progress) {
-      lastProgress.current = progress;
+      wasRunning.current = true;
       return;
     }
     setCancelling(false);
-    const last = lastProgress.current;
-    lastProgress.current = null;
-    if (!last) return;
-    // The final state at once, not after the coalescing interval.
+    if (!wasRunning.current) return;
+    wasRunning.current = false;
+    // At once, not after the coalescing interval.
     coalescer.cancel();
     reloadIfVisible();
-    if (last.done < last.total && lastRequest.current)
-      setResumable({
-        request: lastRequest.current,
-        done: last.done,
-        total: last.total,
-      });
   }, [progress, coalescer, reloadIfVisible]);
 
   const collator = useMemo(() => new Intl.Collator(t.locale), [t.locale]);
@@ -476,13 +466,16 @@ export const UsdbUpdatesPanel = ({
   };
 
   const start = (request: UsdbUpdatesStartRequest): void => {
-    lastRequest.current = request;
     setResumable(null);
     setLoginRequired(false);
     setError("");
     setMessage(null);
     // Resolves only when the run has ended; progress comes as events.
-    window.ultrastar.usdbUpdatesStart(request).catch(fail);
+    window.ultrastar.usdbUpdatesStart(request).catch((e) => {
+      fail(e);
+      // A refused start leaves the saved run as it was.
+      void reload();
+    });
   };
 
   const cancel = (): void => {

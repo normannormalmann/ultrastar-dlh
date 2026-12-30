@@ -343,6 +343,31 @@ describe("usdbUpdates run", () => {
     await expect(readFile(files().runPosition, "utf8")).rejects.toThrow();
   });
 
+  test("list() tells where an interrupted run stopped, also after a restart", async () => {
+    const songs = [await addSong(1), await addSong(2), await addSong(3)];
+    const remotes = new Map(songs.map((s) => [s.apiId, remoteOf()]));
+    let u: ReturnType<typeof make>;
+    let whileRunning: unknown = "unset";
+    u = make(songs, remotes, {
+      fetchLyrics: async (apiId) => {
+        if (apiId === 2) {
+          whileRunning = (await u.list()).resumable;
+          u.cancel();
+        }
+        return remoteOf();
+      },
+    });
+    expect((await u.list()).resumable).toBeNull();
+    await u.start({ scope: "all", autoApply: true, recheck: true });
+    expect(whileRunning).toBeNull();
+    const expected = { request: { scope: "all", recheck: true }, done: 2, total: 3 };
+    expect((await u.list()).resumable).toEqual(expected as never);
+    const restarted = make(songs, remotes);
+    expect((await restarted.list()).resumable).toEqual(expected as never);
+    await restarted.start({ scope: "all", autoApply: true, recheck: true });
+    expect((await restarted.list()).resumable).toBeNull();
+  });
+
   test("the key list is written once per run, the position after every song", async () => {
     const songs = [await addSong(1), await addSong(2), await addSong(3), await addSong(4)];
     let u: ReturnType<typeof make>;
@@ -1134,7 +1159,7 @@ describe("usdbUpdates pre-release fixes", () => {
     expect(await resultOf(a)).toMatchObject({ outcome: "resolved", category: "gridOnly" });
     const base = JSON.parse(await readFile(join(a.songDir, "usdbSource.json"), "utf8"));
     expect(base.remoteRevision).toBe(remoteRevision(finerRemote()));
-    expect(await u.list()).toEqual({ rows: [], current: 1 });
+    expect(await u.list()).toEqual({ rows: [], current: 1, resumable: null });
     const last = events.filter((e) => e.channel === "event:usdbUpdatesProgress").at(-2);
     expect(last?.payload).toMatchObject({ autoApplied: 0, needsReview: 0, errors: 0 });
   });
@@ -1308,7 +1333,7 @@ describe("usdbUpdates panel data", () => {
       undo: async () => "undone",
     });
     await u.start({ scope: "all", autoApply: true });
-    expect(await u.list()).toEqual({ rows: [], current: 1 });
+    expect(await u.list()).toEqual({ rows: [], current: 1, resumable: null });
     expect((await u.undo(keyOf(a))).done).toBe(1);
     const listed = await u.list();
     expect(listed.current).toBe(0);
