@@ -36,7 +36,7 @@ import type {
 import { codeText, thrownErrorText } from "../errorText.ts";
 import { useIpcEvent } from "../hooks.ts";
 import { useT } from "../i18n/index.tsx";
-import { notifySongFilesRestored } from "../libraryChanges.ts";
+import { notifySongFilesChanged } from "../libraryChanges.ts";
 import { useAutoApply } from "../usdbAutoApply.ts";
 import { rowHint, rowSentence } from "./usdbUpdateText.ts";
 import {
@@ -522,11 +522,13 @@ export const UsdbUpdatesPanel = ({
   };
 
   const applyKeys = (keys: string[], reloadMedia = false) =>
-    void runBatch(keys, () =>
-      reloadMedia
+    void runBatch(keys, async () => {
+      const result = await (reloadMedia
         ? window.ultrastar.usdbUpdatesApplyWithMedia(keys)
-        : window.ultrastar.usdbUpdatesApply(keys),
-    );
+        : window.ultrastar.usdbUpdatesApply(keys));
+      if (result.done > 0) notifySongFilesChanged();
+      return result;
+    });
   const keepKeys = (keys: string[]) =>
     void runBatch(keys, () => window.ultrastar.usdbUpdatesKeepLocal(keys));
   const undo = (target: string | "all") =>
@@ -534,7 +536,7 @@ export const UsdbUpdatesPanel = ({
       target === "all" ? applied.map((a) => a.key) : [target],
       async () => {
         const result = await window.ultrastar.usdbUpdatesUndo(target);
-        if (result.done > 0) notifySongFilesRestored();
+        if (result.done > 0) notifySongFilesChanged();
         return result;
       },
     );

@@ -620,6 +620,8 @@ export const es: Katalog = {
     label: "Revisión de la biblioteca",
     inspect: "Comprobar validez y duplicados",
     inspecting: "Revisando la biblioteca …",
+    stale: "Estos resultados ya no están actualizados.",
+    inspectAgain: "Volver a revisar",
     intro:
       "Encuentra archivos de canciones dañados, medios que faltan y entradas duplicadas, y ofrece lo que se puede corregir automáticamente.",
     summary: (scanned, issues, duplicates) =>

@@ -635,6 +635,8 @@ export const de = {
     label: "Bibliotheksprüfung",
     inspect: "Gültigkeit & Duplikate prüfen",
     inspecting: "Bibliothek wird geprüft …",
+    stale: "Die Ergebnisse sind nicht mehr aktuell.",
+    inspectAgain: "Erneut prüfen",
     intro:
       "Findet kaputte Songdateien, fehlende Medien und doppelte Einträge und bietet an, was sich automatisch beheben lässt.",
     summary: (scanned: number, issues: number, duplicates: number) =>

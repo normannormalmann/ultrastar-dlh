@@ -7,7 +7,7 @@ import {
   Timer,
   Wrench,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type {
   LibraryIssue,
   LibraryReport,
@@ -16,7 +16,7 @@ import type {
 import type { VideoGapFixResult } from "../../shared/ipcContract.ts";
 import { thrownErrorText } from "../errorText.ts";
 import { type Katalog, useT } from "../i18n/index.tsx";
-import { onSongFilesRestored } from "../libraryChanges.ts";
+import { onSongFilesChanged } from "../libraryChanges.ts";
 import { useIpcEvent } from "../hooks.ts";
 import { cleanableSurplus } from "../views/libraryView.ts";
 import { useOpenEditor } from "./editor/openEditor.ts";
@@ -473,7 +473,7 @@ const SongDuplicates = ({
   );
 };
 
-export const LibraryTools = ({ visible }: { visible: boolean }) => {
+export const LibraryTools = () => {
   const t = useT();
   const [report, setReport] = useState<LibraryReport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -494,12 +494,28 @@ export const LibraryTools = ({ visible }: { visible: boolean }) => {
   // Also true when the run was started before the view was left.
   const inspecting = useIpcEvent("event:inspectProgress", null) !== null;
 
+  // Changed song files (trash restore, USDB apply or undo) make the report
+  // stale. It stays shown with a hint; checking again is the user's call,
+  // a full check of a large library takes long.
+  const [stale, setStale] = useState(false);
+  useEffect(() => onSongFilesChanged(() => setStale(true)), []);
+  // The background USDB run applies updates by itself.
+  const autoApplied =
+    useIpcEvent("event:usdbUpdatesProgress", null)?.autoApplied ?? 0;
+  useEffect(() => {
+    if (autoApplied > 0) setStale(true);
+  }, [autoApplied]);
+  /** A fix at work: its status line must not be cleared by a new check. */
+  const working = fixing || fixingVideoGap || redownloading || forgetting;
+
   const inspect = async () => {
     setBusy(true);
     setError("");
-    setCleaned(null);
+    // A change during the check may be missing from its report.
+    setStale(false);
     try {
       setReport(await window.ultrastar.libraryInspect());
+      setCleaned(null);
       setFixResult(null);
       setRedownloadResult(null);
       setVideoGapResult(null);
@@ -510,16 +526,6 @@ export const LibraryTools = ({ visible }: { visible: boolean }) => {
       setBusy(false);
     }
   };
-  // Restored song files make the report stale: check again once it is shown.
-  const [stale, setStale] = useState(false);
-  useEffect(() => onSongFilesRestored(() => setStale(true)), []);
-  const rerun = useRef(inspect);
-  rerun.current = inspect;
-  useEffect(() => {
-    if (!stale || !visible || busy || inspecting) return;
-    setStale(false);
-    if (report) void rerun.current();
-  }, [stale, visible, busy, inspecting, report]);
   // No confirmation: only the list entry goes, never a file.
   const forget = async (songDir: string) => {
     setForgetting(true);
@@ -668,13 +674,27 @@ export const LibraryTools = ({ visible }: { visible: boolean }) => {
         <button
           type="button"
           className="btn"
-          disabled={busy || inspecting}
+          disabled={busy || inspecting || working}
           onClick={() => void inspect()}
         >
           {busy || inspecting ? t.library.inspecting : t.library.inspect}
         </button>
         <InspectStatus />
       </div>
+      {report && stale && !busy && !inspecting && (
+        <p role="status" className="row">
+          <span className="muted">{t.library.stale}</span>
+          <button
+            type="button"
+            className="btn"
+            disabled={working}
+            onClick={() => void inspect()}
+          >
+            <RefreshCw size={14} aria-hidden />
+            {t.library.inspectAgain}
+          </button>
+        </p>
+      )}
       {error && (
         <p role="alert" className="editor-error">
           {error}

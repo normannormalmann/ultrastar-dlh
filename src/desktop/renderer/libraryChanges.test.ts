@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
-import { notifySongFilesRestored, onSongFilesRestored } from "./libraryChanges.ts";
+import { notifySongFilesChanged, onSongFilesChanged } from "./libraryChanges.ts";
 
-test("subscribers hear of restored song files until they unsubscribe", () => {
+test("subscribers hear of changed song files until they unsubscribe", () => {
   let heard = 0;
-  const stop = onSongFilesRestored(() => heard++);
-  notifySongFilesRestored();
+  const stop = onSongFilesChanged(() => heard++);
+  notifySongFilesChanged();
   stop();
-  notifySongFilesRestored();
+  notifySongFilesChanged();
   expect(heard).toBe(1);
 });

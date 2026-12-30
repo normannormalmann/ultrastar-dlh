@@ -615,6 +615,8 @@ export const en: Katalog = {
     label: "Library check",
     inspect: "Check validity & duplicates",
     inspecting: "Checking the library …",
+    stale: "These results are out of date.",
+    inspectAgain: "Check again",
     intro:
       "Finds broken song files, missing media and duplicate entries, and offers what can be fixed automatically.",
     summary: (scanned, issues, duplicates) =>

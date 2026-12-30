@@ -7,7 +7,7 @@ import type {
 } from "../../shared/ipcContract.ts";
 import { codeText, thrownErrorText } from "../errorText.ts";
 import { useT } from "../i18n/index.tsx";
-import { notifySongFilesRestored } from "../libraryChanges.ts";
+import { notifySongFilesChanged } from "../libraryChanges.ts";
 import {
   fileNames,
   formatBytes,
@@ -132,7 +132,7 @@ export const TrashView: FC = () => {
         }
       }
       setRestored(files);
-      if (files > 0) notifySongFilesRestored();
+      if (files > 0) notifySongFilesChanged();
     });
 
   const remove = (targets: TrashRow[]) =>

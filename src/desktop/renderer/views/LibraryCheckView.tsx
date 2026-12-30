@@ -44,7 +44,7 @@ export const LibraryCheckView: FC<{
     <div>
       <h2>{t.nav.library}</h2>
       <p className="muted">{t.library.intro}</p>
-      <LibraryTools visible={visible} />
+      <LibraryTools />
       <UsdbUpdatesPanel
         entries={rows}
         allEntries={entries}
