@@ -325,9 +325,9 @@ export const en: Katalog = {
   settings: {
     title: "Settings",
     usdbAutoApply:
-      "Take over updates that are safe to take over automatically",
+      "Apply safe updates automatically",
     usdbAutoApplyHint:
-      "Applies to the USDB updates in the library check: the app then takes over small corrections such as an added release year by itself. Every one can be undone.",
+      "Applies to the USDB updates in the library check: the app then applies small corrections such as an added release year by itself. Every one can be undone.",
     roots: {
       heading: "Library",
       hint: "Your songs may live in several folders, also on different drives. Removing only takes the folder off the list; files stay untouched. After plugging in a drive: Downloaded → “Refresh”.",
@@ -811,7 +811,7 @@ export const en: Katalog = {
     progress: (done, total) =>
       `${done.toLocaleString(LOCALE)} of ${total.toLocaleString(LOCALE)} songs checked`,
     progressApplied: (n) =>
-      `${n.toLocaleString(LOCALE)} taken over automatically`,
+      `${n.toLocaleString(LOCALE)} applied automatically`,
     skipped: (n) => `${n.toLocaleString(LOCALE)} unreachable, skipped`,
     current: (artist, title) => `Now: ${artist} – ${title}`,
     stopped: (done, total) =>
@@ -823,7 +823,7 @@ export const en: Katalog = {
     allCurrent: "All up to date. None of your songs was changed on USDB.",
     counter: (label, n) => `${label} (${n.toLocaleString(LOCALE)})`,
     group: {
-      takeable: "Can be taken over",
+      takeable: "Ready to apply",
       review: "Please have a quick look",
       ownEdits: "You changed the song yourself",
       failed: "Could not be checked",
@@ -838,15 +838,15 @@ export const en: Katalog = {
       failed:
         "These songs could not be compared with USDB. The next check tries again.",
     },
-    recentlyApplied: "Recently taken over",
-    applyAll: "Take all over",
+    recentlyApplied: "Recently applied",
+    applyAll: "Apply all",
     applyAllHint:
-      "Takes over every song in this group. Each one can be undone under “Recently taken over”.",
-    autoApplyOn: "Taken over automatically",
+      "Applies every song in this group. Each one can be undone under “Recently applied”.",
+    autoApplyOn: "Applied automatically",
     autoApplyOnHint: "Switched on in the settings under “Library”.",
-    apply: "Take over",
+    apply: "Apply",
     applyHint:
-      "Takes over the version from USDB. Your previous song file goes to the app's trash; “Undo” brings it back.",
+      "Applies the version from USDB. Your previous song file goes to the app's trash; “Undo” brings it back.",
     keep: "Leave it",
     keepHint:
       "Leaves your song as it is. Only a new change on USDB shows up here again.",
@@ -926,8 +926,8 @@ export const en: Katalog = {
       emptyValue: "empty",
       bothChanged:
         "You changed this song yourself, and there is a new version on USDB.",
-      medleyShifts: "Taking it over shifts your medley part slightly.",
-      medleyDropped: "Taking it over removes your medley part.",
+      medleyShifts: "Applying it shifts your medley part slightly.",
+      medleyDropped: "Applying it removes your medley part.",
       errorAdded: (issue) =>
         `Careful: the version on USDB has a mistake (${issue}).`,
       localUnreadable:
@@ -935,10 +935,10 @@ export const en: Katalog = {
       changedSomehow: "USDB changed the song.",
       hint: {
         timing: "Only needed if the song is out of sync for you.",
-        lyrics: "Take it over if you want the correction.",
-        notes: "Take it over if you want the new version.",
-        metadata: "Take it over if you prefer USDB's details.",
-        fixes: "Take it over if you want the mistake fixed in your copy too.",
+        lyrics: "Apply it if you want the correction.",
+        notes: "Apply it if you want the new version.",
+        metadata: "Apply it if you prefer USDB's details.",
+        fixes: "Apply it if you want the mistake fixed in your copy too.",
       },
       header: {
         ARTIST: { name: "Artist", the: "the artist" },
@@ -1147,7 +1147,7 @@ export const en: Katalog = {
     later: "Later",
     welcomeTitle: "Welcome!",
     welcomeText:
-      "With this app you find karaoke songs on USDB, download them with their video and keep your collection in order. The short tour shows you in a minute where everything is.",
+      "This app helps you find karaoke songs on USDB, download them with their video and keep your collection in order. The short tour shows you where everything is in about a minute.",
     basic: [
       {
         title: "Search",
@@ -1163,11 +1163,11 @@ export const en: Katalog = {
       },
       {
         title: "Library check",
-        text: "Finds problems such as missing videos or broken files, and looks for newer versions of your songs on USDB. “Can be taken over”: a small correction, your notes stay. “Please have a quick look”: a bigger change you should look at yourself. “You changed the song yourself”: your version stays until you decide. Every update can be undone.",
+        text: "Finds problems such as missing videos or broken files, and looks for newer versions of your songs on USDB. “Ready to apply”: a small correction, your notes are kept. “Please have a quick look”: a bigger change you should look at yourself. “You changed the song yourself”: your version stays until you decide. Every update can be undone.",
       },
       {
         title: "Trash",
-        text: "Nothing the app replaces or deletes is gone. You get it back from here.",
+        text: "Nothing the app replaces or deletes is gone. You can restore it from here.",
       },
       {
         title: "Create",
@@ -1179,7 +1179,7 @@ export const en: Katalog = {
       },
       {
         title: "Settings",
-        text: "Choose your song folders here, even on several drives. You also pick the browser for YouTube and switch automatic taking over of small updates on or off.",
+        text: "Choose your song folders here, even on several drives. You also pick the browser for YouTube and turn automatic updates for small fixes on or off.",
       },
       {
         title: "All set?",
@@ -1198,21 +1198,21 @@ export const en: Katalog = {
         points: [
           "USDB updates: the library check compares your songs with USDB and sorts out what to do.",
           "Trash: everything the app replaces or deletes can be brought back.",
-          "Take over automatically (Settings): the app applies small, clear corrections by itself.",
+          "Apply automatically (Settings): the app applies small, clear corrections by itself.",
           "Video offset: songs whose picture and sound are out of step can be fixed.",
           "Song files may now have any name.",
         ],
         tour: [
           {
             title: "USDB updates",
-            text: "The library check now compares your songs with USDB and sorts the changes: what can be taken over, what you should have a quick look at, and songs you changed yourself. Every update can be undone.",
+            text: "The library check now compares your songs with USDB and sorts the changes: what is ready to apply, what you should have a quick look at, and songs you changed yourself. Every update can be undone.",
           },
           {
             title: "Trash",
-            text: "Everything the app replaces or deletes ends up here. You get it back from here, a taken-over update too.",
+            text: "Everything the app replaces or deletes ends up here. You can restore it from here, including an applied update.",
           },
           {
-            title: "Take over automatically",
+            title: "Apply automatically",
             text: "Switch this on and the app applies small, clear corrections by itself. Those can be undone as well.",
           },
         ],

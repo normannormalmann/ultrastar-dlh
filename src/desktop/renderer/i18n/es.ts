@@ -1173,7 +1173,7 @@ export const es: Katalog = {
       },
       {
         title: "Revisar biblioteca",
-        text: "Encuentra problemas como vídeos que faltan o archivos dañados, y mira si hay versiones más nuevas de tus canciones en USDB. «Se puede aceptar»: una corrección pequeña, tus notas se quedan. «Échale un vistazo»: un cambio más grande que conviene que mires tú. «Has cambiado la canción por tu cuenta»: tu versión se queda hasta que decidas. Cada actualización se puede deshacer.",
+        text: "Encuentra problemas como vídeos que faltan o archivos dañados, y mira si hay versiones más nuevas de tus canciones en USDB. «Se puede aceptar»: una corrección pequeña, tus notas se mantienen. «Échale un vistazo»: un cambio más grande que conviene que mires tú. «Has cambiado la canción por tu cuenta»: tu versión se mantiene hasta que decidas. Cada actualización se puede deshacer.",
       },
       {
         title: "Papelera",
@@ -1200,7 +1200,7 @@ export const es: Katalog = {
     showNews: "Ver novedades",
   },
   whatsNew: {
-    title: (v: string) => `Novedades de la ${v}`,
+    title: (v: string) => `Novedades de la versión ${v}`,
     showMe: "Enséñamelo",
     close: "Cerrar",
     versions: {
