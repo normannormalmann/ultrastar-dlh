@@ -3,7 +3,7 @@ import type { FC } from "react";
 import { useEffect, useRef } from "react";
 import type { WhatsNewVersion } from "../../shared/whatsNewVersions.ts";
 import { useT } from "../i18n/index.tsx";
-import { trapTab } from "./Tour.tsx";
+import { keepFocusUnlessControl, trapTab } from "./Tour.tsx";
 
 export type StartModalScreen =
   | { kind: "welcome" }
@@ -44,10 +44,9 @@ export const StartModal: FC<{
   return (
     <div
       className="modal-backdrop"
-      // A click beside the dialog would move the focus to the body: keep it.
-      onMouseDown={(e) => {
-        if (!dialogRef.current?.contains(e.target as Node)) e.preventDefault();
-      }}
+      // A click beside the dialog or on its text would move the focus to
+      // the body: keep it.
+      onMouseDown={keepFocusUnlessControl}
     >
       <div
         ref={dialogRef}

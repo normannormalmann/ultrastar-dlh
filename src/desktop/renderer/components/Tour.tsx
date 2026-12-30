@@ -1,4 +1,4 @@
-import type { FC, KeyboardEvent } from "react";
+import type { FC, KeyboardEvent, MouseEvent } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../i18n/index.tsx";
 import type { ViewId } from "./Sidebar.tsx";
@@ -23,6 +23,15 @@ const SCROLL_SETTLE_MS = 120;
 
 /** Room between the highlighted element and the edge of the cut-out. */
 const PAD = 6;
+
+/**
+ * mousedown handler for a backdrop and its dialog: anything but a control
+ * (backdrop, text) must not take the focus away from the dialog's button.
+ */
+export const keepFocusUnlessControl = (e: MouseEvent<HTMLElement>): void => {
+  if (!(e.target as Element).closest("button, a, input, select, textarea"))
+    e.preventDefault();
+};
 
 /** Keeps Tab and Shift+Tab inside a dialog's buttons. */
 export const trapTab = (
@@ -190,11 +199,9 @@ export const Tour: FC<{
   return (
     <div
       className="tour-layer"
-      // A click on the dimmed area would move the focus to the body, where
-      // Enter does nothing: keep it in the bubble.
-      onMouseDown={(e) => {
-        if (!bubbleRef.current?.contains(e.target as Node)) e.preventDefault();
-      }}
+      // A click on the dimmed area or on the bubble's text would move the
+      // focus to the body or the bubble, where Enter does nothing: keep it.
+      onMouseDown={keepFocusUnlessControl}
     >
       {rect ? (
         <div
