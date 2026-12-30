@@ -36,6 +36,7 @@ import type {
 import { codeText, thrownErrorText } from "../errorText.ts";
 import { useIpcEvent } from "../hooks.ts";
 import { useT } from "../i18n/index.tsx";
+import { notifySongFilesRestored } from "../libraryChanges.ts";
 import { useAutoApply } from "../usdbAutoApply.ts";
 import { rowHint, rowSentence } from "./usdbUpdateText.ts";
 import {
@@ -529,8 +530,13 @@ export const UsdbUpdatesPanel = ({
   const keepKeys = (keys: string[]) =>
     void runBatch(keys, () => window.ultrastar.usdbUpdatesKeepLocal(keys));
   const undo = (target: string | "all") =>
-    void runBatch(target === "all" ? applied.map((a) => a.key) : [target], () =>
-      window.ultrastar.usdbUpdatesUndo(target),
+    void runBatch(
+      target === "all" ? applied.map((a) => a.key) : [target],
+      async () => {
+        const result = await window.ultrastar.usdbUpdatesUndo(target);
+        if (result.done > 0) notifySongFilesRestored();
+        return result;
+      },
     );
 
   // Stable wrappers, so the memoised rows do not re-render per panel render.

@@ -7,7 +7,7 @@ import {
   Timer,
   Wrench,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type {
   LibraryIssue,
   LibraryReport,
@@ -16,6 +16,7 @@ import type {
 import type { VideoGapFixResult } from "../../shared/ipcContract.ts";
 import { thrownErrorText } from "../errorText.ts";
 import { type Katalog, useT } from "../i18n/index.tsx";
+import { onSongFilesRestored } from "../libraryChanges.ts";
 import { useIpcEvent } from "../hooks.ts";
 import { cleanableSurplus } from "../views/libraryView.ts";
 import { useOpenEditor } from "./editor/openEditor.ts";
@@ -472,7 +473,7 @@ const SongDuplicates = ({
   );
 };
 
-export const LibraryTools = () => {
+export const LibraryTools = ({ visible }: { visible: boolean }) => {
   const t = useT();
   const [report, setReport] = useState<LibraryReport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -509,6 +510,16 @@ export const LibraryTools = () => {
       setBusy(false);
     }
   };
+  // Restored song files make the report stale: check again once it is shown.
+  const [stale, setStale] = useState(false);
+  useEffect(() => onSongFilesRestored(() => setStale(true)), []);
+  const rerun = useRef(inspect);
+  rerun.current = inspect;
+  useEffect(() => {
+    if (!stale || !visible || busy || inspecting) return;
+    setStale(false);
+    if (report) void rerun.current();
+  }, [stale, visible, busy, inspecting, report]);
   // No confirmation: only the list entry goes, never a file.
   const forget = async (songDir: string) => {
     setForgetting(true);
