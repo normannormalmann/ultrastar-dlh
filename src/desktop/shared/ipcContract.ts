@@ -191,11 +191,13 @@ export type QueueAddResult = {
 
 /**
  * library:fixVideoGap, per song as the request named it: ok also when
- * nothing was pending; errorCode says why a song was left as it is.
+ * nothing was pending (then `unchanged`); errorCode says why a song was left
+ * as it is.
  */
 export type VideoGapFixResult = {
   songDir: string;
   ok: boolean;
+  unchanged?: true;
   errorCode?: AppErrorCode;
 };
 

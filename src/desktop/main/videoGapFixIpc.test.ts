@@ -47,6 +47,15 @@ test("fixes a song inside a root and reports the trash change", async () => {
   expect(changed()).toBe(1);
 });
 
+test("a song with nothing to fix is reported as unchanged", async () => {
+  const { api } = setup();
+  await api.fix([songDir]);
+
+  expect(await api.fix([songDir])).toEqual([
+    { songDir, ok: true, unchanged: true },
+  ]);
+});
+
 test("a song open in the editor is skipped", async () => {
   const { api, changed } = setup({ editorOpen: (dir) => dir === songDir });
 

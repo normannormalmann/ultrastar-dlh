@@ -74,7 +74,11 @@ export const createVideoGapFix = (deps: VideoGapFixDeps) => {
           }
           const outcome = await (deps.fix ?? fixVideoGap)(where);
           if (outcome === "fixed") trashed = true;
-          results.push({ songDir, ok: true });
+          results.push(
+            outcome === "fixed"
+              ? { songDir, ok: true }
+              : { songDir, ok: true, unchanged: true },
+          );
         } catch (error) {
           results.push({
             songDir,

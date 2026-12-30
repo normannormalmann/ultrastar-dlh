@@ -26,6 +26,7 @@ import {
   songDirOf,
   songDirsOf,
   withoutFixedOverlaps,
+  videoGapOutcome,
   withoutFixedVideoGaps,
 } from "./issueGroups.ts";
 import { StemTools } from "./StemTools.tsx";
@@ -579,15 +580,14 @@ export const LibraryTools = () => {
     setError("");
     try {
       const results = await window.ultrastar.libraryFixVideoGap(songDirs);
-      const fixed = results.filter((r) => r.ok).map((r) => r.songDir);
-      const failures = results.filter((r) => !r.ok);
-      setVideoGapResult(t.library.fixedVideoGap(fixed.length, failures.length));
+      const { fixed, settled, failures } = videoGapOutcome(results);
+      setVideoGapResult(t.library.fixedVideoGap(fixed, failures.length));
       setVideoGapFailures(failures);
       setReport(
         (previous) =>
           previous && {
             ...previous,
-            issues: withoutFixedVideoGaps(previous.issues, fixed),
+            issues: withoutFixedVideoGaps(previous.issues, settled),
           },
       );
     } catch (e) {

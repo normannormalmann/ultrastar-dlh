@@ -6,6 +6,7 @@ import {
   songDirOf,
   songDirsOf,
   withoutFixedOverlaps,
+  videoGapOutcome,
   withoutFixedVideoGaps,
 } from "./issueGroups.ts";
 
@@ -98,4 +99,18 @@ test("video offset hints come last; fixed ones leave the list", () => {
     unfixable,
     cover,
   ]);
+});
+
+test("unchanged songs are settled but not counted as fixed", () => {
+  expect(
+    videoGapOutcome([
+      { songDir: "a", ok: true },
+      { songDir: "b", ok: true, unchanged: true },
+      { songDir: "c", ok: false, errorCode: "editorOpen" },
+    ]),
+  ).toEqual({
+    fixed: 1,
+    settled: ["a", "b"],
+    failures: [{ songDir: "c", ok: false, errorCode: "editorOpen" }],
+  });
 });
