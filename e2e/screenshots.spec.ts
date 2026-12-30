@@ -621,6 +621,8 @@ for (const sprache of Object.keys(KATALOGE) as Sprache[]) {
         folderLayout: "flat",
         downloadConcurrency: 3,
         videoQuality: "1080",
+        // Seen already: no what's new in the docs screenshots.
+        lastSeenVersion: "999.0.0",
       }),
     );
     await writeFile(

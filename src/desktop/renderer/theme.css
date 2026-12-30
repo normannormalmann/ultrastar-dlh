@@ -608,3 +608,95 @@ details.usdb-group > summary { display: flex; align-items: center; gap: 6px; cur
 .usdb-row-detail { margin: 8px 0 0 22px; }
 .usdb-load-more { height: 1px; }
 .search-preview { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px; margin-bottom: 12px; background: var(--mantle); border-radius: 8px; }
+
+/* -- Welcome / what's new and the guided tour. Above the editor overlay. -- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(17, 17, 27, 0.72);
+}
+.modal {
+  background: var(--mantle);
+  border: 1px solid var(--surface1);
+  border-radius: 10px;
+  box-shadow: 0 0 24px rgba(203, 166, 247, 0.25);
+  padding: 20px 22px;
+  width: min(520px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+.modal h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  color: var(--mauve);
+}
+.modal p,
+.modal ul {
+  line-height: 1.5;
+  margin: 0 0 18px;
+}
+.modal ul {
+  padding-left: 20px;
+}
+.modal li + li {
+  margin-top: 6px;
+}
+.modal .spacer,
+.tour-bubble .spacer {
+  flex: 1;
+}
+.tour-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+.tour-dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(17, 17, 27, 0.72);
+}
+.tour-spot {
+  position: absolute;
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 2px var(--mauve),
+    0 0 16px 2px rgba(232, 121, 255, 0.55),
+    0 0 0 9999px rgba(17, 17, 27, 0.72);
+  transition: all 0.2s ease;
+}
+.tour-bubble {
+  position: absolute;
+  width: 320px;
+  background: var(--mantle);
+  border: 1px solid var(--mauve);
+  border-radius: 10px;
+  box-shadow: 0 0 18px rgba(203, 166, 247, 0.35);
+  padding: 14px 16px;
+  outline: none;
+  transition:
+    left 0.2s ease,
+    top 0.2s ease;
+}
+.tour-bubble h3 {
+  margin: 4px 0 6px;
+  color: var(--mauve);
+}
+.tour-bubble p {
+  margin: 0 0 14px;
+  line-height: 1.5;
+}
+.tour-count {
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-spot,
+  .tour-bubble {
+    transition: none;
+  }
+}

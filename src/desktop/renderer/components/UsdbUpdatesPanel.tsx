@@ -575,7 +575,11 @@ export const UsdbUpdatesPanel = ({
     }));
 
   return (
-    <section className="library-tools usdb-updates" aria-label={u.heading}>
+    <section
+      className="library-tools usdb-updates"
+      aria-label={u.heading}
+      data-tour="usdb-panel"
+    >
       <h3>{u.heading}</h3>
       <p className="muted">{u.intro}</p>
       <div className="row">{filterInput}</div>

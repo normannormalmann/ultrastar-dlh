@@ -62,6 +62,7 @@ export const Sidebar: FC<{
       <button
         key={item.id}
         type="button"
+        data-tour={`nav-${item.id}`}
         className={`nav-item${active === item.id ? " active" : ""}`}
         onClick={() => onSelect(item.id)}
       >

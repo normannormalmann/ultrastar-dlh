@@ -1,6 +1,15 @@
 import type { FC } from "react";
 import { useEffect, useState } from "react";
-import { Check, Coffee, Download, RefreshCw, Star, Trash2 } from "lucide-react";
+import {
+  Check,
+  Coffee,
+  Download,
+  Map as MapIcon,
+  RefreshCw,
+  Sparkles,
+  Star,
+  Trash2,
+} from "lucide-react";
 import type {
   AppConfig,
   BinariesStatus,
@@ -81,7 +90,7 @@ const UsdbAutoApplySetting: FC = () => {
   const t = useT();
   const autoApply = useAutoApply();
   return (
-    <div style={{ marginBottom: 18, maxWidth: 560 }}>
+    <div data-tour="auto-apply" style={{ marginBottom: 18, maxWidth: 560 }}>
       <label className="row-inline" style={{ gap: 6 }}>
         <input
           type="checkbox"
@@ -103,7 +112,11 @@ export const SettingsView: FC<{
   update: UpdateState;
   /** Applies the picked language immediately, before the config is saved. */
   onSprache: (s: Sprache) => void;
-}> = ({ initialConfig, version, update, onSprache }) => {
+  /** Starts the guided tour again. */
+  onTour: () => void;
+  /** Opens this version's what's new; absent when it has none. */
+  onNews?: () => void;
+}> = ({ initialConfig, version, update, onSprache, onTour, onNews }) => {
   const t = useT();
   const sprache = useSprache();
   // Owned by the library section; never a local copy that could go stale.
@@ -560,6 +573,16 @@ export const SettingsView: FC<{
       {update.phase === "error" && (
         <div className="error-banner">{update.message}</div>
       )}
+      <div className="row" style={{ marginTop: 8 }}>
+        <button className="btn" type="button" onClick={onTour}>
+          <MapIcon size={16} /> {t.tour.again}
+        </button>
+        {onNews && (
+          <button className="btn" type="button" onClick={onNews}>
+            <Sparkles size={16} /> {t.tour.showNews}
+          </button>
+        )}
+      </div>
 
       <h3 style={{ marginTop: 28 }}>{t.settings.supportProject}</h3>
       <div className="row">

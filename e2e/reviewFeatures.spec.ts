@@ -48,7 +48,13 @@ test("isolated desktop: audio library, original voice, tempo, validation and pre
   );
   await writeFile(
     join(profile, "config.json"),
-    JSON.stringify({ downloadDir: library, browser: "edge", uiLanguage: "de" }),
+    // lastSeenVersion: seen already, no what's new over the window under test.
+    JSON.stringify({
+      downloadDir: library,
+      browser: "edge",
+      uiLanguage: "de",
+      lastSeenVersion: "999.0.0",
+    }),
   );
   await writeFile(
     join(profile, "downloaded.json"),

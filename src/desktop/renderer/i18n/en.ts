@@ -1137,4 +1137,86 @@ export const en: Katalog = {
       trackingFailed: "Download ok, but the library entry could not be saved",
     },
   },
+  tour: {
+    next: "Next",
+    back: "Back",
+    skip: "Skip",
+    done: "Done",
+    step: (n: number, total: number) => `Step ${n} of ${total}`,
+    start: "Take the short tour",
+    later: "Later",
+    welcomeTitle: "Welcome!",
+    welcomeText:
+      "With this app you find karaoke songs on USDB, download them with their video and keep your collection in order. The short tour shows you in a minute where everything is.",
+    basic: [
+      {
+        title: "Search",
+        text: "Find songs on USDB here. The filters narrow the search, and one click puts a song in the queue.",
+      },
+      {
+        title: "Queue",
+        text: "The songs in the queue are downloaded here. If a download fails, you can try it again.",
+      },
+      {
+        title: "Downloaded",
+        text: "This is your collection. Here you fix notes, open a song's folder and fill in missing genres.",
+      },
+      {
+        title: "Library check",
+        text: "Finds problems such as missing videos or broken files, and looks for newer versions of your songs on USDB. “Can be taken over”: a small correction, your notes stay. “Please have a quick look”: a bigger change you should look at yourself. “You changed the song yourself”: your version stays until you decide. Every update can be undone.",
+      },
+      {
+        title: "Trash",
+        text: "Nothing the app replaces or deletes is gone. You get it back from here.",
+      },
+      {
+        title: "Create",
+        text: "Turn an audio file into a song of your own here. An assistant guides you step by step.",
+      },
+      {
+        title: "Repair",
+        text: "Downloads missing or broken videos again.",
+      },
+      {
+        title: "Settings",
+        text: "Choose your song folders here, even on several drives. You also pick the browser for YouTube and switch automatic taking over of small updates on or off.",
+      },
+      {
+        title: "All set?",
+        text: "The dots at the bottom left show whether everything works: the USDB login, the helpers for video and sound (yt-dlp, ffmpeg) and the AI. Green means ready.",
+      },
+    ],
+    again: "Take the tour again",
+    showNews: "Show what's new",
+  },
+  whatsNew: {
+    title: (v: string) => `New in ${v}`,
+    showMe: "Show me",
+    close: "Close",
+    versions: {
+      "1.10.0": {
+        points: [
+          "USDB updates: the library check compares your songs with USDB and sorts out what to do.",
+          "Trash: everything the app replaces or deletes can be brought back.",
+          "Take over automatically (Settings): the app applies small, clear corrections by itself.",
+          "Video offset: songs whose picture and sound are out of step can be fixed.",
+          "Song files may now have any name.",
+        ],
+        tour: [
+          {
+            title: "USDB updates",
+            text: "The library check now compares your songs with USDB and sorts the changes: what can be taken over, what you should have a quick look at, and songs you changed yourself. Every update can be undone.",
+          },
+          {
+            title: "Trash",
+            text: "Everything the app replaces or deletes ends up here. You get it back from here, a taken-over update too.",
+          },
+          {
+            title: "Take over automatically",
+            text: "Switch this on and the app applies small, clear corrections by itself. Those can be undone as well.",
+          },
+        ],
+      },
+    },
+  },
 };

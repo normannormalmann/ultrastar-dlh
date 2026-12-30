@@ -1,7 +1,17 @@
 import type { FC } from "react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppError, InitialState } from "../shared/ipcContract.ts";
+import {
+  WHATS_NEW_VERSIONS,
+  type WhatsNewVersion,
+  newsVersionFor,
+} from "../shared/whatsNewVersions.ts";
 import DownloadBar from "./components/DownloadBar.tsx";
+import StartModal, {
+  type StartModalScreen,
+} from "./components/StartModal.tsx";
+import Tour from "./components/Tour.tsx";
+import { basicTourSteps, newsTourSteps } from "./components/tourSteps.ts";
 import { appErrorText, errorContextLabel } from "./errorText.ts";
 import {
   type EditorTarget,
@@ -28,6 +38,18 @@ import SettingsView from "./views/SettingsView.tsx";
 import TrashView from "./views/TrashView.tsx";
 
 const ERROR_DISPLAY_MS = 6000;
+
+/** Main only names versions from the same list; anything else shows nothing. */
+const startModalFor = (
+  screen: InitialState["startScreen"],
+): StartModalScreen | null => {
+  if (screen?.kind === "welcome") return screen;
+  if (screen?.kind !== "whatsNew") return null;
+  const version = WHATS_NEW_VERSIONS.find((v) => v === screen.version);
+  return version ? { kind: "whatsNew", version } : null;
+};
+
+type RunningTour = { kind: "basic" } | { kind: "news"; version: WhatsNewVersion };
 
 /** Inside the provider, so it speaks the same language as the rest. */
 const Ladeanzeige: FC = () => {
@@ -105,6 +127,50 @@ const Shell: FC<{
   );
   const [editorZiel, setEditorZiel] = useState<EditorTarget | null>(null);
 
+  const [startModal, setStartModal] = useState(() =>
+    startModalFor(initial.startScreen),
+  );
+  const [tour, setTour] = useState<RunningTour | null>(null);
+  // The view the user was on before a tour drove the sidebar; restored after.
+  const viewBeforeTour = useRef<ViewId>("search");
+  const newsVersion = newsVersionFor(initial.version, WHATS_NEW_VERSIONS);
+  const tourSteps = useMemo(
+    () =>
+      tour?.kind === "basic"
+        ? basicTourSteps(t)
+        : tour?.kind === "news"
+          ? newsTourSteps(t, tour.version)
+          : [],
+    [tour, t],
+  );
+
+  const startTour = useCallback(
+    (next: RunningTour) => {
+      viewBeforeTour.current = view;
+      setTour(next);
+    },
+    [view],
+  );
+  const closeStartModal = (thenTour: boolean) => {
+    if (!startModal) return;
+    setStartModal(null);
+    // Closing in any way counts as seen; a failed save only means it shows
+    // again next start, which is no reason to bother the user now.
+    void window.ultrastar.onboardingSeen(startModal.kind).catch(() => {});
+    if (thenTour)
+      startTour(
+        startModal.kind === "welcome"
+          ? { kind: "basic" }
+          : { kind: "news", version: startModal.version },
+      );
+  };
+  const endTour = useCallback(() => {
+    if (tour?.kind === "basic")
+      void window.ultrastar.onboardingSeen("tour").catch(() => {});
+    setTour(null);
+    setView(viewBeforeTour.current);
+  }, [tour]);
+
   return (
     <OpenEditorContext.Provider value={setEditorZiel}>
       <div className="app-shell">
@@ -153,6 +219,12 @@ const Shell: FC<{
               version={initial.version}
               update={update}
               onSprache={onSprache}
+              onTour={() => startTour({ kind: "basic" })}
+              onNews={
+                newsVersion
+                  ? () => setStartModal({ kind: "whatsNew", version: newsVersion })
+                  : undefined
+              }
             />
           )}
         </main>
@@ -164,6 +236,16 @@ const Shell: FC<{
             heading={editorZiel.heading}
             onClose={() => setEditorZiel(null)}
           />
+        )}
+        {startModal && !tour && (
+          <StartModal
+            screen={startModal}
+            onTour={() => closeStartModal(true)}
+            onClose={() => closeStartModal(false)}
+          />
+        )}
+        {tour && tourSteps.length > 0 && (
+          <Tour steps={tourSteps} onView={setView} onEnd={endTour} />
         )}
       </div>
     </OpenEditorContext.Provider>

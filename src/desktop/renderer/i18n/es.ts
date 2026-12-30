@@ -1147,4 +1147,86 @@ export const es: Katalog = {
       trackingFailed: "Descarga correcta, pero no se pudo guardar la entrada en la biblioteca",
     },
   },
+  tour: {
+    next: "Siguiente",
+    back: "Atrás",
+    skip: "Saltar",
+    done: "Listo",
+    step: (n: number, total: number) => `Paso ${n} de ${total}`,
+    start: "Hacer el recorrido corto",
+    later: "Más tarde",
+    welcomeTitle: "¡Te damos la bienvenida!",
+    welcomeText:
+      "Con esta app encuentras canciones de karaoke en USDB, las descargas con su vídeo y mantienes tu colección en orden. El recorrido corto te enseña en un minuto dónde está todo.",
+    basic: [
+      {
+        title: "Buscar",
+        text: "Aquí encuentras canciones en USDB. Con los filtros acotas la búsqueda y con un clic una canción pasa a la cola.",
+      },
+      {
+        title: "Cola",
+        text: "Aquí se descargan las canciones de la cola. Si una descarga falla, puedes volver a intentarlo.",
+      },
+      {
+        title: "Descargadas",
+        text: "Esta es tu colección. Aquí corriges notas, abres la carpeta de una canción y añades los géneros que faltan.",
+      },
+      {
+        title: "Revisar biblioteca",
+        text: "Encuentra problemas como vídeos que faltan o archivos dañados, y mira si hay versiones más nuevas de tus canciones en USDB. «Se puede aceptar»: una corrección pequeña, tus notas se quedan. «Échale un vistazo»: un cambio más grande que conviene que mires tú. «Has cambiado la canción por tu cuenta»: tu versión se queda hasta que decidas. Cada actualización se puede deshacer.",
+      },
+      {
+        title: "Papelera",
+        text: "Lo que la app sustituye o borra no se pierde. Desde aquí lo recuperas.",
+      },
+      {
+        title: "Crear",
+        text: "Aquí conviertes un archivo de audio en una canción propia. Un asistente te guía paso a paso.",
+      },
+      {
+        title: "Reparación",
+        text: "Vuelve a descargar los vídeos que faltan o están dañados.",
+      },
+      {
+        title: "Ajustes",
+        text: "Aquí eliges las carpetas de tus canciones, también en varios discos. Además eliges el navegador para YouTube y activas o desactivas que la app acepte sola las actualizaciones pequeñas.",
+      },
+      {
+        title: "¿Todo listo?",
+        text: "Los puntos de abajo a la izquierda muestran si todo funciona: la sesión en USDB, los ayudantes para vídeo y sonido (yt-dlp, ffmpeg) y la IA. Verde significa listo.",
+      },
+    ],
+    again: "Ver el recorrido otra vez",
+    showNews: "Ver novedades",
+  },
+  whatsNew: {
+    title: (v: string) => `Novedades de la ${v}`,
+    showMe: "Enséñamelo",
+    close: "Cerrar",
+    versions: {
+      "1.10.0": {
+        points: [
+          "Actualizaciones de USDB: Revisar biblioteca compara tus canciones con USDB y ordena lo que hay que hacer.",
+          "Papelera: todo lo que la app sustituye o borra se puede recuperar.",
+          "Aceptar automáticamente (Ajustes): la app aplica sola las correcciones pequeñas y claras.",
+          "Desfase de vídeo: las canciones en las que imagen y sonido van desfasados se pueden corregir.",
+          "Los archivos de canción ya pueden llamarse como quieras.",
+        ],
+        tour: [
+          {
+            title: "Actualizaciones de USDB",
+            text: "Revisar biblioteca ahora compara tus canciones con USDB y ordena los cambios: lo que se puede aceptar, lo que conviene que mires y las canciones que has cambiado tú. Cada actualización se puede deshacer.",
+          },
+          {
+            title: "Papelera",
+            text: "Todo lo que la app sustituye o borra acaba aquí. Desde aquí lo recuperas, también una actualización aceptada.",
+          },
+          {
+            title: "Aceptar automáticamente",
+            text: "Si lo activas, la app aplica sola las correcciones pequeñas y claras. También se pueden deshacer.",
+          },
+        ],
+      },
+    },
+  },
 };

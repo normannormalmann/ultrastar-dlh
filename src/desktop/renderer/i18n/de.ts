@@ -10,12 +10,18 @@ import type { TrashReason } from "../../../core/library/trash.ts";
 import type { NoteType } from "../../../core/edit/songTxt.ts";
 import type { IssueGroupKey } from "../components/issueGroups.ts";
 import type { UsdbGroup } from "../components/usdbUpdatesView.ts";
+import type { WhatsNewVersion } from "../../shared/whatsNewVersions.ts";
 
 /** The values a library finding carries; see core/library/inspect.ts. */
 type IssueInfo = Pick<
   LibraryIssue,
   "media" | "value" | "track" | "note" | "detail" | "entries" | "names"
 >;
+
+/** One step of a guided tour: a short title and one or two sentences. */
+export type TourStepText = { title: string; text: string };
+/** A release's what's-new entry: its points and the mini tour over them. */
+type VersionNews = { points: string[]; tour: TourStepText[] };
 
 const LOCALE = "de-DE";
 
@@ -1174,5 +1180,87 @@ export const de = {
       coverDownloadFailed: "Cover konnte nicht geladen werden",
       trackingFailed: "Download ok, aber der Bibliothekseintrag konnte nicht gespeichert werden",
     },
+  },
+  tour: {
+    next: "Weiter",
+    back: "Zurück",
+    skip: "Überspringen",
+    done: "Fertig",
+    step: (n: number, total: number) => `Schritt ${n} von ${total}`,
+    start: "Kurze Tour starten",
+    later: "Später",
+    welcomeTitle: "Willkommen!",
+    welcomeText:
+      "Mit dieser App findest du Karaoke-Songs auf USDB, lädst sie samt Video herunter und hältst deine Sammlung in Ordnung. Die kurze Tour zeigt dir in einer Minute, wo alles liegt.",
+    basic: [
+      {
+        title: "Suche",
+        text: "Hier findest du Songs auf USDB. Mit den Filtern grenzt du die Suche ein, mit einem Klick kommt ein Song in die Queue.",
+      },
+      {
+        title: "Queue",
+        text: "Hier werden die Songs aus der Queue heruntergeladen. Klappt ein Download nicht, kannst du ihn noch einmal versuchen.",
+      },
+      {
+        title: "Heruntergeladen",
+        text: "Das ist deine Sammlung. Hier korrigierst du Noten, öffnest den Ordner eines Songs und trägst fehlende Genres nach.",
+      },
+      {
+        title: "Bibliothek prüfen",
+        text: "Findet Probleme wie fehlende Videos oder kaputte Dateien und schaut, ob es auf USDB neuere Fassungen deiner Songs gibt. „Kann übernommen werden“: eine kleine Korrektur, deine Noten bleiben. „Bitte kurz ansehen“: eine größere Änderung, die du dir besser selbst anschaust. „Du hast den Song selbst geändert“: deine Fassung bleibt, bis du entscheidest. Jedes Update lässt sich rückgängig machen.",
+      },
+      {
+        title: "Papierkorb",
+        text: "Was die App ersetzt oder löscht, ist nicht weg. Hier holst du es zurück.",
+      },
+      {
+        title: "Erstellen",
+        text: "Hier machst du aus einer Audiodatei einen eigenen Song. Ein Assistent führt dich Schritt für Schritt.",
+      },
+      {
+        title: "Reparatur",
+        text: "Lädt fehlende oder kaputte Videos neu herunter.",
+      },
+      {
+        title: "Einstellungen",
+        text: "Hier legst du deine Song-Ordner fest, auch auf mehreren Festplatten. Außerdem wählst du den Browser für YouTube und schaltest das automatische Übernehmen kleiner Updates ein oder aus.",
+      },
+      {
+        title: "Alles bereit?",
+        text: "Die Punkte unten links zeigen, ob alles läuft: die Anmeldung bei USDB, die Helfer für Video und Ton (yt-dlp, ffmpeg) und die KI. Grün heißt bereit.",
+      },
+    ],
+    again: "Tour noch einmal ansehen",
+    showNews: "Neuigkeiten anzeigen",
+  },
+  whatsNew: {
+    title: (v: string) => `Neu in ${v}`,
+    showMe: "Zeig mir's",
+    close: "Schließen",
+    versions: {
+      "1.10.0": {
+        points: [
+          "USDB-Updates: Bibliothek prüfen vergleicht deine Songs mit USDB und sortiert, was zu tun ist.",
+          "Papierkorb: alles, was die App ersetzt oder löscht, lässt sich zurückholen.",
+          "Automatisch übernehmen (Einstellungen): kleine, eindeutige Korrekturen übernimmt die App selbst.",
+          "Video-Versatz: Songs, bei denen Bild und Ton versetzt sind, lassen sich korrigieren.",
+          "Song-Dateien dürfen jetzt beliebig heißen.",
+        ],
+        tour: [
+          {
+            title: "USDB-Updates",
+            text: "Bibliothek prüfen vergleicht deine Songs jetzt mit USDB und sortiert die Änderungen: was übernommen werden kann, was du kurz ansehen solltest und Songs, die du selbst geändert hast. Jedes Update lässt sich rückgängig machen.",
+          },
+          {
+            title: "Papierkorb",
+            text: "Alles, was die App ersetzt oder löscht, landet hier. Von hier holst du es zurück, auch ein übernommenes Update.",
+          },
+          {
+            title: "Automatisch übernehmen",
+            text: "Schaltest du das ein, übernimmt die App kleine, eindeutige Korrekturen selbst. Auch die lassen sich rückgängig machen.",
+          },
+        ],
+      },
+    } satisfies Record<WhatsNewVersion, VersionNews>,
   },
 };

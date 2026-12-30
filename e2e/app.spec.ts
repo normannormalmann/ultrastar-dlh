@@ -25,6 +25,8 @@ test.beforeAll(async () => {
       downloadDir: bibliothek,
       browser: "none",
       uiLanguage: "de",
+      // Seen already: no what's new over the window under test.
+      lastSeenVersion: "999.0.0",
     }),
   );
 });
@@ -75,6 +77,7 @@ test("the configured UI language wins over the system language from the first re
       downloadDir: bibliothek,
       browser: "none",
       uiLanguage: "es",
+      lastSeenVersion: "999.0.0",
     }),
   );
   await writeFile(
