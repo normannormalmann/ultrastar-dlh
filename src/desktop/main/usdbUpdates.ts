@@ -1244,13 +1244,18 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     const logged = await loadApplied(deps.files.applied);
     const results = await loadResults(deps.files.results);
     const entries = deps.entries().filter(isPlaced);
-    /** The library entry recoverJournal's real paths belong to. */
+    /**
+     * The library entry recoverJournal's paths belong to. placeOf gives real
+     * paths; both of r's are resolved too, so the match never hinges on the
+     * caller having passed real ones (a short name or junction would differ).
+     */
     const entryOf = async (r: RecoveredEntry) => {
-      const root = await realpath(r.root).catch(() => r.root);
+      const real = (p: string) => realpath(p).catch(() => p);
+      const [root, songDir] = await Promise.all([real(r.root), real(r.songDir)]);
       for (const e of entries) {
         if (e.apiId !== r.apiId) continue;
         const where = await placeOf(e);
-        if (where && samePath(where.root, root) && samePath(where.songDir, r.songDir))
+        if (where && samePath(where.root, root) && samePath(where.songDir, songDir))
           return e;
       }
       return null;
