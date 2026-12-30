@@ -34,6 +34,9 @@ body,
   font-size: 14px;
 }
 
+.app-content {
+  display: contents;
+}
 .app-shell {
   display: grid;
   grid-template-columns: 220px 1fr;

@@ -4,6 +4,15 @@ import { useT } from "../i18n/index.tsx";
 import type { ViewId } from "./Sidebar.tsx";
 import { placeBubble, resolveTarget, type TourStep } from "./tourSteps.ts";
 
+const sameRect = (a: DOMRect | null, b: DOMRect | null): boolean =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.left === b.left &&
+    a.top === b.top &&
+    a.width === b.width &&
+    a.height === b.height);
+
 /** Room between the highlighted element and the edge of the cut-out. */
 const PAD = 6;
 
@@ -62,17 +71,33 @@ export const Tour: FC<{
     return () => cancelAnimationFrame(frame);
   }, [step, onView]);
 
-  // Window size changes or the page scrolls: follow the target.
+  // Follow the target: window resize, scrolling, and layout changes that
+  // resize or move it (a panel that fills in, a card above it closing). The
+  // target moves when it, an ancestor or an ancestor's child changes size,
+  // so all of those are observed.
+  const found = rect !== null;
   useEffect(() => {
     if (!step) return;
-    const remeasure = () => setRect(resolveTarget(step, document));
+    const remeasure = () =>
+      setRect((old) => {
+        const now = resolveTarget(step, document);
+        return sameRect(old, now) ? old : now;
+      });
     window.addEventListener("resize", remeasure);
     window.addEventListener("scroll", remeasure, true);
+    const observer = new ResizeObserver(remeasure);
+    const target = document.querySelector(`[data-tour="${step.target}"]`);
+    for (let el = target; el; el = el.parentElement) {
+      observer.observe(el);
+      for (const sibling of Array.from(el.parentElement?.children ?? []))
+        observer.observe(sibling);
+    }
     return () => {
       window.removeEventListener("resize", remeasure);
       window.removeEventListener("scroll", remeasure, true);
+      observer.disconnect();
     };
-  }, [step]);
+  }, [step, found]);
 
   // The bubble's height depends on its text, so it is placed after render.
   useLayoutEffect(() => {
@@ -95,8 +120,11 @@ export const Tour: FC<{
     );
   }, [rect, index, t]);
 
+  // The bubble is only transparent while it is placed, never hidden, so
+  // the focus lands on the first try: on the main button, so Enter goes on.
   useEffect(() => {
-    bubbleRef.current?.focus();
+    const bubble = bubbleRef.current;
+    (bubble?.querySelector<HTMLElement>(".btn.primary") ?? bubble)?.focus();
   }, [index]);
 
   const next = useCallback(() => {
@@ -108,15 +136,18 @@ export const Tour: FC<{
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
+        e.stopPropagation();
         onEnd();
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Capture phase: ahead of any other Escape handler in the app.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [onEnd]);
 
   if (!step) return null;
   const titleId = `tour-title-${index}`;
+  const textId = `tour-text-${index}`;
   return (
     <div className="tour-layer">
       {rect ? (
@@ -138,19 +169,20 @@ export const Tour: FC<{
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={textId}
         tabIndex={-1}
         onKeyDown={(e) => trapTab(e, bubbleRef.current)}
         style={
           pos
             ? { left: pos.left, top: pos.top }
-            : { left: 0, top: 0, visibility: "hidden" }
+            : { left: 0, top: 0, opacity: 0, pointerEvents: "none" }
         }
       >
         <div className="tour-count muted">
           {t.tour.step(index + 1, steps.length)}
         </div>
         <h3 id={titleId}>{step.title}</h3>
-        <p>{step.text}</p>
+        <p id={textId}>{step.text}</p>
         <div className="row">
           <button type="button" className="btn small" onClick={onEnd}>
             {t.tour.skip}

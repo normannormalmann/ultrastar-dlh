@@ -176,69 +176,76 @@ const Shell: FC<{
   return (
     <OpenEditorContext.Provider value={setEditorZiel}>
       <div className="app-shell">
-        <Sidebar
-          active={view}
-          onSelect={setView}
-          queueCount={queue.length}
-          creationCount={creations.filter((c) => c.status === "queued").length}
-          status={status}
-        />
-        <main className="main-view">
-          {lastError && (
-            <div className="error-banner">
-              [{errorContextLabel(t, lastError.context)}]{" "}
-              {appErrorText(t, lastError)}
-            </div>
-          )}
-          <SupportCard downloadedCount={downloaded.length} />
-          {view === "search" && (
-            <SearchView downloaded={downloaded} status={status} />
-          )}
-          {view === "create" && (
-            <CreateView
-              entwurf={entwurf}
-              setEntwurf={setEntwurf}
-              downloaded={downloaded}
-            />
-          )}
-          {view === "queue" && (
-            <QueueView queue={queue} creations={creations} />
-          )}
-          {view === "downloaded" && <DownloadedView entries={downloaded} />}
-          {/* Stays mounted: the report and a running USDB check survive a
-              trip to another view. */}
-          <div hidden={view !== "library"}>
-            <LibraryCheckView
-              entries={downloaded}
-              visible={view === "library"}
-            />
-          </div>
-          {view === "trash" && <TrashView />}
-          {view === "repair" && <RepairView status={status} />}
-          {view === "settings" && (
-            <SettingsView
-              initialConfig={config}
-              version={initial.version}
-              update={update}
-              onSprache={onSprache}
-              onTour={() => startTour({ kind: "basic" })}
-              onNews={
-                newsVersion
-                  ? () => setStartModal({ kind: "whatsNew", version: newsVersion })
-                  : undefined
-              }
-            />
-          )}
-        </main>
-        <DownloadBar />
-        {editorZiel && (
-          <EditorView
-            key={editorZiel.songDir}
-            songDir={editorZiel.songDir}
-            heading={editorZiel.heading}
-            onClose={() => setEditorZiel(null)}
+        {/* While a start screen or the tour is open, nothing behind it takes
+            focus, keys or clicks. display: contents keeps the shell's grid. */}
+        <div
+          className="app-content"
+          inert={startModal !== null || tour !== null}
+        >
+          <Sidebar
+            active={view}
+            onSelect={setView}
+            queueCount={queue.length}
+            creationCount={creations.filter((c) => c.status === "queued").length}
+            status={status}
           />
-        )}
+          <main className="main-view">
+            {lastError && (
+              <div className="error-banner">
+                [{errorContextLabel(t, lastError.context)}]{" "}
+                {appErrorText(t, lastError)}
+              </div>
+            )}
+            <SupportCard downloadedCount={downloaded.length} />
+            {view === "search" && (
+              <SearchView downloaded={downloaded} status={status} />
+            )}
+            {view === "create" && (
+              <CreateView
+                entwurf={entwurf}
+                setEntwurf={setEntwurf}
+                downloaded={downloaded}
+              />
+            )}
+            {view === "queue" && (
+              <QueueView queue={queue} creations={creations} />
+            )}
+            {view === "downloaded" && <DownloadedView entries={downloaded} />}
+            {/* Stays mounted: the report and a running USDB check survive a
+                trip to another view. */}
+            <div hidden={view !== "library"}>
+              <LibraryCheckView
+                entries={downloaded}
+                visible={view === "library"}
+              />
+            </div>
+            {view === "trash" && <TrashView />}
+            {view === "repair" && <RepairView status={status} />}
+            {view === "settings" && (
+              <SettingsView
+                initialConfig={config}
+                version={initial.version}
+                update={update}
+                onSprache={onSprache}
+                onTour={() => startTour({ kind: "basic" })}
+                onNews={
+                  newsVersion
+                    ? () => setStartModal({ kind: "whatsNew", version: newsVersion })
+                    : undefined
+                }
+              />
+            )}
+          </main>
+          <DownloadBar />
+          {editorZiel && (
+            <EditorView
+              key={editorZiel.songDir}
+              songDir={editorZiel.songDir}
+              heading={editorZiel.heading}
+              onClose={() => setEditorZiel(null)}
+            />
+          )}
+        </div>
         {startModal && !tour && (
           <StartModal
             screen={startModal}
