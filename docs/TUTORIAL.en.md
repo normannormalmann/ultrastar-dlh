@@ -35,6 +35,8 @@ On the left is the sidebar with every section; at its bottom sit the **status do
 
 > **Updates:** the app tells you itself when a new version is out: **Settings → App → "Check for updates"**, download, **"Restart and install"**. Because the installer is unsigned, SmartScreen asks once more on update as well. Doing it by hand still works: install a new version straight over the old one — settings, library and queue are kept.
 
+> **Tour and what's new:** on the first launch the app offers a short tour, and after an update it shows what is new. You get both back in **Settings** under **App**: **"Take the tour again"** and **"Show what's new"**.
+
 ## 2. Basic settings
 
 Open **Settings** (the cog in the sidebar):

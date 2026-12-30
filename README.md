@@ -57,6 +57,7 @@ Dein Lieblingslied fehlt in der Datenbank? Dann **erstelle es selbst:** Die KI t
 - **Alles automatisch:** USDB-Konto, yt-dlp und ffmpeg richtet die App selbst ein — kein manuelles Setup nötig.
 - **Konfigurierbar:** Ordnerstruktur neuer Downloads (flach, nach Interpret, nach Anfangsbuchstabe), Download-Parallelität (1–5), maximale Video-Qualität (720p/1080p/beste), YouTube-Cookie-Browser.
 - **Automatische Updates:** Die App meldet neue Versionen selbst und installiert sie auf Knopfdruck — kein manuelles Nachladen mehr.
+- **Tour und Neuigkeiten:** Eine kurze Tour zeigt neuen Nutzern, wo alles liegt; nach einem Update erscheint, was neu ist. Beides gibt es jederzeit wieder in den Einstellungen („Tour noch einmal ansehen“, „Neuigkeiten anzeigen“).
 - **Drei Sprachen:** Oberfläche auf Deutsch, Englisch oder Spanisch — umschaltbar in den Einstellungen.
 - **Duplikatschutz über Sitzungen hinweg**, Fehl-Download-Protokoll als Excel-Datei, dunkles Design.
 

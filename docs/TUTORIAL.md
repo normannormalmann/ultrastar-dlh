@@ -35,6 +35,8 @@ Links siehst du die Seitenleiste mit allen Bereichen, unten die **Status-Punkte*
 
 > **Updates:** Die App meldet sich selbst, wenn eine neue Version vorliegt: **Einstellungen → App → „Auf Updates prüfen"**, herunterladen, **„Neu starten und installieren"**. Weil der Installer nicht signiert ist, fragt SmartScreen auch beim Update noch einmal. Von Hand geht es weiterhin: Eine neue Version installierst du einfach über die alte — Einstellungen, Bibliothek und Queue bleiben erhalten.
 
+> **Tour und Neuigkeiten:** Beim ersten Start bietet die App eine kurze Tour an, nach einem Update zeigt sie, was neu ist. Beides holst du in den **Einstellungen** unter **App** zurück: **„Tour noch einmal ansehen“** und **„Neuigkeiten anzeigen“**.
+
 ## 2. Grundeinstellungen
 
 Öffne **Einstellungen** (Zahnrad in der Seitenleiste):

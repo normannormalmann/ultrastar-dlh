@@ -58,6 +58,7 @@ Your favourite song isn't in the database? Then **create it yourself:** the AI s
 - **Everything automatic:** the app sets up your USDB account, yt-dlp, and ffmpeg itself — no manual setup needed.
 - **Configurable:** folder structure for new downloads (flat, by artist, by first letter), download concurrency (1–5), maximum video quality (720p/1080p/best), YouTube cookie browser.
 - **Automatic updates:** the app reports new versions itself and installs them at the press of a button — no more manual downloading.
+- **Tour and what's new:** a short tour shows new users where everything is; after an update the app shows what is new. Both are available again at any time in the settings ("Take the tour again", "Show what's new").
 - **Three languages:** interface in German, English or Spanish — switchable in the settings.
 - **Duplicate protection across sessions**, failed-download log as an Excel file, dark theme.
 

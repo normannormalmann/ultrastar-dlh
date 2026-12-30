@@ -35,6 +35,8 @@ A la izquierda está la barra lateral con todas las secciones; abajo del todo, l
 
 > **Actualizaciones:** la aplicación te avisa por sí sola cuando hay una versión nueva: **Ajustes → Aplicación → «Buscar actualizaciones»**, descargar y **«Reiniciar e instalar»**. Como el instalador no está firmado, SmartScreen vuelve a preguntar también al actualizar. A mano sigue funcionando: instala la versión nueva encima de la antigua — los ajustes, la colección y la cola se conservan.
 
+> **Recorrido y novedades:** en el primer arranque la aplicación ofrece un recorrido corto y, después de una actualización, muestra las novedades. Ambos están en **Ajustes**, en **Aplicación**: **«Ver el recorrido otra vez»** y **«Ver novedades»**.
+
 ## 2. Ajustes básicos
 
 Abre **Ajustes** (el engranaje de la barra lateral):

@@ -58,6 +58,7 @@ Busca en la mayor base de datos de UltraStar (USDB), descarga carpetas de cancio
 - **Todo automático:** la aplicación configura por sí misma tu cuenta de USDB, yt-dlp y ffmpeg — no hace falta ninguna instalación manual.
 - **Configurable:** estructura de carpetas para las descargas nuevas (plana, por intérprete, por letra inicial), descargas simultáneas (1–5), calidad máxima de vídeo (720p/1080p/la mejor) y navegador para las cookies de YouTube.
 - **Actualizaciones automáticas:** la aplicación avisa por sí sola de las versiones nuevas y las instala con un botón — se acabó descargarlas a mano.
+- **Recorrido y novedades:** un recorrido corto enseña a los usuarios nuevos dónde está cada cosa; después de una actualización aparecen las novedades. Ambos se pueden ver otra vez en los ajustes («Ver el recorrido otra vez», «Ver novedades»).
 - **Tres idiomas:** interfaz en alemán, inglés o español — se cambia en los ajustes.
 - **Protección contra duplicados entre sesiones**, registro de descargas fallidas en un archivo de Excel y tema oscuro.
 

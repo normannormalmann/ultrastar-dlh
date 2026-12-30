@@ -623,6 +623,7 @@ for (const sprache of Object.keys(KATALOGE) as Sprache[]) {
         videoQuality: "1080",
         // Seen already: no what's new in the docs screenshots.
         lastSeenVersion: "999.0.0",
+        tourDone: true,
       }),
     );
     await writeFile(
