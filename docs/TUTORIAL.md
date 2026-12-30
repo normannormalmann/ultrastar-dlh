@@ -348,6 +348,8 @@ Unter **Einstellungen → Melody Mania** installiert **Vocals-Tasten installiere
 
 Ein Fader regelt die Vocals stufenlos: ganz unten aus, ganz oben 99 %. Ein Knopf blendet sie wie F9 aus und wieder ein. Fader, Knopf und Tasten lassen sich mischen; was zuletzt bewegt wurde, gilt.
 
+Für den **Korg nanoKONTROL Studio** ist schon alles eingestellt: Fader 1 regelt die Vocals, die **M**-Taste darüber blendet sie aus und ein. Alle Einstellungen liegen bei „Vocals per Taste“; „Vocals per MIDI“ hat keine eigenen, es reicht nur die Signale des Controllers weiter.
+
 So richtest du den Controller ein:
 1. Controller einstecken, bevor du den Song startest. Er darf nicht gleichzeitig von einem anderen Programm belegt sein, etwa einer DAW oder der Software des Herstellers.
 2. Im Spiel unter **Optionen → Mods → Vocals per Taste** die Einstellung **Empfangene MIDI-Regler anzeigen** einschalten.

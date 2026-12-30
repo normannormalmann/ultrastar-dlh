@@ -23,7 +23,8 @@ public class VocalsHotkeysModSettings : IModSettings
 
 public static class VocalsMidiDefaults
 {
-    // Korg nanoKONTROL Studio, factory scene: fader of track 1 and its mute button.
-    public const int FaderController = 2;
+    // Korg nanoKONTROL Studio as delivered (measured on a real unit): fader of
+    // track 1 sends CC 91, its M button CC 29.
+    public const int FaderController = 91;
     public const int ToggleController = 29;
 }

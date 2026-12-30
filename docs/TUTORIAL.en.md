@@ -348,6 +348,8 @@ Under **Settings → Melody Mania**, **Install vocals keys** installs two small 
 
 A fader sets the vocals smoothly: all the way down is off, all the way up is 99 %. A button fades them out and back in like F9. Fader, button and keys can be mixed; whatever moved last wins.
 
+For the **Korg nanoKONTROL Studio** everything is already set up: fader 1 sets the vocals, and the **M** button above it fades them out and in. All settings are under “Vocals per Taste”; “Vocals per MIDI” has none of its own, it only passes the controller's signals on.
+
 To set up the controller:
 1. Plug the controller in before you start the song. It must not be in use by another program at the same time, such as a DAW or the manufacturer's software.
 2. In the game, under **Options → Mods → Vocals per Taste**, turn on **Empfangene MIDI-Regler anzeigen** (show received MIDI controllers). The mod's settings are in German.

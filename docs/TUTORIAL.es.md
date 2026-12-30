@@ -348,6 +348,8 @@ En **Ajustes → Melody Mania**, **Instalar teclas de voz** instala dos pequeño
 
 Un fader regula la voz de forma continua: abajo del todo, apagada; arriba del todo, 99 %. Un botón la desvanece y la recupera como F9. Fader, botón y teclas se pueden combinar; vale lo último que se movió.
 
+Para el **Korg nanoKONTROL Studio** ya está todo configurado: el fader 1 regula la voz y el botón **M** de encima la desvanece y la recupera. Todos los ajustes están en «Vocals per Taste»; «Vocals per MIDI» no tiene ajustes propios, solo transmite las señales del controlador.
+
 Para configurar el controlador:
 1. Conecta el controlador antes de empezar la canción. No puede estar ocupado por otro programa al mismo tiempo, como un DAW o el software del fabricante.
 2. En el juego, en **Opciones → Mods → Vocals per Taste**, activa **Empfangene MIDI-Regler anzeigen** (mostrar los controles MIDI recibidos). Los ajustes del mod están en alemán.
