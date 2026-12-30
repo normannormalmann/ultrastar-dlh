@@ -15,9 +15,11 @@ export type StartModalScreen =
  */
 export const StartModal: FC<{
   screen: StartModalScreen;
+  /** False when there is no tour to show: the tour button is left out. */
+  canTour: boolean;
   onTour: () => void;
   onClose: () => void;
-}> = ({ screen, onTour, onClose }) => {
+}> = ({ screen, canTour, onTour, onClose }) => {
   const t = useT();
   const primaryRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -68,17 +70,24 @@ export const StartModal: FC<{
         )}
         <div className="row">
           <span className="spacer" />
-          <button type="button" className="btn" onClick={onClose}>
+          <button
+            ref={canTour ? undefined : primaryRef}
+            type="button"
+            className="btn"
+            onClick={onClose}
+          >
             {welcome ? t.tour.later : t.whatsNew.close}
           </button>
-          <button
-            ref={primaryRef}
-            type="button"
-            className="btn primary"
-            onClick={onTour}
-          >
-            {welcome ? t.tour.start : t.whatsNew.showMe}
-          </button>
+          {canTour && (
+            <button
+              ref={primaryRef}
+              type="button"
+              className="btn primary"
+              onClick={onTour}
+            >
+              {welcome ? t.tour.start : t.whatsNew.showMe}
+            </button>
+          )}
         </div>
       </div>
     </div>

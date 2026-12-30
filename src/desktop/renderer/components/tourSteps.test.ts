@@ -4,6 +4,7 @@ import { en } from "../i18n/en.ts";
 import { es } from "../i18n/es.ts";
 import {
   basicTourSteps,
+  hasNewsTour,
   newsTourSteps,
   placeBubble,
   resolveTarget,
@@ -127,4 +128,32 @@ test("placeBubble goes below a wide target and keeps inside the window", () => {
 test("placeBubble falls back to the bottom right corner for a huge target", () => {
   const p = placeBubble(box(0, 0, 1000, 700), BUBBLE, VIEWPORT);
   expect(p).toEqual({ left: 1000 - 300 - 12, top: 700 - 160 - 12 });
+});
+
+test("every language has as many tour steps and what's-new points as German", () => {
+  for (const t of [en, es]) {
+    expect(t.tour.basic.length).toBe(de.tour.basic.length);
+    for (const v of Object.keys(de.whatsNew.versions) as Array<
+      keyof typeof de.whatsNew.versions
+    >) {
+      expect(t.whatsNew.versions[v].points.length).toBe(
+        de.whatsNew.versions[v].points.length,
+      );
+      expect(t.whatsNew.versions[v].tour.length).toBe(
+        de.whatsNew.versions[v].tour.length,
+      );
+    }
+  }
+});
+
+test("a version whose entry has no mini tour offers none", () => {
+  const without = {
+    ...de,
+    whatsNew: {
+      ...de.whatsNew,
+      versions: { "1.10.0": { points: ["x"], tour: [] } },
+    },
+  };
+  expect(hasNewsTour(without, "1.10.0")).toBe(false);
+  expect(hasNewsTour(de, "1.10.0")).toBe(true);
 });

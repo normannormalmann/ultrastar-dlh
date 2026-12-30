@@ -61,6 +61,10 @@ export const newsTourSteps = (t: Katalog, version: string): TourStep[] =>
     ? zip(NEWS[version], t.whatsNew.versions[version].tour)
     : [];
 
+/** Whether a version's what's new has a mini tour to offer at all. */
+export const hasNewsTour = (t: Katalog, version: string): boolean =>
+  newsTourSteps(t, version).length > 0;
+
 /**
  * Where the step's target sits on screen, or null when it is not rendered
  * or has no size (hidden): the bubble is then shown centred.

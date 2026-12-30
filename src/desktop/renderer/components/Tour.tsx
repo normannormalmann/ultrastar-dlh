@@ -55,6 +55,12 @@ export const Tour: FC<{
   const step = steps[index];
   const last = index === steps.length - 1;
 
+  // Nothing to show (an entry without a mini tour): end at once rather than
+  // leave the app inert behind an invisible tour.
+  useEffect(() => {
+    if (steps.length === 0) onEnd();
+  }, [steps.length, onEnd]);
+
   // Switch the view, then measure once the switched view has painted. A
   // target found off screen (a long page) is scrolled into view first.
   useEffect(() => {

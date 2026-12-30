@@ -11,7 +11,11 @@ import StartModal, {
   type StartModalScreen,
 } from "./components/StartModal.tsx";
 import Tour from "./components/Tour.tsx";
-import { basicTourSteps, newsTourSteps } from "./components/tourSteps.ts";
+import {
+  basicTourSteps,
+  hasNewsTour,
+  newsTourSteps,
+} from "./components/tourSteps.ts";
 import { appErrorText, errorContextLabel } from "./errorText.ts";
 import {
   type EditorTarget,
@@ -144,8 +148,49 @@ const Shell: FC<{
     [tour, t],
   );
 
+  // Where the focus goes back once the start screen or tour is gone. The
+  // element itself, or (it may have unmounted while the tour switched
+  // views) its data-return-focus key to find its new instance.
+  const returnFocus = useRef<{ el: Element | null; key: string | null } | null>(
+    null,
+  );
+  const rememberFocus = () => {
+    if (returnFocus.current) return;
+    const el = document.activeElement;
+    returnFocus.current = {
+      el,
+      key: el?.getAttribute("data-return-focus") ?? null,
+    };
+  };
+  const overlayOpen = startModal !== null || tour !== null;
+  const wasOpen = useRef(overlayOpen);
+  useEffect(() => {
+    if (overlayOpen) {
+      wasOpen.current = true;
+      return;
+    }
+    // Only on the way out of an overlay, not on the first render.
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    const saved = returnFocus.current;
+    returnFocus.current = null;
+    // Runs after the commit that lifted `inert`, so the element can focus.
+    const target =
+      (saved?.el?.isConnected && saved.el !== document.body
+        ? saved.el
+        : saved?.key
+          ? document.querySelector(`[data-return-focus="${saved.key}"]`)
+          : null) ?? document.querySelector(".nav-item.active");
+    if (target instanceof HTMLElement) target.focus();
+  }, [overlayOpen]);
+
+  const openNews = (version: WhatsNewVersion) => {
+    rememberFocus();
+    setStartModal({ kind: "whatsNew", version });
+  };
   const startTour = useCallback(
     (next: RunningTour) => {
+      rememberFocus();
       viewBeforeTour.current = view;
       setTour(next);
     },
@@ -230,7 +275,7 @@ const Shell: FC<{
                 onTour={() => startTour({ kind: "basic" })}
                 onNews={
                   newsVersion
-                    ? () => setStartModal({ kind: "whatsNew", version: newsVersion })
+                    ? () => openNews(newsVersion)
                     : undefined
                 }
               />
@@ -249,11 +294,15 @@ const Shell: FC<{
         {startModal && !tour && (
           <StartModal
             screen={startModal}
+            canTour={
+              startModal.kind === "welcome" ||
+              hasNewsTour(t, startModal.version)
+            }
             onTour={() => closeStartModal(true)}
             onClose={() => closeStartModal(false)}
           />
         )}
-        {tour && tourSteps.length > 0 && (
+        {tour && (
           <Tour steps={tourSteps} onView={setView} onEnd={endTour} />
         )}
       </div>
