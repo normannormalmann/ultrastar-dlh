@@ -92,6 +92,8 @@ const TEMP_VIDEO = /^video\.\d+\.part\.mp4$/;
  * Removes a temporary video and every sibling yt-dlp left next to it
  * (video.<ts>.part.f137.mp4, ….part.mp4.part, ….ytdl): each file whose name
  * starts with exactly "video.<ts>.part.". Nothing else is touched.
+ * Best effort, never throws: a file that cannot go (locked by a scanner,
+ * denied) stays, so a cleanup never blocks an apply or its recovery.
  */
 const removeTempVideo = async (songDir: string, tempVideo: string) => {
   if (!TEMP_VIDEO.test(tempVideo)) return;
@@ -104,7 +106,7 @@ const removeTempVideo = async (songDir: string, tempVideo: string) => {
   }
   for (const name of names)
     if (name.startsWith(prefix) && (await isFile(join(songDir, name))))
-      await rm(join(songDir, name), { force: true });
+      await rm(join(songDir, name), { force: true }).catch(() => {});
 };
 
 /** A song file name as resolveSongFile returns it: a plain "*.txt" in the folder. */

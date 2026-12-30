@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import * as fsPromises from "node:fs/promises";
 import {
   chmod,
   rename as fsRename,
@@ -914,6 +915,37 @@ describe("recoverJournal", () => {
     await writeFile(journalFile, JSON.stringify([journalEntry({ oldMedia: [] })]));
     await recoverJournal(journalFile, [root]);
     expect((await readdir(songDir)).sort()).toEqual(["song.txt", USDB_SOURCE_FILE, "video.mp4"]);
+  });
+
+  test("a leftover that cannot be removed does not block recovery", async () => {
+    await writeSong("NEW TEXT", {
+      "song.txt.1.old": ARCHIVE_SONG,
+      "video.1.part.mp4": "NEW VIDEO",
+      "video.1.part.mp4.part": "LOCKED",
+      "song.mp3": "OLD AUDIO",
+    });
+    await writeFile(journalFile, JSON.stringify([journalEntry({})]));
+    const realRm = fsPromises.rm;
+    const spy = spyOn(fsPromises, "rm").mockImplementation(async (path, options) => {
+      if (String(path).endsWith("video.1.part.mp4.part"))
+        throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+      return realRm(path, options);
+    });
+    try {
+      const recovered = await recoverJournal(journalFile, [root]);
+      expect(recovered.map((r) => r.outcome)).toEqual(["finished"]);
+      expect(recovered[0]?.writtenRevision).toBe(revisionOf("NEW TEXT"));
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await readdir(songDir)).sort()).toEqual([
+      "song.txt",
+      USDB_SOURCE_FILE,
+      "video.1.part.mp4.part",
+      "video.mp4",
+    ]);
+    expect((await listTrash(root)).map((o) => o.reason).sort()).toEqual(["usdbMedia", "usdbText"]);
+    expect(await readJournal()).toEqual([]);
   });
 
   test("an interrupted reload removes every yt-dlp leftover of its temporary video", async () => {
