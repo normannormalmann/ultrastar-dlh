@@ -919,6 +919,7 @@ export const en: Katalog = {
         `made ${n.toLocaleString(LOCALE)} more ${n === 1 ? "change" : "changes"}`,
       conflict: (name, local, remote) =>
         `${name}: yours ${local}, on USDB ${remote}.`,
+      removedByYou: (the, remote) => `You removed ${the}; on USDB: ${remote}.`,
       emptyValue: "empty",
       bothChanged:
         "You changed this song yourself, and there is a new version on USDB.",
@@ -993,7 +994,7 @@ export const en: Katalog = {
         `#${key}: ${from ?? "(missing)"} → ${to ?? "(missing)"}`,
       timingHeader: (key, from, to) =>
         `#${key}: ${from ?? "(missing)"} → ${to ?? "(missing)"}`,
-      localHeaderRemoved: (key) => `The local header #${key} would be removed`,
+      localHeaderRemoved: (key, to) => `#${key}: removed by you, on USDB ${to}`,
       beatHeaderRounded: (key, from, to) =>
         `#${key} moves noticeably on the new grid (${from} → ${to})`,
       beatHeaderDropped: (key, from) =>

@@ -685,3 +685,80 @@ describe("moveLocalBeatHeaders follows the notes", () => {
     ]);
   });
 });
+
+describe("classifyUsdbUpdate: headers removed on one side", () => {
+  const WITH_PREVIEW = [...HEADERS, "#PREVIEWSTART:12.5"];
+
+  test("a header USDB dropped in a grid-only change, stored as the base: not a local edit", () => {
+    // First check: base and local have #PREVIEWSTART, USDB dropped it on a new grid.
+    const remote = song({ headers: HEADERS, bpm: 656, factor: 2 });
+    const first = classifyUsdbUpdate({
+      baseText: song({ headers: WITH_PREVIEW }),
+      localText: song({ headers: WITH_PREVIEW }),
+      remoteText: remote,
+    });
+    expect(first.category).toBe("gridOnly");
+    expect(first.unambiguous).toBe(true);
+    // Settled: USDB's version is the base now, the file kept its header.
+    const next = classifyUsdbUpdate({
+      baseText: remote,
+      localText: song({ headers: WITH_PREVIEW }),
+      remoteText: song({ headers: [...HEADERS, "#YEAR:2001"], bpm: 656, factor: 2 }),
+    });
+    expect(next.category).toBe("metadataOnly");
+    expect(next.unambiguous).toBe(true);
+  });
+
+  test("a header USDB dropped without other changes, stored as the base: not a local edit", () => {
+    const remote = song({ headers: HEADERS });
+    const first = classifyUsdbUpdate({
+      baseText: song({ headers: WITH_PREVIEW }),
+      localText: song({ headers: WITH_PREVIEW }),
+      remoteText: remote,
+    });
+    expect(first.category).toBe("identical");
+    const next = classifyUsdbUpdate({
+      baseText: remote,
+      localText: song({ headers: WITH_PREVIEW }),
+      remoteText: song({ headers: [...HEADERS, "#YEAR:2001"] }),
+    });
+    expect(next.category).toBe("metadataOnly");
+  });
+
+  test("a musical header the user changed is still a local edit", () => {
+    const r = classifyUsdbUpdate({
+      baseText: song({ headers: WITH_PREVIEW }),
+      localText: song({ headers: [...HEADERS, "#PREVIEWSTART:30"] }),
+      remoteText: song({ headers: [...WITH_PREVIEW, "#YEAR:2001"] }),
+    });
+    expect(r.category).toBe("localEdited");
+  });
+
+  test("a title the user deleted and USDB kept is no error fix", () => {
+    const noTitle = ["#ARTIST:Artist", "#GENRE:Pop", "#MP3:song.mp3"];
+    const grid = classifyUsdbUpdate({
+      baseText: song(),
+      localText: song({ headers: noTitle }),
+      remoteText: song({ bpm: 656, factor: 2 }),
+    });
+    expect(grid.category).toBe("gridOnly");
+    expect(codes(grid.facts)).not.toContain("errorFixed");
+    const year = classifyUsdbUpdate({
+      baseText: song(),
+      localText: song({ headers: noTitle }),
+      remoteText: song({ headers: [...HEADERS, "#YEAR:2001"] }),
+    });
+    expect(year.category).toBe("metadataOnly");
+    expect(codes(year.facts)).toEqual(["metadata"]);
+  });
+
+  test("a header the user removed and USDB changed: localHeaderRemoved with USDB's value", () => {
+    const r = classifyUsdbUpdate({
+      baseText: song(),
+      localText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#MP3:song.mp3"] }),
+      remoteText: song({ headers: ["#ARTIST:Artist", "#TITLE:Title", "#GENRE:Rock"] }),
+    });
+    expect(r.category).toBe("localEdited");
+    expect(r.facts).toEqual([{ code: "localHeaderRemoved", key: "GENRE", to: "Rock" }]);
+  });
+});

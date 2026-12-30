@@ -66,9 +66,8 @@ const timingItems = (t: Katalog, facts: readonly UsdbFact[]): string[] => {
 
 /**
  * One header USDB adds or changes; musical headers without their raw
- * values. A header USDB lacks is kept by the merge (the check reports no
- * such change any more), so neither localHeaderRemoved nor a missing new
- * value is worded.
+ * values. A header USDB lacks is kept by the merge, so a missing new value
+ * is not worded. localHeaderRemoved belongs to the own-edits row.
  */
 const headerItem = (t: Katalog, fact: UsdbFact): string | null => {
   const x = t.usdb.text;
@@ -150,16 +149,24 @@ const metadataKeys = (facts: readonly UsdbFact[]): Set<string> =>
  * both changed ("X: bei dir A, auf USDB B"). A header only USDB changed is
  * part of USDB's side; one only the user changed stays and is not named.
  * Without the sides (no baseline) every differing header is shown with both
- * values, as nothing tells who changed it.
+ * values, as nothing tells who changed it. A header the user removed and
+ * USDB changed gets a sentence of its own ("Du hast X entfernt; auf USDB: Y").
  */
 const ownEditsSentence = (t: Katalog, row: UsdbResultRow): string => {
   const x = t.usdb.text;
   const parts: string[] = [];
+  const removed = (row.facts ?? []).flatMap((f) =>
+    f.code === "localHeaderRemoved"
+      ? [{ key: f.key, sentence: x.removedByYou(headerWords(t, f.key).the, f.to) }]
+      : [],
+  );
+  const removedKeys = new Set(removed.map((r) => r.key));
   let both: (key: string) => boolean = ALL;
   if (row.sides) {
     const mineKeys = metadataKeys(row.sides.local);
     const theirKeys = metadataKeys(row.sides.remote);
-    both = (key) => mineKeys.has(key) && theirKeys.has(key);
+    both = (key) =>
+      removedKeys.has(key) || (mineKeys.has(key) && theirKeys.has(key));
     const mine = changeItems(t, row.sides.local, { headers: NONE, timing: true });
     const theirs = changeItems(t, row.sides.remote, {
       headers: (key) => !both(key),
@@ -168,11 +175,14 @@ const ownEditsSentence = (t: Katalog, row: UsdbResultRow): string => {
     if (mine.length > 0) parts.push(x.youDid(listOf(t, mine)));
     if (theirs.length > 0) parts.push(x.usdbDid(listOf(t, theirs)));
   }
-  const conflicts = (row.facts ?? []).flatMap((f) =>
-    f.code === "metadata" && both(f.key)
-      ? [x.conflict(headerWords(t, f.key).name, f.from ?? x.emptyValue, f.to ?? x.emptyValue)]
-      : [],
-  );
+  const conflicts = [
+    ...removed.map((r) => r.sentence),
+    ...(row.facts ?? []).flatMap((f) =>
+      f.code === "metadata" && both(f.key) && !removedKeys.has(f.key)
+        ? [x.conflict(headerWords(t, f.key).name, f.from ?? x.emptyValue, f.to ?? x.emptyValue)]
+        : [],
+    ),
+  ];
   // Without the sides (no baseline) only the headers are known for sure.
   if (parts.length === 0 && (!row.sides || conflicts.length === 0))
     parts.push(x.bothChanged);

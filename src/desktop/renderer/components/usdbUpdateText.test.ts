@@ -38,8 +38,8 @@ describe("what USDB changed, in one sentence", () => {
     expect(sentence([{ code: "metadata", key: "GENRE", to: "Pop" }])).toBe(
       "USDB hat das Genre (Pop) ergänzt.",
     );
-    // The merge keeps a header USDB lacks: nothing USDB would remove.
-    expect(sentence([{ code: "localHeaderRemoved", key: "EDITION" }])).toBe(
+    // A header the user removed belongs to the own-edits row only.
+    expect(sentence([{ code: "localHeaderRemoved", key: "EDITION", to: "SingStar" }])).toBe(
       de.usdb.text.changedSomehow,
     );
     // A header of the timing: no raw values.
@@ -235,6 +235,26 @@ describe("songs the user changed too", () => {
     );
   });
 
+  test("a header the user removed and USDB changed names USDB's value", () => {
+    const facts: UsdbFact[] = [{ code: "localHeaderRemoved", key: "GENRE", to: "Rock" }];
+    const sides = {
+      local: [],
+      remote: [{ code: "metadata", key: "GENRE", from: "Pop", to: "Rock" }] satisfies UsdbFact[],
+    };
+    expect(sentence(facts, { category: "localEdited", sides })).toBe(
+      "Du hast das Genre entfernt; auf USDB: Rock.",
+    );
+    expect(rowSentence(en, row({ category: "localEdited", facts, sides }))).toBe(
+      "You removed the genre; on USDB: Rock.",
+    );
+    expect(
+      sentence([{ code: "pitchChanged", count: 1 }, ...facts], {
+        category: "localEdited",
+        sides: { ...sides, local: [{ code: "pitchChanged", count: 1 }] },
+      }),
+    ).toBe("Du hast 1 Ton geändert. Du hast das Genre entfernt; auf USDB: Rock.");
+  });
+
   test("without a baseline the sides are unknown", () => {
     expect(sentence([{ code: "pitchChanged", count: 1 }], { category: "localEdited" })).toBe(
       de.usdb.text.bothChanged,
@@ -280,7 +300,7 @@ describe("plain words in every language", () => {
     { code: "metadata", key: "YEAR", from: "1999", to: "2000" },
     { code: "timingHeader", key: "START", to: "12.5" },
     { code: "timingHeader", key: "GAP", from: "10", to: "20" },
-    { code: "localHeaderRemoved", key: "PREVIEWSTART" },
+    { code: "localHeaderRemoved", key: "GENRE", to: "Rock" },
     { code: "beatHeaderRounded", key: "MEDLEYSTARTBEAT", from: "1", to: "2" },
     { code: "beatHeaderDropped", key: "MEDLEYENDBEAT", from: "900" },
     { code: "errorFixed", issue: "endMarkerMissing" },

@@ -951,6 +951,8 @@ export const de = {
         `${n.toLocaleString(LOCALE)} ${n === 1 ? "weitere Änderung" : "weitere Änderungen"} gemacht`,
       conflict: (name: string, local: string, remote: string) =>
         `${name}: bei dir ${local}, auf USDB ${remote}.`,
+      removedByYou: (the: string, remote: string) =>
+        `Du hast ${the} entfernt; auf USDB: ${remote}.`,
       emptyValue: "leer",
       bothChanged:
         "Du hast den Song selbst geändert, und auf USDB gibt es eine neue Fassung.",
@@ -1025,8 +1027,8 @@ export const de = {
         `#${key}: ${from ?? "(fehlt)"} → ${to ?? "(fehlt)"}`,
       timingHeader: (key: string, from?: string, to?: string) =>
         `#${key}: ${from ?? "(fehlt)"} → ${to ?? "(fehlt)"}`,
-      localHeaderRemoved: (key: string) =>
-        `Die lokale Kopfzeile #${key} würde entfernt`,
+      localHeaderRemoved: (key: string, to: string) =>
+        `#${key}: bei dir entfernt, auf USDB ${to}`,
       beatHeaderRounded: (key: string, from: string, to: string) =>
         `#${key} rutscht beim Umrechnen auf das neue Raster spürbar (${from} → ${to})`,
       beatHeaderDropped: (key: string, from: string) =>

@@ -56,7 +56,11 @@ export type UsdbFact =
    * Also BPM/GAP when one side has no usable BPM and no timeline exists.
    */
   | { code: "timingHeader"; key: string; from?: string; to?: string }
-  | { code: "localHeaderRemoved"; key: string }
+  /**
+   * A metadata header the stored USDB version had, that the user removed and
+   * USDB changed since: `to` is USDB's new value. The user decides.
+   */
+  | { code: "localHeaderRemoved"; key: string; to: string }
   /**
    * A beat header only the local file has, moved to USDB's grid: rounding to
    * a whole beat shifts it by more than half a beat of the old grid.
@@ -488,21 +492,26 @@ const compare = (
     }
     if (musical) timing = true;
     else metadata = true;
-    if (to === undefined) {
-      facts.push({ code: "localHeaderRemoved", key });
-      blocked = true;
-      continue;
-    }
+    // A header the update would remove: never by itself.
+    if (to === undefined) blocked = true;
     facts.push(headerFact(musical ? "timingHeader" : "metadata", key, from, to));
     if (!musical && from !== undefined) replacesMetadata = true;
     // Filling in a missing artist or title is a fix; changing one is not.
     if (NAME_HEADERS.has(key) && from !== undefined) blocked = true;
   }
 
-  // Errors in text and format.
+  // Errors in text and format. An artist or title the user deleted, while
+  // USDB kept it, stays deleted (skipped above): the update fixes nothing.
   const beforeErrors = textErrors(beforeText);
   const afterErrors = textErrors(afterText);
-  const fixed = [...beforeErrors].filter((code) => !afterErrors.has(code));
+  const keepsMissingName = [...NAME_HEADERS].some(
+    (key) => skip.has(key) && !beforeHeaders.has(key),
+  );
+  const fixed = [...beforeErrors].filter(
+    (code) =>
+      !afterErrors.has(code) &&
+      !(code === "artistTitleMissing" && keepsMissingName),
+  );
   for (const issue of fixed) facts.push({ code: "errorFixed", issue });
   const errorsAdded = [...afterErrors].filter((code) => !beforeErrors.has(code));
   for (const issue of errorsAdded) facts.push({ code: "errorAdded", issue });
@@ -534,17 +543,53 @@ const compare = (
  * stored: notes, line breaks, the timeline or a musical header. Metadata
  * edits (GENRE, a fixed typo in TITLE) do not count: metadataEditsSinceBase
  * keeps them or hands them to the user.
+ *
+ * A header only the local file has (neither the base nor USDB) does not
+ * count either: the merge keeps it, so it stands in no update's way. It is
+ * also what a header USDB dropped looks like once an identical or gridOnly
+ * update stored USDB's version as the base and left the file as it was.
  */
 const editedSinceBase = (
   baseText: string,
   base: SongTxt,
   localText: string,
   local: SongTxt,
+  remote: SongTxt,
 ): boolean => {
+  const b = headerMap(base);
+  const r = headerMap(remote);
+  const localOnly = new Set(
+    [...headerMap(local).keys()].filter((key) => !b.has(key) && !r.has(key)),
+  );
   // The grid alone is no edit: a gridOnly update keeps the local file on its
   // grid and only stores USDB's version as the base.
-  const c = compare(baseText, base, localText, local);
+  const c = compare(baseText, base, localText, local, localOnly);
   return c.content || c.timing;
+};
+
+/**
+ * `facts` with each conflicting metadata header the user removed (and USDB
+ * changed) told as such: compared against the local file it would read as
+ * a header USDB adds.
+ */
+const removedByUser = (
+  facts: UsdbFact[],
+  local: SongTxt,
+  remote: SongTxt,
+  base: SongTxt | null | undefined,
+  conflicts: ReadonlySet<string>,
+): UsdbFact[] => {
+  if (!base) return facts;
+  const l = headerMap(local);
+  const r = headerMap(remote);
+  const b = headerMap(base);
+  return facts.map((f) => {
+    if (f.code !== "metadata" || !conflicts.has(f.key)) return f;
+    const to = r.get(f.key);
+    return b.has(f.key) && !l.has(f.key) && to !== undefined
+      ? { code: "localHeaderRemoved", key: f.key, to }
+      : f;
+  });
 };
 
 /** The parsed text; null if it cannot be read. */
@@ -611,9 +656,13 @@ export const classifyUsdbUpdate = (input: {
     (base !== undefined &&
       baseText !== undefined &&
       (edits.conflicts.size > 0 ||
-        editedSinceBase(baseText, base, localText, local)))
+        editedSinceBase(baseText, base, localText, local, remote)))
   )
-    return { category: "localEdited", unambiguous: false, facts: c.facts };
+    return {
+      category: "localEdited",
+      unambiguous: false,
+      facts: removedByUser(c.facts, local, remote, base, edits.conflicts),
+    };
 
   // gridOnly means nothing but the grid: the update then leaves the file as
   // it is. Anything else that changes rewrites it, the grid included.

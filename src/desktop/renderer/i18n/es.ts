@@ -927,6 +927,8 @@ export const es: Katalog = {
         `hecho ${n.toLocaleString(LOCALE)} ${n === 1 ? "cambio más" : "cambios más"}`,
       conflict: (name, local, remote) =>
         `${name}: en tu copia ${local}, en USDB ${remote}.`,
+      removedByYou: (the, remote) =>
+        `Has eliminado ${the}; en USDB: ${remote}.`,
       emptyValue: "vacío",
       bothChanged:
         "Has cambiado esta canción y en USDB hay una versión nueva.",
@@ -1001,8 +1003,8 @@ export const es: Katalog = {
         `#${key}: ${from ?? "(falta)"} → ${to ?? "(falta)"}`,
       timingHeader: (key, from, to) =>
         `#${key}: ${from ?? "(falta)"} → ${to ?? "(falta)"}`,
-      localHeaderRemoved: (key) =>
-        `Se eliminaría la cabecera local #${key}`,
+      localHeaderRemoved: (key, to) =>
+        `#${key}: eliminado en tu copia, en USDB ${to}`,
       beatHeaderRounded: (key, from, to) =>
         `#${key} se desplaza de forma apreciable en la nueva cuadrícula (${from} → ${to})`,
       beatHeaderDropped: (key, from) =>

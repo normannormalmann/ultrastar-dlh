@@ -177,7 +177,7 @@ describe("wording", () => {
     { code: "bpm", from: 492, to: 328 },
     { code: "metadata", key: "YEAR", from: "1999", to: "2000" },
     { code: "timingHeader", key: "START", to: "12.5" },
-    { code: "localHeaderRemoved", key: "PREVIEWSTART" },
+    { code: "localHeaderRemoved", key: "GENRE", to: "Rock" },
     { code: "errorFixed", issue: "endMarkerMissing" },
     { code: "errorAdded", issue: "noteOverlap" },
     { code: "localUnreadable" },

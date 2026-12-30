@@ -155,7 +155,7 @@ export const factText = (t: Katalog, fact: UsdbFact): string => {
     case "timingHeader":
       return f[fact.code](fact.key, fact.from, fact.to);
     case "localHeaderRemoved":
-      return f.localHeaderRemoved(fact.key);
+      return f.localHeaderRemoved(fact.key, fact.to);
     case "beatHeaderRounded":
       return f.beatHeaderRounded(fact.key, fact.from, fact.to);
     case "beatHeaderDropped":
