@@ -502,6 +502,9 @@ const compare = (
 
   // Errors in text and format. An artist or title the user deleted, while
   // USDB kept it, stays deleted (skipped above): the update fixes nothing.
+  // This reads `skip` as classifyUsdbUpdate passes it (metadata edits the
+  // merge keeps). editedSinceBase passes other keys and reads only
+  // content/timing, so the suppression does not matter there.
   const beforeErrors = textErrors(beforeText);
   const afterErrors = textErrors(afterText);
   const keepsMissingName = [...NAME_HEADERS].some(
@@ -562,7 +565,9 @@ const editedSinceBase = (
     [...headerMap(local).keys()].filter((key) => !b.has(key) && !r.has(key)),
   );
   // The grid alone is no edit: a gridOnly update keeps the local file on its
-  // grid and only stores USDB's version as the base.
+  // grid and only stores USDB's version as the base. Only content and timing
+  // are read here: header facts and error fixes of this comparison (which
+  // `localOnly` as skip can also affect) play no part.
   const c = compare(baseText, base, localText, local, localOnly);
   return c.content || c.timing;
 };

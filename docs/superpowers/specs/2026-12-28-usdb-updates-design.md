@@ -45,6 +45,7 @@ Ein Devil's Advocate hat das Design gegen den Code geprüft. Die folgenden Regel
     - Die `.bak`-Datei im Songordner entfällt; die alte `song.txt` liegt stattdessen im Papierkorb.
     - Vor einem Neudownload prüft die App den freien Platz (mindestens 500 MB plus das Dreifache der alten Mediengröße).
 12. **Sperren:** Die App übernimmt keinen Song, der im Editor offen ist oder gerade getrennt wird (auch beim Trennen einzelner Songs, das als Nächstes kommt).
+13. **Kopfzeilen nur in der lokalen Datei (30.12.):** Eine Kopfzeile, die nur die lokale Datei hat (weder die Basis noch USDB), zählt nicht als eigene Änderung und macht den Song nicht zu `localEdited`, auch eine musikalische nicht. Die Übernahme behält sie immer. Aus den Texten allein lässt sich eine selbst ergänzte Kopfzeile nicht von einer unterscheiden, die USDB gestrichen hat und deren Fassung die App danach als Basis gespeichert hat.
 
 ## Ziele
 

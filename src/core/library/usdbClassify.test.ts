@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { parseSongTxt } from "../edit/songTxt.ts";
 import { classifyUsdbUpdate, moveLocalBeatHeaders, type UsdbFact } from "./usdbClassify.ts";
+import { mergeUsdbUpdate } from "./usdbMerge.ts";
 import { applyVideoGapShift } from "./videoGapShift.ts";
 
 type Note = [type: string, beat: number, length: number, pitch: number, syllable: string];
@@ -723,6 +724,19 @@ describe("classifyUsdbUpdate: headers removed on one side", () => {
       remoteText: song({ headers: [...HEADERS, "#YEAR:2001"] }),
     });
     expect(next.category).toBe("metadataOnly");
+  });
+
+  test("a musical header only the user added does not stop an unambiguous update, and stays", () => {
+    // Neither the base nor USDB has #PREVIEWSTART: the merge keeps it.
+    const base = song();
+    const local = song({ headers: WITH_PREVIEW });
+    const remote = song({ headers: [...HEADERS, "#YEAR:2001"] });
+    const r = classifyUsdbUpdate({ baseText: base, localText: local, remoteText: remote });
+    expect(r.category).toBe("metadataOnly");
+    expect(r.unambiguous).toBe(true);
+    const merged = mergeUsdbUpdate(local, remote, undefined, base).text;
+    expect(merged).toContain("#PREVIEWSTART:12.5");
+    expect(merged).toContain("#YEAR:2001");
   });
 
   test("a musical header the user changed is still a local edit", () => {

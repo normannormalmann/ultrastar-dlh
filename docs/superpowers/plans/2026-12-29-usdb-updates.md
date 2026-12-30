@@ -71,7 +71,7 @@ Spec Punkt 8 verlangt das vor dem Bauen.
     | { code: "onsetShift"; meanMs: number; maxMs: number }
     | { code: "bpm"; from: number; to: number }
     | { code: "metadata"; key: string; from?: string; to?: string }
-    | { code: "localHeaderRemoved"; key: string }
+    | { code: "localHeaderRemoved"; key: string; to: string }
     | { code: "errorFixed" | "errorAdded"; issue: LibraryIssueCode }
     | { code: "localUnreadable" };
   export type UsdbClassification = { category: UsdbCategory; unambiguous: boolean; facts: UsdbFact[] };
@@ -114,7 +114,8 @@ Spec Punkt 8 verlangt das vor dem Bauen.
   - Noten (alle Stimmen) und alle Kopfzeilen, die remote vorkommen, kommen von remote; jede lokale Kopfzeile, die remote fehlt, bleibt mit Wert und Reihenfolge (hinter den remote-Kopfzeilen). Lokale Medienkopfzeilen (`LOCAL_HEADERS`) gewinnen immer über remote.
   - `media` gesetzt: `#MP3` und `#VIDEO` = `media.file`, `#AUDIO` entfernt, `#VOCALS`/`#INSTRUMENTAL` entfernt, `#VIDEOGAP` = `media.videoGap` oder entfernt.
   - Text nach `E` (`trailer`) bleibt lokal.
-  - `removedLocalHeaders` bleibt leer, solange die Regel oben gilt; das Feld existiert, damit `classifyUsdbUpdate` den Fakt `localHeaderRemoved` speisen kann, falls remote eine lokale Kopfzeile ausdrücklich leert (Wert leer).
+  - `removedLocalHeaders` bleibt leer, solange die Regel oben gilt.
+  - Nachtrag 30.12.: Der Fakt `localHeaderRemoved` hängt nicht an `removedLocalHeaders`. `classifyUsdbUpdate` setzt ihn nur bei `localEdited`: Die Basis hatte eine Metadaten-Kopfzeile, der User hat sie entfernt, USDB hat sie geändert; `to` ist der neue Wert auf USDB. Die Zeile „Du hast den Song selbst geändert“ sagt dann „Du hast X entfernt; auf USDB: Y“.
 
 - [ ] **Step 1: Tests:** `#PREVIEWSTART`, `#MEDLEYSTARTBEAT`, `#P1`/`#P2`, `#MYTAG` und ein Trailer nach `E` überleben; `#VIDEO`/`#COVER` lokal gewinnen; mit `media` werden `#AUDIO`, `#VOCALS`, `#INSTRUMENTAL` entfernt und `#VIDEOGAP` gesetzt bzw. entfernt; Zeilenende (CRLF) bleibt wie lokal.
 - [ ] **Step 2:** FAIL. **Step 3:** implementieren. **Step 4:** neue und bestehende `usdbUpdates.test.ts` grün.
