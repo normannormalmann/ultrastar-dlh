@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
@@ -669,6 +669,25 @@ test("copyToTrash keeps the file; restoreTrashOver copies the old text over it",
   expect(await listTrash(root)).toEqual([]);
   expect((await readdir(dir)).sort()).toEqual(["audio.mp3", "song.txt", "video.mp4"]);
 });
+
+test.skipIf(process.platform !== "win32")(
+  "restoreTrashOver writes to the target's spelling, not the stored origin's",
+  async () => {
+    const { root, dir } = await library();
+    const op = await copyToTrash(root, { reason: "usdbText", song }, join(dir, "song.txt"));
+    const target = join(dir, "Song.txt");
+    const dests: string[] = [];
+    const fs = {
+      rename: async () => {},
+      replace: async (from: string, to: string) => {
+        dests.push(to);
+        await copyFile(from, to);
+      },
+    };
+    expect(await restoreTrashOver(root, op.id, target, fs)).toEqual({ restored: 1, blocked: [] });
+    expect(dests).toEqual([target]);
+  },
+);
 
 test("restoreTrashOver is blocked when the origin is not a file, and a failed copy changes nothing", async () => {
   const { root, dir } = await library();

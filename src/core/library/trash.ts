@@ -565,7 +565,8 @@ export const restoreTrashOver = (
     const stored = abs(root, item.stored);
     if (!(await isFile(stored))) return { ops, result: { restored: 0, blocked: [] } };
     try {
-      await replace(stored, origin);
+      // The target's spelling: NTFS would rename to the stored one's case.
+      await replace(stored, target);
     } catch (error) {
       throw codeFsError(error);
     }
