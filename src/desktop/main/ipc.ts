@@ -38,6 +38,7 @@ import type {
   InitialState,
   InvokeChannel,
   EventChannel,
+  OnboardingStep,
   SearchRequest,
   UsdbUpdatesStartRequest,
 } from "../shared/ipcContract.ts";
@@ -578,6 +579,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       // The startup check may already have finished before the renderer
       // subscribes, so the current state travels with the initial payload.
       update: getUpdateState(),
+      startScreen: state.startScreen,
     }),
 
     "usdb:search": async (req: SearchRequest) => {
@@ -609,12 +611,16 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     "settings:get": async () => state.config,
 
     "settings:save": async (config: AppConfig) => {
-      // The library fields belong to the library:* handlers; whatever the
-      // renderer sends for them is ignored.
+      // The library fields belong to the library:* handlers and the
+      // onboarding fields to onboarding:seen; whatever the renderer sends
+      // for them is ignored (a stale form must not undo a closed welcome).
       const {
         downloadDir: _dir,
         libraryRoots: _roots,
         downloadRootId: _target,
+        lastSeenVersion: _seen,
+        welcomePending: _pending,
+        tourDone: _tour,
         ...settings
       } = config;
       await state.saveConfigAndApply((current) => ({
@@ -1025,6 +1031,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
     "ui:language": async (language: string) => {
       state.shownUiLanguage = typeof language === "string" ? language : null;
     },
+    "onboarding:seen": (what: OnboardingStep) => state.onboardingSeen(what),
     "trash:list": async (request: { rootId: string }) =>
       trash.list(request.rootId),
     // Not before the journal recovery: it may still move files in or out.

@@ -564,3 +564,63 @@ test("main's dialogs follow the language the window shows, saved or not", async 
     state.shownUiLanguage = null;
   }
 });
+
+test("fresh profile: the welcome is decided and stored as pending before the first window", async () => {
+  const { loadStartConfig } = await import("./state.ts");
+  await rm(await dataFile("config.json"));
+  await rm(await dataFile("downloaded.json"));
+  state.config = null;
+  await loadStartConfig();
+  expect(state.startScreen).toEqual({ kind: "welcome" });
+  const stored = JSON.parse(await readFile(await dataFile("config.json"), "utf8"));
+  expect(stored.welcomePending).toBe(true);
+  // A second start (quit while the welcome was open) shows it again.
+  state.startScreen = null;
+  await loadStartConfig();
+  // Read through a cast: TypeScript keeps the null from the line above.
+  expect(state.startScreen as unknown).toEqual({ kind: "welcome" });
+  const initial = await handlers["app:getInitialState"]();
+  expect(initial.startScreen).toEqual({ kind: "welcome" });
+});
+
+test("existing profile without an entry for this version: no start screen", async () => {
+  const { loadStartConfig } = await import("./state.ts");
+  await loadStartConfig();
+  // The test app reports version 0.0.0-test, older than every entry.
+  expect(state.startScreen).toBeNull();
+  const stored = JSON.parse(await readFile(await dataFile("config.json"), "utf8"));
+  expect(stored.welcomePending).toBeUndefined();
+});
+
+test("onboarding:seen persists under the config lock and ends the start screen", async () => {
+  state.startScreen = { kind: "welcome" };
+  state.config = { ...state.config!, welcomePending: true };
+  await handlers["onboarding:seen"]("welcome");
+  expect(state.startScreen).toBeNull();
+  let stored = JSON.parse(await readFile(await dataFile("config.json"), "utf8"));
+  expect(stored.welcomePending).toBe(false);
+  expect(stored.lastSeenVersion).toBe("0.0.0-test");
+  expect(stored.downloadDir).toBe(root);
+  expect(sent.some((m) => m.channel === "event:config")).toBe(true);
+
+  state.startScreen = { kind: "whatsNew", version: "1.10.0" };
+  await handlers["onboarding:seen"]("tour");
+  // The tour does not close a start screen.
+  expect(state.startScreen).toEqual({ kind: "whatsNew", version: "1.10.0" });
+  stored = JSON.parse(await readFile(await dataFile("config.json"), "utf8"));
+  expect(stored.tourDone).toBe(true);
+});
+
+test("settings:save cannot undo the onboarding fields", async () => {
+  await handlers["onboarding:seen"]("welcome");
+  await handlers["settings:save"]({
+    ...state.config!,
+    lastSeenVersion: "0.0.1",
+    welcomePending: true,
+    tourDone: true,
+  });
+  const stored = JSON.parse(await readFile(await dataFile("config.json"), "utf8"));
+  expect(stored.welcomePending).toBe(false);
+  expect(stored.lastSeenVersion).toBe("0.0.0-test");
+  expect(stored.tourDone).toBeUndefined();
+});

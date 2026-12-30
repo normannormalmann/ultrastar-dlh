@@ -20,6 +20,13 @@ import {
   writeDownloadedCompact,
 } from "../../core/storage/downloaded.ts";
 import { pathKey } from "../../core/library/inspect.ts";
+import { resolveDataFilePath } from "../../core/storage/paths.ts";
+import { WHATS_NEW_VERSIONS } from "../shared/whatsNewVersions.ts";
+import {
+  applyOnboardingSeen,
+  decideStartScreen,
+  profileExistedIn,
+} from "./startScreen.ts";
 import {
   type LibraryRoot,
   normalizeLibraryConfig,
@@ -46,8 +53,10 @@ import type {
   BulkForgetResult,
   EventChannel,
   EventPayloads,
+  OnboardingStep,
   QueueAddResult,
   RedownloadResult,
+  StartScreen,
 } from "../shared/ipcContract.ts";
 
 export const eventState: Partial<EventPayloads> = {};
@@ -91,6 +100,8 @@ class AppState {
    * applies a language before it is saved; null until the renderer said.
    */
   shownUiLanguage: string | null = null;
+  /** Decided in loadStartConfig; null once closed. */
+  startScreen: StartScreen = null;
   status: AppStatus = {
     loggedIn: null,
     ytDlpAvailable: null,
@@ -537,6 +548,33 @@ class AppState {
    * A function gets the current config under the config lock and may throw to
    * refuse. `beforeLoad` runs under the library lock, right before that load.
    */
+  /**
+   * Stores that a start screen or the tour was closed, under the config
+   * lock. A closed start screen is not offered again in this run either.
+   */
+  onboardingSeen(what: OnboardingStep): Promise<void> {
+    if (what !== "tour") this.startScreen = null;
+    return this.#withConfigLock(async () => {
+      this.config = await Effect.runPromise(
+        saveConfig(applyOnboardingSeen(this.config, what, app.getVersion())),
+      );
+      broadcast("event:config", this.config);
+    });
+  }
+
+  /** Persists a decided welcome, so quitting while it is open shows it again. */
+  markWelcomePending(): Promise<void> {
+    return this.#withConfigLock(async () => {
+      if (this.config?.welcomePending) return;
+      this.config = await Effect.runPromise(
+        saveConfig({
+          ...(this.config ?? { downloadDir: "", browser: "edge" }),
+          welcomePending: true,
+        }),
+      );
+    });
+  }
+
   async saveConfigAndApply(
     change: AppConfig | ((current: AppConfig | null) => AppConfig),
     options: { beforeLoad?: () => Promise<void>; reload?: boolean } = {},
@@ -622,7 +660,27 @@ export const reloadWithProgress = async (
  * up in the system language instead of the configured one.
  */
 export const loadStartConfig = async (): Promise<void> => {
+  // Before anything writes config.json: afterwards every profile "existed".
+  const profileExisted = await Promise.all([
+    Effect.runPromise(resolveDataFilePath("config.json")),
+    Effect.runPromise(resolveDataFilePath("downloaded.json")),
+  ])
+    .then(([configPath, downloadedPath]) =>
+      profileExistedIn(configPath, downloadedPath),
+    )
+    // Unsure: rather what's new than a welcome for an old user.
+    .catch(() => true);
   state.config = await Effect.runPromise(loadConfig).catch(() => null);
+  state.startScreen = decideStartScreen({
+    appVersion: app.getVersion(),
+    profileExisted,
+    config: state.config,
+    whatsNewVersions: WHATS_NEW_VERSIONS,
+  });
+  if (state.startScreen?.kind === "welcome")
+    await state.markWelcomePending().catch((error) =>
+      console.error("Saving the pending welcome failed:", error),
+    );
 };
 
 /** On app start: session, queue, history, tool checks (config: loadStartConfig). */

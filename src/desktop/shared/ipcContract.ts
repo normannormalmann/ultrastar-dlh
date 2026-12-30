@@ -123,7 +123,17 @@ export type InitialState = {
   creations: CreationEntry[];
   version: string;
   update: UpdateState;
+  /** What greets the user at start; null once closed. */
+  startScreen: StartScreen;
 };
+
+/** The screen shown at start: decided by main, before the first window. */
+export type StartScreen =
+  | { kind: "welcome" }
+  | { kind: "whatsNew"; version: string }
+  | null;
+/** What was closed: a start screen or the guided tour. */
+export type OnboardingStep = "welcome" | "whatsNew" | "tour";
 
 export type BinarySource = "system" | "managed" | "missing";
 export type BinariesStatus = { ytDlp: BinarySource; ffmpeg: BinarySource };
@@ -376,6 +386,7 @@ export const INVOKE_CHANNELS = [
   "trash:restore",
   "trash:delete",
   "ui:language",
+  "onboarding:seen",
 ] as const;
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[number];
 
@@ -594,6 +605,8 @@ export type UltrastarApi = {
    * main's own dialogs (the close question) follow it.
    */
   setUiLanguage: (language: string) => Promise<void>;
+  /** Stores that a start screen or the tour was closed (in any way). */
+  onboardingSeen: (what: OnboardingStep) => Promise<void>;
   /** One library root's trash. */
   trashList: (rootId: string) => Promise<TrashRootList[]>;
   /** Puts operations back, one result per op; never over existing files. */

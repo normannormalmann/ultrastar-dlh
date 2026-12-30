@@ -40,6 +40,7 @@ const api: UltrastarApi = {
     ipcRenderer.invoke("usdbUpdates:keepLocal", keys),
   usdbUpdatesUndo: (key) => ipcRenderer.invoke("usdbUpdates:undo", key),
   setUiLanguage: (language) => ipcRenderer.invoke("ui:language", language),
+  onboardingSeen: (what) => ipcRenderer.invoke("onboarding:seen", what),
   trashList: (rootId) => ipcRenderer.invoke("trash:list", { rootId }),
   trashRestore: (rootId, opIds) =>
     ipcRenderer.invoke("trash:restore", { rootId, opIds }),

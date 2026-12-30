@@ -163,6 +163,9 @@ export const validateIpcPayload = (
     case "ui:language":
       valid = nonEmpty(value);
       break;
+    case "onboarding:seen":
+      valid = value === "welcome" || value === "whatsNew" || value === "tour";
+      break;
     case "trash:list":
       valid = object(value) && nonEmpty(value.rootId);
       break;

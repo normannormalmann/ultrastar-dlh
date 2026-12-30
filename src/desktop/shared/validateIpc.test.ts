@@ -189,3 +189,10 @@ test("the removed USDB check channels are gone", async () => {
   expect(INVOKE_CHANNELS as readonly string[]).not.toContain("library:usdbCheck");
   expect(INVOKE_CHANNELS as readonly string[]).not.toContain("library:usdbApply");
 });
+
+test("onboarding:seen takes only the three known steps", () => {
+  for (const what of ["welcome", "whatsNew", "tour"])
+    expect(() => validateIpcPayload("onboarding:seen", what)).not.toThrow();
+  for (const bad of [undefined, "", "other", { what: "tour" }])
+    expect(() => validateIpcPayload("onboarding:seen", bad)).toThrow();
+});
