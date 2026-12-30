@@ -790,6 +790,50 @@ describe("usdbUpdates manual actions", () => {
     expect((await resultOf(a))?.remoteRevision).toBe(remoteRevision(remoteOf({ genre: "Jazz" })));
   });
 
+  test("a manual action fails on 429 at once and sets the shared pause", async () => {
+    const limited = new UsdbHttpError("Lyrics request failed: 429 Too Many Requests", 429, 120_000);
+    let limitNext = false;
+    const { a, u } = await checked(remoteOf({ genre: "Rock" }), {
+      fetchLyrics: async (apiId) => {
+        fetches.push({ apiId, at: clock });
+        if (limitNext) {
+          limitNext = false;
+          throw limited;
+        }
+        return remoteOf({ genre: "Rock" });
+      },
+    });
+    limitNext = true;
+    const r = await u.apply([keyOf(a)]);
+    expect(r.done).toBe(0);
+    expect(r.failed.map((f) => f.key)).toEqual([keyOf(a)]);
+    expect(fetches.length).toBe(1);
+    expect(applies).toEqual([]);
+    const failedAt = clock;
+
+    limitNext = true;
+    const error = await u.detail(keyOf(a)).catch((e) => e);
+    expect(errorCodeOf(error)).toBe("usdbSongFailed");
+    expect(fetches.length).toBe(2);
+    expect(fetches[1]!.at - failedAt).toBeGreaterThanOrEqual(120_000);
+  });
+
+  test("a manual media reload fails on 429 for the links at once", async () => {
+    let linkCalls = 0;
+    const { a, u } = await checked(remoteOf({ gap: 1065 }), {
+      fetchLinks: async () => {
+        linkCalls += 1;
+        if (linkCalls === 1)
+          throw new UsdbHttpError("Links request failed: 503 Service Unavailable", 503, null);
+        return [{ createdAt: new Date(), link: "https://youtu.be/abc" }];
+      },
+    });
+    const r = await u.apply([keyOf(a)], { reloadMedia: true });
+    expect(r.failed.map((f) => f.key)).toEqual([keyOf(a)]);
+    expect(linkCalls).toBe(1);
+    expect(applies).toEqual([]);
+  });
+
   test("timing with a GAP shift reloads the media from the first link when chosen", async () => {
     const links: YoutubeLink[] = [
       { createdAt: new Date(), link: "https://youtu.be/abc", videoGap: "1.5" },

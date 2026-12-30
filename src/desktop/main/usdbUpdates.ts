@@ -17,8 +17,9 @@
 // between two request starts. HTTP 429/503 (by status, rateLimitOf) pauses
 // all of them for a minute, or as long as Retry-After asks, and doubles the
 // interval; every successful request halves it again, down to the base.
-// Run requests retry after the pause; interactive ones (search, preview)
-// fail at once, so the UI shows the error instead of hanging.
+// Run requests retry after the pause; interactive ones (search, preview,
+// manual apply / keep / detail) fail at once, so the UI shows the error
+// instead of hanging.
 
 import { randomUUID } from "node:crypto";
 import { readFile, realpath, rm } from "node:fs/promises";
@@ -445,9 +446,11 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     }
     let media: ApplyRequest["media"];
     if (reloadMedia && needsMediaReload(checked.classification)) {
+      // Only the run retries a 429/503; a manual apply fails and can be repeated.
       const links = await throttled(
         () => deps.fetchLinks(e.apiId, cookie),
         signal,
+        auto,
       );
       const first = links[0];
       if (!first) throw new CodedError("usdbNoVideoLink");
@@ -938,7 +941,12 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
     if (!e || !where) throw new CodedError("usdbSongUnavailable");
     const cookie = deps.cookie();
     if (!cookie) throw new CodedError("usdbLoginRequired");
-    const remote = await throttled(() => deps.fetchLyrics(e.apiId, cookie));
+    // Manual action: a 429/503 sets the pause and fails the row, no retry.
+    const remote = await throttled(
+      () => deps.fetchLyrics(e.apiId, cookie),
+      undefined,
+      false,
+    );
     if (!remote) throw new CodedError("usdbNoSong");
     const checked = await classifyAgainst(where.songDir, e.apiId, remote);
     const stale =
