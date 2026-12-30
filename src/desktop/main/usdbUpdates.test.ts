@@ -870,6 +870,35 @@ describe("usdbUpdates manual actions", () => {
     expect(sleeps.filter((ms) => ms >= 60_000)).toEqual([]);
   });
 
+  test("a request whose slot comes during a new pause fails without being sent", async () => {
+    let failed!: () => void;
+    const firstFailed = new Promise<void>((r) => {
+      failed = r;
+    });
+    const u = make([], new Map(), {
+      // The second request's slot wait ends only after the first got its 429.
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        await firstFailed;
+        clock += ms;
+      },
+    });
+    const limited = new UsdbHttpError("Search failed: 429 Too Many Requests", 429, 60_000);
+    const first = u.request(async () => Promise.reject(limited)).catch((e: unknown) => {
+      failed();
+      return e;
+    });
+    let sends = 0;
+    const second = u
+      .request(async () => {
+        sends += 1;
+      })
+      .catch((e: unknown) => e);
+    await first;
+    expect(errorCodeOf(await second)).toBe("usdbPause");
+    expect(sends).toBe(0);
+  });
+
   test("a manual batch during a pause fails its rows at once", async () => {
     const limited = new UsdbHttpError("Lyrics request failed: 429 Too Many Requests", 429, 60_000);
     const a = await addSong(1);
@@ -1468,11 +1497,13 @@ describe("usdbUpdates trash restore", () => {
     expect(changes).toEqual([{ songDir: a.songDir, change: { artist: "Artist" } }]);
   });
 
-  test("without the old song file back the baseline stays", async () => {
-    const { a, u } = await appliedSong();
+  test("without the old song file back the baseline and the entry stay", async () => {
+    const { a, u, changes } = await appliedSong();
     const before = await readFile(join(a.songDir, "usdbSource.json"), "utf8");
     await u.settleRestored(keyOf(a), false);
     expect((await loadApplied(files().applied)).at(-1)?.undoneAt).toBeDefined();
     expect(await readFile(join(a.songDir, "usdbSource.json"), "utf8")).toBe(before);
+    // The song file keeps the new ARTIST, so the library entry does too.
+    expect(changes).toEqual([]);
   });
 });

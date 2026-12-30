@@ -71,9 +71,11 @@ export const createTrashIpc = (deps: TrashIpcDeps) => {
   /**
    * Restores one op of an open USDB apply: the apply is undone as a whole
    * (all its ops), as from the panel. When the undo cannot run (the song
-   * file changed or is gone, an op is missing) the op is restored plainly
-   * and, if anything came back, the apply counts as undone. Returns the
-   * results of the undone ops, by id.
+   * file changed or is gone, an op is missing) the op is restored plainly;
+   * once something came back and no old song file of the apply is left in
+   * the trash, the apply counts as undone (while one is left, its own
+   * restore must still put the baseline back). Returns the results of the
+   * undone ops, by id.
    */
   const restoreApplied = async (
     root: string,
@@ -103,9 +105,13 @@ export const createTrashIpc = (deps: TrashIpcDeps) => {
     if (refused || code === "editorOpen")
       return new Map([[opId, { restored: 0, blocked: [], error: code }]]);
     const plain = await restoreVideoGapFix(root, opId);
-    if (plain.restored > 0)
-      await usdb.settle(applied.key, opOf(opId)?.reason === "usdbText");
-    else if (plain.blocked.length > 0)
+    if (plain.restored > 0) {
+      const textLeft = (await listTrash(root)).some(
+        (o) => o.reason === "usdbText" && applied.opIds.includes(o.id),
+      );
+      if (!textLeft)
+        await usdb.settle(applied.key, opOf(opId)?.reason === "usdbText");
+    } else if (plain.blocked.length > 0)
       return new Map([[opId, { ...plain, error: code }]]);
     return new Map([[opId, plain]]);
   };

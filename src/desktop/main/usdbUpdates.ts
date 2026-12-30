@@ -325,6 +325,8 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         const wait = Math.max(lastStart + interval, holdUntil) - nowMs();
         if (wait > 0) await pause(wait, signal);
         if (signal?.aborted) throw new Cancelled();
+        // A 429 during the wait set a pause: an interactive request stays home.
+        if (!retry && holdUntil > nowMs()) throw pauseError();
         lastStart = nowMs();
       });
       turn = mine.catch(() => {});
@@ -1166,7 +1168,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   /**
    * The bookkeeping of an undone apply: the applied entry is closed, the
    * result row dated back (listed as open, due for the next check) and the
-   * library entry gets its ARTIST/TITLE back.
+   * library entry `e`, if given, gets its ARTIST/TITLE back.
    */
   const markUndone = async (
     a: UsdbAppliedEntry,
@@ -1204,9 +1206,10 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
   /**
    * The trash put files of an open apply back by plain restore (the undo
    * could not run, e.g. the song file was gone): the apply counts as
-   * undone. With its old song file back (`textBack`) the baseline returns
-   * to its state before the apply as well, so the next check offers the
-   * update again.
+   * undone. With its old song file back (`textBack`) the baseline and the
+   * library entry's ARTIST/TITLE return to their state before the apply as
+   * well, so the next check offers the update again. Without it the song
+   * file keeps the new text, and baseline and entry stay with it.
    */
   const settleRestored = async (
     key: UsdbResultKey,
@@ -1221,7 +1224,11 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       const where = await locate(e);
       if (where) await restoreUsdbBaseline(where.songDir, a.baselineBefore);
     }
-    await markUndone(a, (await loadResults(deps.files.results)).get(key), e);
+    await markUndone(
+      a,
+      (await loadResults(deps.files.results)).get(key),
+      textBack ? e : undefined,
+    );
     changedNow();
   };
 

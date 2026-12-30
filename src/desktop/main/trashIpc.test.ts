@@ -207,3 +207,19 @@ test("an undo refused for other work or an open editor restores nothing", async 
     expect(await readFile(join(dir, "song.txt")).catch(() => null)).toBeNull();
   }
 });
+
+test("an apply stays open while its old song file is still in the trash", async () => {
+  const { ipc, dir, text, media, calls } = await withUsdb(async () => ({
+    done: 0,
+    reclassified: 0,
+    failed: [{ key: "k1", code: "usdbUndoChangedSince" }],
+  }));
+  // song.txt is gone; the media come back first and must not close the apply.
+  const [first] = await ipc.restore("r1", [media.id]);
+  expect(first).toEqual({ opId: media.id, restored: 1, blocked: [] });
+  expect(calls).toEqual([["undo", "k1"]]);
+  const [second] = await ipc.restore("r1", [text.id]);
+  expect(second).toEqual({ opId: text.id, restored: 1, blocked: [] });
+  expect(await readFile(join(dir, "song.txt"), "utf8")).toContain("#ARTIST:A");
+  expect(calls).toEqual([["undo", "k1"], ["undo", "k1"], ["settle", "k1", true]]);
+});
