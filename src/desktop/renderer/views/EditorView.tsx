@@ -1,5 +1,5 @@
 // src/desktop/renderer/views/EditorView.tsx
-// The correction editor: opens song.txt of a library folder, shows it as a
+// The correction editor: opens the song file of a library folder, shows it as a
 // piano roll with the audio underneath, and writes it back. Covers the whole
 // window, so leaving it always goes through the unsaved-changes check.
 import { X } from "lucide-react";
@@ -108,6 +108,9 @@ export const EditorView: FC<EditorViewProps> = ({
     });
     return () => {
       aktiv = false;
+      // Closed or switched to another song: the USDB update run may touch
+      // this folder again.
+      void window.ultrastar.editorClose(songDir).catch(() => {});
     };
   }, [songDir]);
 

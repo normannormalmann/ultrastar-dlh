@@ -5,6 +5,7 @@ import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
 import {
   acquireMedia,
+  durationFromBanner,
   sampleRateFromBanner,
   videoIdAusLink,
 } from "./media.ts";
@@ -229,5 +230,20 @@ describe("sampleRateFromBanner", () => {
 
   it("returns null without an audio stream", () => {
     expect(sampleRateFromBanner("Stream #0:0: Video: h264, 25 fps")).toBeNull();
+  });
+});
+
+describe("durationFromBanner", () => {
+  it("reads the input duration in seconds", () => {
+    const banner = [
+      "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'video.mp4':",
+      "  Duration: 01:02:03.45, start: 0.000000, bitrate: 1234 kb/s",
+    ].join("\n");
+    expect(durationFromBanner(banner)).toBeCloseTo(3723.45, 5);
+  });
+
+  it("returns null when the duration is missing or unknown", () => {
+    expect(durationFromBanner("Duration: N/A, bitrate: N/A")).toBeNull();
+    expect(durationFromBanner("")).toBeNull();
   });
 });

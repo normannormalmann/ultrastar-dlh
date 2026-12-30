@@ -13,6 +13,7 @@ export const es: Katalog = {
     queue: "Cola",
     downloaded: "Descargadas",
     library: "Revisar biblioteca",
+    trash: "Papelera",
     repair: "Reparación",
     settings: "Ajustes",
     usdbLogin: "Sesión en USDB",
@@ -176,7 +177,7 @@ export const es: Katalog = {
     enrichProgress: (current: number, total: number, found: number) =>
       `Buscando géneros… (${current}/${total} · ${found} encontrados)`,
     enrichResult: (enriched: number, notFound: number, patched: number) =>
-      `${enriched} géneros completados · ${notFound} sin encontrar · ${patched} song.txt actualizados`,
+      `${enriched} géneros completados · ${notFound} sin encontrar · ${patched} archivos de canción actualizados`,
     enrichFilesFailed: (n: number) => ` · ${n} archivos fallidos`,
     enrichCancelled: " · cancelado",
     scanningArchive: (current: string, total: string) =>
@@ -326,6 +327,10 @@ export const es: Katalog = {
   },
   settings: {
     title: "Ajustes",
+    usdbAutoApply:
+      "Aceptar automáticamente las actualizaciones que se pueden aceptar sin riesgo",
+    usdbAutoApplyHint:
+      "Afecta a las actualizaciones de USDB de la comprobación de la biblioteca: la aplicación acepta sola las pequeñas correcciones, como un año de publicación añadido. Cada una se puede deshacer.",
     roots: {
       heading: "Biblioteca",
       hint: "Tus canciones pueden estar en varias carpetas, incluso en discos distintos. Quitar solo retira la carpeta de la lista; los archivos no se tocan. Después de conectar un disco: Descargadas → «Actualizar».",
@@ -478,6 +483,7 @@ export const es: Katalog = {
     saved: "Guardado",
     unsaved: "Cambios sin guardar",
     discardAndClose: "Descartar y cerrar",
+    discardQuestion: "¿Descartar las notas sin guardar?",
     saveAndClose: "Guardar y cerrar",
     keepEditing: "Seguir editando",
     conflictReload: "Recargar desde el disco",
@@ -497,7 +503,7 @@ export const es: Katalog = {
     converted:
       "El archivo está codificado en Windows-1252 y se convertirá a UTF-8 al guardar.",
     backupHint:
-      "La versión anterior a tu primer guardado se queda en la carpeta como song.txt.bak.",
+      "La versión anterior a tu primer guardado se queda en la carpeta como copia de seguridad (el archivo de la canción con .bak añadido).",
     overlaps: (n: number) =>
       n === 1
         ? "1 nota se solapa con la anterior"
@@ -543,7 +549,9 @@ export const es: Katalog = {
     mouseHint:
       "Ratón: arrastra una nota para moverla (con Mayús, también todo lo que sigue), arrastra su borde derecho para cambiar la duración, haz clic en un hueco para fijar la posición de reproducción. La rueda desplaza, Ctrl + rueda hace zoom.",
     error: {
-      notFound: "No se encontró song.txt.",
+      notFound: "No se encontró el archivo de la canción.",
+      ambiguous:
+        "La carpeta contiene varios archivos de canción. La app no sabe cuál vale y no abre ninguno.",
       noNotes: "El archivo no contiene notas.",
       badLine:
         "El archivo contiene una línea que no es formato UltraStar válido.",
@@ -612,15 +620,10 @@ export const es: Katalog = {
     label: "Revisión de la biblioteca",
     inspect: "Comprobar validez y duplicados",
     inspecting: "Revisando la biblioteca …",
-    checkUpdates: (n) => `Buscar actualizaciones en USDB (${n})`,
-    stopCheck: "Detener la comprobación",
-    usdbProgress: (current, total, running) =>
-      `USDB: ${current} / ${total}${running ? " …" : " comprobadas"}`,
+    stale: "Estos resultados ya no están actualizados.",
+    inspectAgain: "Volver a revisar",
     intro:
       "Encuentra archivos de canciones dañados, medios que faltan y entradas duplicadas, y ofrece lo que se puede corregir automáticamente.",
-    usdbFilterPlaceholder: "Limitar la comprobación de USDB (artista, título)…",
-    scope:
-      "La comprobación de archivos abarca toda la biblioteca. USDB comprueba las canciones con un ID de USDB conocido que coinciden con el campo de búsqueda; vacío significa todas.",
     summary: (scanned, issues, duplicates) =>
       `${scanned} ${scanned === 1 ? "canción revisada" : "canciones revisadas"} · ${issues} ${issues === 1 ? "aviso" : "avisos"} · ${duplicates} ${duplicates === 1 ? "posible grupo de duplicados" : "posibles grupos de duplicados"}`,
     noIssues: "No se encontraron errores en los archivos revisados.",
@@ -633,7 +636,7 @@ export const es: Katalog = {
     },
     issue: {
       trackedMissing: () =>
-        "Canción registrada: falta song.txt o la carpeta de la canción.",
+        "Canción registrada: falta el archivo de la canción o su carpeta.",
       duplicateEntry: (i) =>
         `Entrada duplicada: ${i.entries ?? 2} entradas de la lista de la biblioteca apuntan a esta carpeta.`,
       endMarkerMissing: () => "Falta la marca final E.",
@@ -647,6 +650,12 @@ export const es: Katalog = {
         `Pista ${i.track ?? "?"}, nota ${i.note ?? "?"}: valores de nota no válidos.`,
       noteOverlap: (i) =>
         `Pista ${i.track ?? "?"}, nota ${i.note ?? "?"}: solapamiento u orden incorrecto.`,
+      videoGapUnshifted: () =>
+        "El desfase de vídeo de USDB (#VIDEOGAP) aún no está incorporado; las notas van desfasadas respecto a la imagen y el sonido.",
+      videoGapUnfixable: () =>
+        "El desfase de vídeo de USDB (#VIDEOGAP) no se puede incorporar: el vídeo empieza más tarde que el canto y GAP quedaría por debajo de 0. Ajústalo a mano en el editor.",
+      songFileAmbiguous: (i) =>
+        `Varios archivos de canción en la carpeta (${(i.names ?? []).join(", ")}). La app no sabe cuál vale y omite la carpeta. Cambia el nombre del correcto a song.txt o quita los demás.`,
       unreadable: (i) => `No se puede leer el archivo: ${i.detail ?? ""}`,
     },
     moreIssues: "Mostrar más avisos",
@@ -669,6 +678,9 @@ export const es: Katalog = {
       "mediaMissing:video": "Falta el archivo de vídeo",
       "mediaMissing:cover": "Falta la portada",
       "mediaMissing:background": "Falta la imagen de fondo (sin vídeo)",
+      videoGapUnshifted: "Desfase de vídeo sin incorporar",
+      videoGapUnfixable: "Desfase de vídeo no incorporable",
+      songFileAmbiguous: "Varios archivos de canción en la carpeta",
     },
     groupHeading: (label, count) =>
       `${label} (${count.toLocaleString(LOCALE)})`,
@@ -676,12 +688,23 @@ export const es: Katalog = {
     openInEditor: "Abrir en el editor",
     fixOverlaps: "Corregir superposiciones simples",
     fixOverlapsHint:
-      "Acorta una nota que invade la siguiente cuando esta empieza más tarde. La canción se vuelve a escribir como al guardar en el editor; la versión anterior se conserva como song.txt.bak. Después, las actualizaciones de USDB ven la canción como modificada localmente. Las notas que empiezan a la vez o antes quedan como aviso para el editor.",
+      "Acorta una nota que invade la siguiente cuando esta empieza más tarde. La canción se vuelve a escribir como al guardar en el editor; la versión anterior se conserva como copia de seguridad (.bak). Después, las actualizaciones de USDB ven la canción como modificada localmente. Las notas que empiezan a la vez o antes quedan como aviso para el editor.",
     confirmFixOverlaps: (notes, songs) =>
       `¿Acortar ${notes === 1 ? "1 nota" : `${notes.toLocaleString(LOCALE)} notas`} en ${songs === 1 ? "1 canción" : `${songs.toLocaleString(LOCALE)} canciones`}?`,
     fixingOverlaps: "Corrigiendo …",
     fixedOverlaps: (notes, songs, failed) =>
       `${notes === 1 ? "1 nota acortada" : `${notes.toLocaleString(LOCALE)} notas acortadas`} en ${songs === 1 ? "1 canción" : `${songs.toLocaleString(LOCALE)} canciones`}${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} no se pudieron cambiar` : ""}.`,
+    fixVideoGap: "Corregir desfase",
+    fixVideoGapAll: "Corregir todos",
+    fixingVideoGap: "Corrigiendo …",
+    videoGapHint:
+      "En USDB, las notas se sincronizan con un MP3 sin la introducción del vídeo; #VIDEOGAP indica cuánto está desplazado el vídeo respecto a él. La app reproduce sonido e imagen del mismo archivo de vídeo, por eso el desfase se incorpora en GAP, START, END y PREVIEWSTART y se anota como #DLHVIDEOGAP. El archivo de la canción anterior va a la papelera de la app.",
+    videoGapUnfixableHint:
+      "Aquí el vídeo empieza más tarde que el canto. Incorporar el desfase dejaría GAP por debajo de 0, así que el archivo se queda como está. Ajusta estas canciones a mano en el editor.",
+    confirmFixVideoGap: (songs) =>
+      `¿Corregir el desfase en ${songs === 1 ? "1 canción" : `${songs.toLocaleString(LOCALE)} canciones`}?`,
+    fixedVideoGap: (fixed, failed) =>
+      `${fixed === 1 ? "1 canción corregida" : `${fixed.toLocaleString(LOCALE)} canciones corregidas`}${failed > 0 ? ` · ${failed.toLocaleString(LOCALE)} no se pudieron cambiar` : ""}.`,
     redownload: "Volver a descargar",
     redownloading: "Añadiendo a la cola …",
     redownloadHint:
@@ -703,7 +726,7 @@ export const es: Katalog = {
     stems: {
       heading: "Separar pistas",
       intro:
-        "Crea una pista de voz y una instrumental (OGG) para cada canción y las enlaza en el song.txt.",
+        "Crea una pista de voz y una instrumental (OGG) para cada canción y las enlaza en el archivo de la canción.",
       plan: (open: number, alreadyDone: number, gb: string) =>
         `${open} ${open === 1 ? "canción pendiente" : "canciones pendientes"} · ${alreadyDone} ya hechas · unos ${gb} GB de espacio`,
       planAt: (time: string) => `Actualizado: ${time}`,
@@ -727,10 +750,10 @@ export const es: Katalog = {
       failedHeading: "Con error",
       reason: {
         audioMissing: "Falta el archivo de audio.",
-        noAudioHeader: "El song.txt no apunta a ningún archivo de audio.",
+        noAudioHeader: "El archivo de la canción no apunta a ningún archivo de audio.",
         unreadable: "No se pudo leer el archivo.",
         writeFailed:
-          "Las pistas se crearon, pero no se pudo actualizar el song.txt.",
+          "Las pistas se crearon, pero no se pudo actualizar el archivo de la canción.",
         audio_unreadable:
           "No se pudo leer ni codificar el audio (p. ej. archivo dañado, falta ffmpeg o disco lleno).",
         device_error: "La tarjeta gráfica informó de un error.",
@@ -739,25 +762,287 @@ export const es: Katalog = {
       },
       reasonUnknown: (code: string) => `Error desconocido (${code}).`,
     },
-    noUpdates: "No se encontraron cambios de USDB en las canciones comprobadas.",
-    status: {
-      available: "Nueva versión en USDB",
-      unknown: "Diferencia con la versión actual de USDB (primera comparación)",
-      error: "La comprobación ha fallado",
+  },
+  trash: {
+    intro:
+      "Archivos que una actualización ha sustituido. Ocupan espacio hasta que los elimines definitivamente.",
+    loading: "Leyendo la papelera…",
+    empty: "La papelera está vacía.",
+    offline: (paths) => `No accesibles, por eso no se muestran: ${paths}`,
+    total: (n, text, size) => `${text} ${n === 1 ? "entrada" : "entradas"}, ${size}`,
+    selectAll: "Seleccionar todo",
+    selectRow: (name) => `Seleccionar ${name}`,
+    song: "Canción",
+    files: "Archivos",
+    size: "Tamaño",
+    date: "Fecha",
+    reasonHeading: "Motivo",
+    folder: "Carpeta de la biblioteca",
+    reason: {
+      usdbText: "Actualización de USDB: archivo de la canción",
+      usdbMedia: "Actualización de USDB: audio/vídeo",
+      usdbStems: "Actualización de USDB: pistas vocal e instrumental",
+      videoGapFix: "Desfase de vídeo incorporado: archivo de canción",
     },
+    restore: "Restaurar",
+    restoreSelected: "Restaurar selección",
+    deleteSelected: "Eliminar definitivamente",
+    emptyTrash: "Vaciar papelera",
+    offlineUntouched:
+      "Las carpetas de la biblioteca no accesibles no se ven afectadas.",
+    confirmDelete: (n, text, size) =>
+      `¿Eliminar definitivamente ${text} ${n === 1 ? "entrada" : "entradas"} (${size})? No se puede deshacer.`,
+    restored: (n, text) =>
+      `${text} ${n === 1 ? "archivo restaurado" : "archivos restaurados"}.`,
+    problems: (n, text) =>
+      `${text} ${n === 1 ? "entrada no procesada" : "entradas no procesadas"}, ver abajo.`,
+    blocked: (files) =>
+      `No restaurado, porque estos archivos ya existen o su destino no está permitido: ${files}`,
+  },
+  usdb: {
+    heading: "Actualizaciones de USDB",
+    intro:
+      "Compara tus canciones con su versión actual en USDB. La comprobación sigue en segundo plano aunque salgas de esta sección.",
+    scope:
+      "Se comprueban las canciones con ID de USDB que coinciden con el campo de búsqueda; vacío significa todas. Las comprobadas en los últimos 30 días se omiten, salvo que marques «También las comprobadas hace poco».",
+    filterPlaceholder: "Limitar la comprobación de USDB (artista, título)…",
+    check: (n) =>
+      `Buscar actualizaciones en USDB (${n.toLocaleString(LOCALE)})`,
+    resume: "Continuar",
+    resumeHint: "Sigue donde se detuvo la comprobación.",
+    cancel: "Cancelar",
+    cancelling: "Se detendrá tras la consulta en curso …",
+    recentToo: "También las comprobadas hace poco",
+    recentTooHint:
+      "Comprueba también las canciones ya comprobadas en los últimos 30 días.",
+    noSongs: "No hay ninguna canción con ID de USDB en el alcance.",
+    progress: (done, total) =>
+      `${done.toLocaleString(LOCALE)} de ${total.toLocaleString(LOCALE)} canciones comprobadas`,
+    progressApplied: (n) =>
+      `${n.toLocaleString(LOCALE)} ${n === 1 ? "aceptada" : "aceptadas"} automáticamente`,
+    skipped: (n) => `${n.toLocaleString(LOCALE)} inaccesibles, omitidas`,
+    current: (artist, title) => `Ahora: ${artist} – ${title}`,
+    stopped: (done, total) =>
+      `Detenida en ${done.toLocaleString(LOCALE)} de ${total.toLocaleString(LOCALE)}.`,
+    loginRequired:
+      "Falta el inicio de sesión en USDB o ha caducado, por eso la comprobación se ha detenido. El punto «USDB» de la barra lateral muestra el estado; la aplicación vuelve a iniciar sesión en el próximo arranque. Después pulsa «Continuar»: la comprobación sigue donde se quedó.",
+    summary: (checked, current, changed) =>
+      `${checked.toLocaleString(LOCALE)} ${checked === 1 ? "canción comprobada" : "canciones comprobadas"} · ${current.toLocaleString(LOCALE)} al día · ${changed.toLocaleString(LOCALE)} con cambios en USDB`,
+    allCurrent: "Todo al día. Ninguna de tus canciones ha cambiado en USDB.",
+    counter: (label, n) => `${label} (${n.toLocaleString(LOCALE)})`,
+    group: {
+      takeable: "Se puede aceptar",
+      review: "Échale un vistazo",
+      ownEdits: "Has cambiado la canción por tu cuenta",
+      failed: "No se pudo comprobar",
+    },
+    groupNote: {
+      takeable:
+        "Pequeñas correcciones de USDB. Tus notas y tu sincronización se quedan como están.",
+      review:
+        "Cambios más grandes en USDB. Mientras no pulses nada, tu canción se queda como está.",
+      ownEdits:
+        "Han cambiado tanto tu canción como la versión de USDB. Mientras no pulses nada, se queda tu versión.",
+      failed:
+        "Estas canciones no se pudieron comparar con USDB. La próxima comprobación lo vuelve a intentar.",
+    },
+    recentlyApplied: "Aceptadas hace poco",
+    applyAll: "Aceptar todas",
+    applyAllHint:
+      "Acepta todas las canciones de este grupo. Cada una se puede deshacer en «Aceptadas hace poco».",
+    autoApplyOn: "Se acepta automáticamente",
+    autoApplyOnHint: "Activado en los ajustes, en «Biblioteca».",
+    apply: "Aceptar",
+    applyHint:
+      "Acepta la versión de USDB. Tu archivo de la canción anterior va a la papelera de la aplicación; «Deshacer» lo recupera.",
+    keep: "Dejar así",
+    keepHint:
+      "Deja tu canción como está. Solo un cambio nuevo en USDB vuelve a aparecer aquí.",
+    takeUsdb: "Usar la versión de USDB",
+    keepMine: "Conservar la mía",
+    confirmTakeUsdb:
+      "Se perderán tus propios cambios en esta canción (van a la papelera).",
+    details: "Detalles",
+    reloadMedia: "Volver a descargar también vídeo y sonido",
+    reloadMediaHint:
+      "Sin marcar, la aplicación solo ajusta el texto a tu vídeo. Marcado, vuelve a descargar el vídeo enlazado en USDB y mueve los archivos anteriores a la papelera.",
+    working: "En curso …",
+    busyHint: "Espera a que termine la acción en curso.",
+    batchResult: (done, reclassified, failed) =>
+      [
+        `${done.toLocaleString(LOCALE)} hechas`,
+        reclassified > 0
+          ? `${reclassified.toLocaleString(LOCALE)} cambiadas entretanto y comprobadas de nuevo`
+          : "",
+        failed > 0 ? `${failed.toLocaleString(LOCALE)} fallidas` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    showDetail: (artist, title) => `Detalles de ${artist} – ${title}`,
+    loadingDetail: "Cargando los textos desde USDB …",
+    noFacts: "No hay detalles guardados.",
+    checkedAt: (date) => `Comprobada: ${date}`,
     baseVersion: "Versión base de USDB guardada",
+    noBase:
+      "No hay versión base guardada: la canción se descargó antes de que la aplicación la guardara.",
     localVersion: "Mi versión local",
-    conflict:
-      "Conflicto: tanto la versión local como USDB difieren de la versión base guardada. Compara antes de aplicar.",
-    unknownBaseHint:
-      "Sin una versión base guardada no se puede saber si USDB ha cambiado desde la descarga.",
-    replaceHint:
-      "La siguiente versión sustituye las notas y la sincronización. Los archivos multimedia locales siguen asignados. Tus correcciones de notas se sustituyen; antes se crea una copia de seguridad fechada de song.txt.",
-    applying: "Aplicando …",
-    apply: "Aplicar esta versión y guardar el original",
-    keepLocal: "Conservar la versión local y vigilar USDB desde ahora",
+    proposedVersion: "Propuesta: el archivo tras aceptar",
+    log: {
+      hint: "Deshacer restaura el archivo de la canción antiguo y los medios sustituidos desde la papelera, solo si la canción no ha cambiado desde entonces.",
+      auto: "automática",
+      manual: "manual",
+      undo: "Deshacer",
+      undoAll: (n) => `Deshacer todo (${n.toLocaleString(LOCALE)})`,
+      confirmUndoAll: (n) =>
+        n === 1
+          ? "¿Deshacer de verdad 1 actualización?"
+          : `¿Deshacer de verdad ${n.toLocaleString(LOCALE)} actualizaciones?`,
+      at: (date) => `aceptada ${date}`,
+    },
+    text: {
+      usdbDid: (list) => `USDB ha ${list}.`,
+      youDid: (list) => `Has ${list}.`,
+      headerChanged: (the, from, to) => `cambiado ${the} de ${from} a ${to}`,
+      headerAdded: (the, value) => `añadido ${the} (${value})`,
+      headerTouched: (the) => `cambiado ${the}`,
+      earlier: (seconds) => `adelantado la voz ${seconds} s`,
+      later: (seconds) => `retrasado la voz ${seconds} s`,
+      timingSeveral: "ajustado la sincronización en varios puntos",
+      timingAt: (n) =>
+        `ajustado la sincronización en ${n.toLocaleString(LOCALE)} ${n === 1 ? "punto" : "puntos"}`,
+      timingChanged: "cambiado la sincronización",
+      lengths: (n) =>
+        `alargado o acortado ${n.toLocaleString(LOCALE)} ${n === 1 ? "nota" : "notas"}`,
+      lyrics: (n) =>
+        `corregido la letra en ${n.toLocaleString(LOCALE)} ${n === 1 ? "punto" : "puntos"}`,
+      pitches: (n) =>
+        `cambiado ${n.toLocaleString(LOCALE)} ${n === 1 ? "nota" : "notas"}`,
+      notesAdded: (n) =>
+        `añadido ${n.toLocaleString(LOCALE)} ${n === 1 ? "nota" : "notas"}`,
+      notesRemoved: (n) =>
+        `quitado ${n.toLocaleString(LOCALE)} ${n === 1 ? "nota" : "notas"}`,
+      noteTypes: (n, from, to) =>
+        `cambiado el tipo de ${n.toLocaleString(LOCALE)} ${n === 1 ? "nota" : "notas"} (${from} → ${to})`,
+      lineBreaks: (n) =>
+        `movido los saltos de línea en ${n.toLocaleString(LOCALE)} ${n === 1 ? "punto" : "puntos"}`,
+      fixed: (issue) => `corregido un fallo (${issue})`,
+      more: (n) =>
+        `hecho ${n.toLocaleString(LOCALE)} ${n === 1 ? "cambio más" : "cambios más"}`,
+      conflict: (name, local, remote) =>
+        `${name}: en tu copia ${local}, en USDB ${remote}.`,
+      removedByYou: (the, remote) =>
+        `Has eliminado ${the}; en USDB: ${remote}.`,
+      emptyValue: "vacío",
+      bothChanged:
+        "Has cambiado esta canción y en USDB hay una versión nueva.",
+      medleyShifts: "Al aceptarla, tu parte de medley se desplaza un poco.",
+      medleyDropped: "Al aceptarla, tu parte de medley desaparece.",
+      errorAdded: (issue) =>
+        `Atención: la versión de USDB tiene un fallo (${issue}).`,
+      localUnreadable:
+        "Tu archivo de la canción no se puede leer. La versión de USDB lo sustituiría.",
+      changedSomehow: "USDB ha cambiado la canción.",
+      hint: {
+        timing: "Solo hace falta si la canción no va sincronizada en tu equipo.",
+        lyrics: "Acéptala si quieres la corrección.",
+        notes: "Acéptala si quieres la versión nueva.",
+        metadata: "Acéptala si prefieres los datos de USDB.",
+        fixes: "Acéptala si quieres que el fallo se corrija también en tu copia.",
+      },
+      header: {
+        ARTIST: { name: "Artista", the: "el artista" },
+        TITLE: { name: "Título", the: "el título" },
+        YEAR: { name: "Año de publicación", the: "el año de publicación" },
+        GENRE: { name: "Género", the: "el género" },
+        LANGUAGE: { name: "Idioma", the: "el idioma" },
+        EDITION: { name: "Edición", the: "la edición" },
+        ALBUM: { name: "Álbum", the: "el álbum" },
+        CREATOR: { name: "Creador", the: "el creador" },
+        AUTHOR: { name: "Autor", the: "el autor" },
+        TAGS: { name: "Etiquetas", the: "las etiquetas" },
+        COMMENT: { name: "Comentario", the: "el comentario" },
+        PROVIDEDBY: { name: "Fuente", the: "la fuente" },
+        VERSION: { name: "Versión del formato", the: "la versión del formato" },
+        P1: { name: "Nombre del cantante 1", the: "el nombre del cantante 1" },
+        P2: { name: "Nombre del cantante 2", the: "el nombre del cantante 2" },
+        DUETSINGERP1: { name: "Nombre del cantante 1", the: "el nombre del cantante 1" },
+        DUETSINGERP2: { name: "Nombre del cantante 2", the: "el nombre del cantante 2" },
+        COVER: { name: "Portada", the: "la portada" },
+        BACKGROUND: { name: "Imagen de fondo", the: "la imagen de fondo" },
+        VIDEO: { name: "Vídeo", the: "el vídeo" },
+        START: { name: "Inicio", the: "el inicio" },
+        END: { name: "Final", the: "el final" },
+        PREVIEWSTART: { name: "Inicio de la vista previa", the: "el inicio de la vista previa" },
+        MEDLEYSTARTBEAT: { name: "Inicio del medley", the: "el inicio del medley" },
+        MEDLEYENDBEAT: { name: "Final del medley", the: "el final del medley" },
+        CALCMEDLEY: { name: "Detección del medley", the: "la detección del medley" },
+      },
+      otherHeader: { name: "Otro dato", the: "otro dato" },
+    },
+    fact: {
+      notesAdded: (n) =>
+        `+${n.toLocaleString(LOCALE)} ${n === 1 ? "nota" : "notas"}`,
+      notesRemoved: (n) =>
+        `−${n.toLocaleString(LOCALE)} ${n === 1 ? "nota" : "notas"}`,
+      pitchChanged: (n) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "tono" : "tonos"}`,
+      syllableChanged: (n) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "sílaba" : "sílabas"}`,
+      breaksMoved: (n) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "salto de línea movido" : "saltos de línea movidos"}`,
+      lengthChanged: (n) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "duración de nota cambiada" : "duraciones de nota cambiadas"}`,
+      notesMoved: (n) =>
+        `${n.toLocaleString(LOCALE)} ${n === 1 ? "nota movida" : "notas movidas"}`,
+      typeChanged: (n, from, to) =>
+        `${n.toLocaleString(LOCALE)} × ${from} → ${to}`,
+      gapShift: (ms) =>
+        `GAP ${ms > 0 ? "+" : ""}${ms.toLocaleString(LOCALE)} ms`,
+      onsetShift: (meanMs, maxMs) =>
+        `Entradas desplazadas: media ${meanMs.toLocaleString(LOCALE)} ms, máx. ${maxMs.toLocaleString(LOCALE)} ms`,
+      bpm: (from, to) =>
+        `BPM ${from.toLocaleString(LOCALE)} → ${to.toLocaleString(LOCALE)}`,
+      metadata: (key, from, to) =>
+        `#${key}: ${from ?? "(falta)"} → ${to ?? "(falta)"}`,
+      timingHeader: (key, from, to) =>
+        `#${key}: ${from ?? "(falta)"} → ${to ?? "(falta)"}`,
+      localHeaderRemoved: (key, to) =>
+        `#${key}: eliminado en tu copia, en USDB ${to}`,
+      beatHeaderRounded: (key, from, to) =>
+        `#${key} se desplaza de forma apreciable en la nueva cuadrícula (${from} → ${to})`,
+      beatHeaderDropped: (key, from) =>
+        `#${key}:${from} quedaría fuera de la canción y se elimina`,
+      errorFixed: (issue) => `Corrige: ${issue}`,
+      errorAdded: (issue) => `Error nuevo: ${issue}`,
+      localUnreadable: "Archivo local defectuoso",
+    },
+    issue: {
+      trackedMissing: "falta la carpeta de la canción",
+      duplicateEntry: "entrada duplicada",
+      endMarkerMissing: "falta la marca de final",
+      artistTitleMissing: "falta el artista o el título",
+      bpmInvalid: "tempo no válido",
+      gapInvalid: "desfase inicial no válido",
+      audioMissing: "falta AUDIO/MP3",
+      mediaMissing: "falta un archivo multimedia",
+      noteInvalid: "notas defectuosas",
+      noteOverlap: "notas superpuestas",
+      unreadable: "archivo ilegible",
+      videoGapUnshifted: "desfase de vídeo sin incorporar",
+      videoGapUnfixable: "desfase de vídeo no incorporable",
+      songFileAmbiguous: "varios archivos de canción",
+    },
+    noteType: {
+      ":": "normal",
+      "*": "dorada",
+      F: "libre",
+      R: "rap",
+      G: "rap dorado",
+    },
   },
   errors: {
+    usdbPauseMinutes: (n: number) =>
+      `USDB pide una pausa. Vuelve a intentarlo dentro de ${n === 1 ? "1 minuto" : `${n} minutos`}.`,
     context: {
       erstellen: "Crear",
       warnung: "Aviso",
@@ -767,6 +1052,7 @@ export const es: Katalog = {
       binaries: "Herramientas",
       repair: "Reparación",
       stems: "Separar pistas",
+      usdbUpdates: "Actualizaciones de USDB",
     } as Record<string, string>,
     code: {
       creationBusy:
@@ -780,8 +1066,6 @@ export const es: Katalog = {
       previewBusy: "Ya se está cargando una vista previa.",
       previewNotFound: "No se encontró ninguna vista previa en YouTube.",
       usdbLoginRequired: "Inicia sesión primero en USDB.",
-      usdbUnknownSong: "No es una canción conocida de USDB.",
-      usdbCheckFirst: "Comprueba primero la versión actual de USDB.",
       nested: "Esta carpeta está dentro de una carpeta de la biblioteca o contiene una. Las canciones se contarían dos veces.",
       duplicate: "Esta carpeta ya está en la biblioteca.",
       lastRoot: "La última carpeta de la biblioteca no se puede quitar.",
@@ -800,6 +1084,37 @@ export const es: Katalog = {
       usdbNoSong: "USDB no devuelve ninguna versión de la canción.",
       usdbLocalChanged:
         "La canción se editó entretanto. Vuelve a buscar actualizaciones.",
+      fileLocked: "Otro programa tiene el archivo abierto en este momento.",
+      usdbVideoStartsLate:
+        "El vídeo empieza después de la primera nota; no se puede incorporar el desfase.",
+      usdbShiftUnsupported:
+        "El archivo de la canción no se puede ajustar sin pérdidas al vídeo que ya tienes.",
+      usdbVideoTooShort:
+        "El vídeo descargado es más corto que la canción; los archivos anteriores no se han modificado.",
+      usdbNoVideoLink:
+        "El timing ha cambiado, pero no hay ningún vídeo enlazado en USDB.",
+      diskFull:
+        "No hay suficiente espacio libre en el disco para la nueva descarga.",
+      usdbRollbackIncomplete:
+        "No se pudo deshacer la actualización por completo. Los archivos anteriores están en la papelera de la aplicación; la actualización se completará en el próximo inicio.",
+      usdbMediaShared:
+        "Otro archivo de canción en la misma carpeta (por ejemplo, un dueto) usa el audio, el vídeo o las pistas de esta canción, así que no se vuelven a descargar vídeo ni sonido. Acepta solo el texto o divide antes la carpeta.",
+      usdbRemoteUnreadable: "La versión de USDB de esta canción está dañada y no se puede leer.",
+      usdbSongFailed: "Se produjo un error con esta canción.",
+      usdbSongUnavailable: "No se puede acceder a la carpeta de la canción en este momento.",
+      usdbUndoChangedSince:
+        "La canción ha cambiado desde la actualización, así que deshacer la deja como está.",
+      editorOpen: "La canción está abierta en el editor. Cierra primero el editor.",
+      stemsRunning: "Termina o cancela primero la separación de pistas.",
+      usdbPause: "USDB pide una pausa. Vuelve a intentarlo dentro de unos minutos.",
+      usdbRequestsFailing:
+        "La búsqueda de actualizaciones de USDB se ha detenido: cinco solicitudes seguidas fallaron (sin conexión o USDB no disponible). Los resultados anteriores se conservan; «Continuar» vuelve a comprobar las canciones afectadas.",
+      downloadsRunning: "Termina o cancela primero las descargas.",
+      videoRepairRunning: "Deja que termine primero la reparación de vídeos.",
+      usdbUpdatesRunning: "Termina o cancela primero la búsqueda de actualizaciones de USDB.",
+      libraryRootOffline: "Esta carpeta de la biblioteca no está accesible en este momento.",
+      trashRestoreFailed: "No se pudieron recuperar estos archivos de la papelera.",
+      trashAccessDenied: "Acceso denegado: faltan permisos para estos archivos.",
       archiveImportBusy:
         "No se puede importar mientras haya descargas, una reparación o la búsqueda de géneros en curso. Espera e inténtalo de nuevo.",
       repairBusy:
@@ -830,6 +1145,89 @@ export const es: Katalog = {
         "No se pudieron crear las pistas de voz e instrumental; canción guardada sin ellas («Separar pistas» puede añadirlas después).",
       coverDownloadFailed: "No se pudo descargar la portada",
       trackingFailed: "Descarga correcta, pero no se pudo guardar la entrada en la biblioteca",
+    },
+  },
+  tour: {
+    next: "Siguiente",
+    back: "Atrás",
+    skip: "Saltar",
+    done: "Listo",
+    step: (n: number, total: number) => `Paso ${n} de ${total}`,
+    start: "Hacer el recorrido corto",
+    later: "Más tarde",
+    welcomeTitle: "¡Te damos la bienvenida!",
+    welcomeText:
+      "Con esta app encuentras canciones de karaoke en USDB, las descargas con su vídeo y mantienes tu colección en orden. El recorrido corto te enseña en un minuto dónde está todo.",
+    basic: [
+      {
+        title: "Buscar",
+        text: "Aquí encuentras canciones en USDB. Con los filtros acotas la búsqueda y con un clic una canción pasa a la cola.",
+      },
+      {
+        title: "Cola",
+        text: "Aquí se descargan las canciones de la cola. Si una descarga falla, puedes volver a intentarlo.",
+      },
+      {
+        title: "Descargadas",
+        text: "Esta es tu colección. Aquí corriges notas, abres la carpeta de una canción y añades los géneros que faltan.",
+      },
+      {
+        title: "Revisar biblioteca",
+        text: "Encuentra problemas como vídeos que faltan o archivos dañados, y mira si hay versiones más nuevas de tus canciones en USDB. «Se puede aceptar»: una corrección pequeña, tus notas se mantienen. «Échale un vistazo»: un cambio más grande que conviene que mires tú. «Has cambiado la canción por tu cuenta»: tu versión se mantiene hasta que decidas. Cada actualización se puede deshacer.",
+      },
+      {
+        title: "Papelera",
+        text: "Lo que la app sustituye o borra no se pierde. Desde aquí lo recuperas.",
+      },
+      {
+        title: "Crear",
+        text: "Aquí conviertes un archivo de audio en una canción propia. Un asistente te guía paso a paso.",
+      },
+      {
+        title: "Reparación",
+        text: "Vuelve a descargar los vídeos que faltan o están dañados.",
+      },
+      {
+        title: "Ajustes",
+        text: "Aquí eliges las carpetas de tus canciones, también en varios discos. Además eliges el navegador para YouTube y activas o desactivas que la app acepte sola las actualizaciones pequeñas.",
+      },
+      {
+        title: "¿Todo listo?",
+        text: "Los puntos de abajo a la izquierda muestran si todo funciona: la sesión en USDB, los ayudantes para vídeo y sonido (yt-dlp, ffmpeg) y la IA. Verde significa listo.",
+      },
+    ],
+    again: "Ver el recorrido otra vez",
+    showNews: "Ver novedades",
+    saveFirst: "Guarda primero tus cambios de arriba.",
+  },
+  whatsNew: {
+    title: (v: string) => `Novedades de la versión ${v}`,
+    showMe: "Enséñamelo",
+    close: "Cerrar",
+    versions: {
+      "1.10.0": {
+        points: [
+          "Actualizaciones de USDB: Revisar biblioteca compara tus canciones con USDB y ordena lo que hay que hacer.",
+          "Papelera: todo lo que la app sustituye o borra se puede recuperar.",
+          "Aceptar automáticamente (Ajustes): la app acepta sola las correcciones pequeñas y claras.",
+          "Desfase de vídeo: las canciones en las que imagen y sonido van desfasados se pueden corregir.",
+          "Los archivos de canción ya pueden llamarse como quieras.",
+        ],
+        tour: [
+          {
+            title: "Actualizaciones de USDB",
+            text: "Revisar biblioteca ahora compara tus canciones con USDB y ordena los cambios: lo que se puede aceptar, lo que conviene que mires y las canciones que has cambiado tú. Cada actualización se puede deshacer.",
+          },
+          {
+            title: "Papelera",
+            text: "Todo lo que la app sustituye o borra acaba aquí. Desde aquí lo recuperas, también una actualización aceptada.",
+          },
+          {
+            title: "Aceptar automáticamente",
+            text: "Si lo activas, la app acepta sola las correcciones pequeñas y claras. También se pueden deshacer.",
+          },
+        ],
+      },
     },
   },
 };

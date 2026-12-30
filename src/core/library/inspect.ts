@@ -1,8 +1,17 @@
 import { readFile, readdir, realpath, stat } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { Effect } from "effect";
-import { decodeSongBytes, mediaInside } from "../edit/songFile.ts";
-import { headerValue, parseSongTxt } from "../edit/songTxt.ts";
+import {
+  decodeSongBytes,
+  mediaInside,
+  resolveSongFileIn,
+  songFileCandidates,
+} from "../edit/songFile.ts";
+import { headerValue, parseSongTxt, type SongTxt } from "../edit/songTxt.ts";
+import { pathKey } from "../storage/fsUtil.ts";
+import { isWithin } from "../storage/paths.ts";
+import { isTrashDir } from "./trash.ts";
+import { applyVideoGapShift, pendingVideoGap } from "./videoGapShift.ts";
 
 /**
  * What is wrong, as a code: core does not know the UI language, the
@@ -19,6 +28,9 @@ export type LibraryIssueCode =
   | "mediaMissing"
   | "noteInvalid"
   | "noteOverlap"
+  | "videoGapUnshifted"
+  | "videoGapUnfixable"
+  | "songFileAmbiguous"
   | "unreadable";
 export type LibraryMedia = "audio" | "video" | "cover" | "background";
 export type LibraryIssue = {
@@ -43,6 +55,8 @@ export type LibraryIssue = {
   entries?: number;
   /** duplicateEntry: USDB ids only the user can decide between. */
   conflictIds?: number[];
+  /** songFileAmbiguous: the song files the folder holds, none of them song.txt. */
+  names?: string[];
 };
 export type LibrarySong = {
   file: string;
@@ -63,22 +77,27 @@ export type InspectProgress = {
   total?: number;
 };
 
-/** Never follows directory symlinks; supports flat, artist, and letter layouts. */
+/**
+ * The song file of every song folder below `root`, whatever it is called
+ * (resolveSongFileIn). Never follows directory symlinks; supports flat,
+ * artist, and letter layouts. A folder whose song file is ambiguous holds
+ * no song; onAmbiguous learns about it.
+ */
 export const scanSongFiles = async (
   root: string,
   onSong?: () => void,
+  onAmbiguous?: (dir: string, names: string[]) => void,
 ): Promise<string[]> => {
   const files: string[] = [];
   const visit = async (dir: string): Promise<void> => {
     const entries = await readdir(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) await visit(path);
-      else if (entry.isFile() && entry.name.toLowerCase() === "song.txt") {
-        files.push(path);
-        onSong?.();
-      }
-    }
+    for (const entry of entries)
+      if (entry.isDirectory() && !isTrashDir(entry.name)) await visit(join(dir, entry.name));
+    const found = await resolveSongFileIn(dir, await songFileCandidates(dir, entries));
+    if (found.kind === "found") {
+      files.push(join(dir, found.name));
+      onSong?.();
+    } else if (found.kind === "ambiguous") onAmbiguous?.(dir, found.names);
   };
   await visit(root);
   return files.sort();
@@ -96,14 +115,7 @@ export const safeSongFile = async (
       realpath(songDir),
       realpath(candidate),
     ]);
-    const rel = relative(root, path);
-    if (
-      !rel ||
-      rel === ".." ||
-      rel.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) ||
-      isAbsolute(rel)
-    )
-      return null;
+    if (!isWithin(root, path, { strict: true })) return null;
     const info = await stat(path);
     return info.isFile() && info.size > 0 ? path : null;
   } catch {
@@ -111,14 +123,109 @@ export const safeSongFile = async (
   }
 };
 
-export const pathKey = (path: string): string =>
-  process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path);
+export { pathKey };
 const duplicateKey = (text: string): string =>
   text
     .normalize("NFKC")
     .toLocaleLowerCase("de")
     .replace(/[\s\p{P}]+/gu, " ")
     .trim();
+
+/** An issue found in the text alone, before it is tied to a file. */
+type TextIssue = Omit<LibraryIssue, "file">;
+
+const endMarkerIssues = (text: string): TextIssue[] =>
+  /^E\s*$/m.test(text) ? [] : [{ severity: "error", code: "endMarkerMissing" }];
+
+const headerIssues = (song: SongTxt): TextIssue[] => {
+  const issues: TextIssue[] = [];
+  const error = (code: LibraryIssueCode) =>
+    issues.push({ severity: "error", code });
+  const artist = headerValue(song, "ARTIST")?.trim() ?? "";
+  const title = headerValue(song, "TITLE")?.trim() ?? "";
+  if (!artist || !title) error("artistTitleMissing");
+  const bpm = Number((headerValue(song, "BPM") ?? "").replace(",", "."));
+  if (!Number.isFinite(bpm) || bpm <= 0) error("bpmInvalid");
+  const gap = Number((headerValue(song, "GAP") ?? "0").replace(",", "."));
+  if (!Number.isFinite(gap)) error("gapInvalid");
+  if (!(headerValue(song, "AUDIO") ?? headerValue(song, "MP3")))
+    error("audioMissing");
+  return issues;
+};
+
+/**
+ * Each voice of a duet is its own track. A note is compared with the one
+ * before it only: a block pasted out of order is one finding, not one for
+ * every note up to where the order recovers.
+ */
+const noteIssues = (song: SongTxt): TextIssue[] => {
+  const issues: TextIssue[] = [];
+  for (const [trackIndex, track] of song.tracks.entries()) {
+    let start = Number.NEGATIVE_INFINITY;
+    let end = Number.NEGATIVE_INFINITY;
+    for (const [index, note] of track.notes.entries()) {
+      if (
+        !Number.isSafeInteger(note.beat) ||
+        !Number.isSafeInteger(note.length) ||
+        !Number.isSafeInteger(note.pitch) ||
+        note.length <= 0
+      )
+        issues.push({
+          severity: "error",
+          code: "noteInvalid",
+          track: trackIndex + 1,
+          note: index + 1,
+        });
+      if (note.beat < end)
+        issues.push({
+          severity: "error",
+          code: "noteOverlap",
+          track: trackIndex + 1,
+          note: index + 1,
+          ...(note.beat > start ? { fixable: true } : {}),
+        });
+      start = note.beat;
+      end = note.beat + note.length;
+    }
+  }
+  return issues;
+};
+
+/**
+ * A USDB video offset not yet folded into the timeline (videoGapShift.ts):
+ * videoGapUnshifted when the repair can fold it in, videoGapUnfixable when it
+ * cannot (mostly: the video starts later than the singing, so GAP would drop
+ * below 0).
+ */
+export const videoGapIssues = (text: string): TextIssue[] => {
+  const seconds = pendingVideoGap(text);
+  if (seconds === null) return [];
+  try {
+    applyVideoGapShift(text, seconds);
+    return [{ severity: "warning", code: "videoGapUnshifted" }];
+  } catch {
+    return [{ severity: "warning", code: "videoGapUnfixable" }];
+  }
+};
+
+/**
+ * The checks inspectLibrary runs on a song's text, without the media checks
+ * that need its folder. A text that does not parse yields "unreadable".
+ */
+export const inspectSongText = (text: string, file = ""): LibraryIssue[] => {
+  const issues = endMarkerIssues(text);
+  try {
+    const song = parseSongTxt(text);
+    issues.push(...headerIssues(song), ...noteIssues(song));
+  } catch (error) {
+    issues.push({
+      severity: "error",
+      code: "unreadable",
+      detail: error instanceof Error ? error.message : String(error),
+    });
+  }
+  return issues.map((issue) => ({ file, ...issue }));
+};
 
 /**
  * Checks every song below the given roots, one root after the other, and
@@ -143,26 +250,39 @@ export const inspectLibrary = (
         }
       };
       const files: string[] = [];
+      const ambiguous: { dir: string; names: string[] }[] = [];
       let songsFound = 0;
       report({ phase: "walking", current: 0 });
       for (const root of roots)
         files.push(
-          ...(await scanSongFiles(root, () =>
-            report({ phase: "walking", current: ++songsFound }),
+          ...(await scanSongFiles(
+            root,
+            () => report({ phase: "walking", current: ++songsFound }),
+            (dir, names) => ambiguous.push({ dir, names }),
           )),
         );
       const issues: LibraryIssue[] = [];
-      const found = new Set(files.map(pathKey));
-      const insideRoot = (dir: string): boolean =>
-        roots.some((root) => {
-          const rel = relative(resolve(root), resolve(dir));
-          return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+      for (const { dir, names } of ambiguous)
+        issues.push({
+          file: join(dir, names[0] ?? ""),
+          severity: "warning",
+          code: "songFileAmbiguous",
+          songDir: dir,
+          names,
         });
+      // A tracked folder counts as present when it has a song file, or an
+      // ambiguous one (reported above).
+      const found = new Set([
+        ...files.map((file) => pathKey(resolve(file, ".."))),
+        ...ambiguous.map(({ dir }) => pathKey(dir)),
+      ]);
+      const insideRoot = (dir: string): boolean =>
+        roots.some((root) => isWithin(root, dir, { strict: true }));
       for (const dir of trackedDirs) {
-        const file = join(dir, "song.txt");
-        if (insideRoot(dir) && !found.has(pathKey(file)))
+        if (insideRoot(dir) && !found.has(pathKey(dir)))
           issues.push({
-            file,
+            // The name a missing folder's song would have had.
+            file: join(dir, "song.txt"),
             severity: "error",
             code: "trackedMissing",
           });
@@ -188,22 +308,12 @@ export const inspectLibrary = (
         ) => issues.push({ file, severity: "error", code, ...extra });
         try {
           const text = decodeSongBytes(await readFile(file)).text;
-          if (!/^E\s*$/m.test(text)) issue("endMarkerMissing");
+          for (const found of endMarkerIssues(text)) issues.push({ file, ...found });
           const song = parseSongTxt(text);
           const artist = headerValue(song, "ARTIST")?.trim() ?? "";
           const title = headerValue(song, "TITLE")?.trim() ?? "";
-          if (!artist || !title) issue("artistTitleMissing");
-          const bpm = Number(
-            (headerValue(song, "BPM") ?? "").replace(",", "."),
-          );
-          if (!Number.isFinite(bpm) || bpm <= 0)
-            issue("bpmInvalid");
-          const gap = Number(
-            (headerValue(song, "GAP") ?? "0").replace(",", "."),
-          );
-          if (!Number.isFinite(gap)) issue("gapInvalid");
+          for (const found of headerIssues(song)) issues.push({ file, ...found });
           const audio = headerValue(song, "AUDIO") ?? headerValue(song, "MP3");
-          if (!audio) issue("audioMissing");
           const media: [LibraryMedia, string | undefined][] = [
             ["audio", audio],
             ["video", headerValue(song, "VIDEO")],
@@ -228,33 +338,9 @@ export const inspectLibrary = (
               severity: key === "audio" ? "error" : "warning",
             });
           }
-          // Each voice of a duet is its own track. A note is compared with the
-          // one before it only: a block pasted out of order is one finding,
-          // not one for every note up to where the order recovers.
-          for (const [trackIndex, track] of song.tracks.entries()) {
-            let start = Number.NEGATIVE_INFINITY;
-            let end = Number.NEGATIVE_INFINITY;
-            for (const [index, note] of track.notes.entries()) {
-              if (
-                !Number.isSafeInteger(note.beat) ||
-                !Number.isSafeInteger(note.length) ||
-                !Number.isSafeInteger(note.pitch) ||
-                note.length <= 0
-              )
-                issue("noteInvalid", {
-                  track: trackIndex + 1,
-                  note: index + 1,
-                });
-              if (note.beat < end)
-                issue("noteOverlap", {
-                  track: trackIndex + 1,
-                  note: index + 1,
-                  ...(note.beat > start ? { fixable: true } : {}),
-                });
-              start = note.beat;
-              end = note.beat + note.length;
-            }
-          }
+          for (const found of noteIssues(song)) issues.push({ file, ...found });
+          for (const found of videoGapIssues(text))
+            issues.push({ file, ...found });
           if (artist && title) {
             const key = `${duplicateKey(artist)}\0${duplicateKey(title)}`;
             const group = groups.get(key) ?? [];

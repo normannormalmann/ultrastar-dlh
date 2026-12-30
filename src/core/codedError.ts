@@ -15,6 +15,16 @@ export const CORE_ERROR_CODES = [
   "previewUnsupported",
   "usdbNoSong",
   "usdbLocalChanged",
+  "fileLocked",
+  "usdbVideoStartsLate",
+  "usdbShiftUnsupported",
+  "usdbVideoTooShort",
+  "usdbNoVideoLink",
+  "diskFull",
+  "usdbRollbackIncomplete",
+  "usdbMediaShared",
+  "usdbSongUnavailable",
+  "trashAccessDenied",
 ] as const;
 
 export type CoreErrorCode = (typeof CORE_ERROR_CODES)[number];

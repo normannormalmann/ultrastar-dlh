@@ -9,6 +9,10 @@ import {
 } from "../library/freePath.ts";
 import { downloadCoverById } from "../api/usdb/cover.ts";
 import { getLyricsById } from "../api/usdb/lyrics.ts";
+import {
+  applyVideoGapShift,
+  pendingVideoGap,
+} from "../library/videoGapShift.ts";
 import type { Song } from "../api/usdb/search.ts";
 import type { YoutubeLink } from "../api/usdb/youtube.ts";
 import { getYoutubeLinksById } from "../api/usdb/youtube.ts";
@@ -42,6 +46,22 @@ export type DownloadSongResult = {
  * sentence.
  */
 export type DownloadWarning = { code: "coverDownloadFailed"; message: string };
+
+/**
+ * Audio and picture both come from video.mp4, so the USDB video offset moves
+ * into the timeline (marked with #DLHVIDEOGAP). When that is not possible (the
+ * video starts later than the singing, or a value would not survive the round
+ * trip) the plain #VIDEOGAP stays and the library check points it out.
+ */
+const foldVideoGap = (text: string): string => {
+  const seconds = pendingVideoGap(text);
+  if (seconds === null) return text;
+  try {
+    return applyVideoGapShift(text, seconds);
+  } catch {
+    return text;
+  }
+};
 
 export const downloadSong = (
   params: DownloadSongParams,
@@ -160,7 +180,9 @@ export const downloadSong = (
         .filter(([, v]) => v != null && String(v).trim().length > 0)
         .map(([k, v]) => `#${k.toUpperCase()}:${v}`)
         .join("\n");
-      const content = `${headerLines}\n${parsed.lyrics.trim()}\n`;
+      const content = foldVideoGap(
+        `${headerLines}\n${parsed.lyrics.trim()}\n`,
+      );
       yield* Effect.tryPromise({
         try: async () => {
           await writeFile(join(songDir, "song.txt"), content);

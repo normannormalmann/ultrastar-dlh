@@ -17,6 +17,12 @@ export type AppConfig = {
   /** Library folders. downloadDir is always the path of the download root. */
   libraryRoots?: LibraryRoot[];
   downloadRootId?: string;
+  /** The app version whose welcome or what's new was last closed. */
+  lastSeenVersion?: string;
+  /** The welcome was decided but not closed yet: show it again at start. */
+  welcomePending?: boolean;
+  /** The guided tour was finished or skipped once. Informational only. */
+  tourDone?: boolean;
 };
 const FILE_NAME = "config.json";
 

@@ -37,16 +37,18 @@ export const shortenSimpleOverlaps = (
 };
 
 /**
- * Through the editor's save path: atomic, line endings kept, song.txt.bak
- * written before the first change and never overwritten. A file without
+ * Through the editor's save path: atomic, line endings kept, <name>.bak
+ * written before the first change and never overwritten. `name` is the
+ * folder's song file (resolveSongFile), song.txt when absent. A file without
  * simple overlaps is left untouched.
  */
 export const fixSongOverlaps = (
   songDir: string,
+  name?: string,
 ): Effect.Effect<{ notes: number }, SongFileError> =>
   Effect.gen(function* () {
-    const loaded = yield* loadSongForEdit(songDir, existsSync);
+    const loaded = yield* loadSongForEdit(songDir, existsSync, name);
     const { song, notes } = shortenSimpleOverlaps(loaded.song);
-    if (notes > 0) yield* saveEditedSong(songDir, song, loaded.revision);
+    if (notes > 0) yield* saveEditedSong(songDir, song, loaded.revision, name);
     return { notes };
   });

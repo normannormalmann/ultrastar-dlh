@@ -20,6 +20,14 @@ import {
   writeDownloadedCompact,
 } from "../../core/storage/downloaded.ts";
 import { pathKey } from "../../core/library/inspect.ts";
+import { resolveDataFilePath } from "../../core/storage/paths.ts";
+import { WHATS_NEW_VERSIONS } from "../shared/whatsNewVersions.ts";
+import {
+  applyOnboardingSeen,
+  decideStartScreenSafely,
+  realAppVersion,
+  profileExistedIn,
+} from "./startScreen.ts";
 import {
   type LibraryRoot,
   normalizeLibraryConfig,
@@ -46,8 +54,10 @@ import type {
   BulkForgetResult,
   EventChannel,
   EventPayloads,
+  OnboardingStep,
   QueueAddResult,
   RedownloadResult,
+  StartScreen,
 } from "../shared/ipcContract.ts";
 
 export const eventState: Partial<EventPayloads> = {};
@@ -86,6 +96,13 @@ const recordedUsdbIds = async (
 class AppState {
   cookie = "";
   config: AppConfig | null = null;
+  /**
+   * The language the window shows now (ui:language). The settings picker
+   * applies a language before it is saved; null until the renderer said.
+   */
+  shownUiLanguage: string | null = null;
+  /** Decided in loadStartConfig; null once closed. */
+  startScreen: StartScreen = null;
   status: AppStatus = {
     loggedIn: null,
     ytDlpAvailable: null,
@@ -99,6 +116,11 @@ class AppState {
 
   #queueSaveTimer: ReturnType<typeof setTimeout> | null = null;
   #index = new LibraryIndex([]);
+
+  /** The language for main's own dialogs: what the window shows, else the saved one. */
+  uiLanguage(): string | undefined {
+    return this.shownUiLanguage ?? this.config?.uiLanguage;
+  }
   /** False until a library load succeeded: the index then mirrors the file. */
   #indexLoaded = false;
   /** Runs that write downloaded.json themselves (import, repair, genres). */
@@ -527,6 +549,31 @@ class AppState {
    * A function gets the current config under the config lock and may throw to
    * refuse. `beforeLoad` runs under the library lock, right before that load.
    */
+  /**
+   * Stores that a start screen or the tour was closed, under the config
+   * lock. A closed start screen is not offered again in this run either.
+   */
+  onboardingSeen(what: OnboardingStep): Promise<void> {
+    if (what !== "tour") this.startScreen = null;
+    return this.#withConfigLock(async () => {
+      this.config = await Effect.runPromise(
+        saveConfig(applyOnboardingSeen(this.config, what, appVersion())),
+      );
+      broadcast("event:config", this.config);
+    });
+  }
+
+  /** Persists a decided welcome, so quitting while it is open shows it again. */
+  markWelcomePending(): Promise<void> {
+    return this.#withConfigLock(async () => {
+      if (this.config?.welcomePending) return;
+      this.config = await Effect.runPromise(
+        // Without a loaded config only the flag: saveConfig merges with the file.
+        saveConfig({ ...(this.config ?? ({} as AppConfig)), welcomePending: true }),
+      );
+    });
+  }
+
   async saveConfigAndApply(
     change: AppConfig | ((current: AppConfig | null) => AppConfig),
     options: { beforeLoad?: () => Promise<void>; reload?: boolean } = {},
@@ -612,8 +659,41 @@ export const reloadWithProgress = async (
  * up in the system language instead of the configured one.
  */
 export const loadStartConfig = async (): Promise<void> => {
+  // Before anything writes config.json: afterwards every profile "existed".
+  const profileExisted = await Promise.all([
+    Effect.runPromise(resolveDataFilePath("config.json")),
+    Effect.runPromise(resolveDataFilePath("downloaded.json")),
+  ])
+    .then(([configPath, downloadedPath]) =>
+      profileExistedIn(configPath, downloadedPath),
+    )
+    // Unsure: rather what's new than a welcome for an old user.
+    .catch(() => true);
   state.config = await Effect.runPromise(loadConfig).catch(() => null);
+  // No real version (a bare `electron out/main/index.js`): nothing to decide.
+  const version = appVersion();
+  state.startScreen =
+    version === null
+      ? null
+      : decideStartScreenSafely({
+          appVersion: version,
+          profileExisted,
+          config: state.config,
+          whatsNewVersions: WHATS_NEW_VERSIONS,
+        });
+  if (state.startScreen?.kind === "welcome")
+    await state.markWelcomePending().catch((error) =>
+      console.error("Saving the pending welcome failed:", error),
+    );
 };
+
+/** The app version for onboarding; null in a run without one (realAppVersion). */
+const appVersion = (): string | null =>
+  realAppVersion({
+    isPackaged: app.isPackaged,
+    appVersion: app.getVersion(),
+    electronVersion: process.versions.electron,
+  });
 
 /** On app start: session, queue, history, tool checks (config: loadStartConfig). */
 export const initializeState = async (): Promise<void> => {

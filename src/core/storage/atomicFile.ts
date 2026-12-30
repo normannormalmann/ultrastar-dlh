@@ -1,20 +1,27 @@
 import { randomUUID } from "node:crypto";
-import { rename, rm, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { errnoCode, lockPath, pathKey } from "./fsUtil.ts";
 
 const pending = new Map<string, Promise<unknown>>();
 
-/** Serialize read/modify/write transactions by path; a failure never poisons the next write. */
+/**
+ * Serialize read/modify/write transactions by path; a failure never poisons
+ * the next write. Every spelling of one file shares one queue: the key is
+ * the real path of its folder (lockPath: through junctions, subst drives
+ * and 8.3 short names), compared as pathKey (any case on Windows).
+ */
 export const serializeFile = <T>(
   path: string,
   operation: () => Promise<T>,
 ): Promise<T> => {
-  const next = (pending.get(path) ?? Promise.resolve())
+  const key = pathKey(lockPath(path));
+  const next = (pending.get(key) ?? Promise.resolve())
     .catch(() => {})
     .then(operation);
-  pending.set(path, next);
+  pending.set(key, next);
   void next
     .finally(() => {
-      if (pending.get(path) === next) pending.delete(path);
+      if (pending.get(key) === next) pending.delete(key);
     })
     .catch(() => {});
   return next;
@@ -41,6 +48,32 @@ export const atomicWrite = async (
   } finally {
     await rm(temporary, { force: true });
   }
+};
+
+/**
+ * A JSON array file: [] when it does not exist. A file that is not a JSON
+ * array is set aside to `aside` (default "<path>.broken-<ms>") rather than
+ * lost, and reads as []. Other read errors are thrown.
+ */
+export const readJsonArray = async (
+  path: string,
+  aside = `${path}.broken-${Date.now()}`,
+): Promise<unknown[]> => {
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    if (errnoCode(error) === "ENOENT") return [];
+    throw error;
+  }
+  try {
+    const value: unknown = JSON.parse(text);
+    if (Array.isArray(value)) return value;
+  } catch {
+    // Set aside below.
+  }
+  await rename(path, aside);
+  return [];
 };
 
 export const writeJson = (path: string, value: unknown): Promise<void> => {

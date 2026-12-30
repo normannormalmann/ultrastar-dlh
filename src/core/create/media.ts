@@ -130,6 +130,39 @@ export const probeSampleRateStandard = (pfad: string): Promise<number> =>
     });
   });
 
+/** The input duration in seconds from ffmpeg's banner ("Duration: hh:mm:ss.cc"). */
+export const durationFromBanner = (banner: string): number | null => {
+  const treffer = /Duration: (\d+):(\d{2}):(\d{2}(?:\.\d+)?)/.exec(banner);
+  if (!treffer) return null;
+  const [, h, m, s] = treffer;
+  return Number(h) * 3600 + Number(m) * 60 + Number(s);
+};
+
+/** The duration of a media file in seconds, read like probeSampleRateStandard. */
+export const probeDurationStandard = (pfad: string): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const kind = spawn("ffmpeg", ["-hide_banner", "-nostdin", "-i", pfad], {
+      stdio: ["ignore", "ignore", "pipe"],
+      windowsHide: true,
+    });
+    let stderr = "";
+    const timer = setTimeout(() => kind.kill(), 30_000);
+    kind.stderr?.setEncoding("utf8");
+    kind.stderr?.on("data", (teil: string) => {
+      stderr += teil;
+    });
+    kind.on("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+    kind.on("close", () => {
+      clearTimeout(timer);
+      const dauer = durationFromBanner(stderr);
+      if (dauer !== null) resolve(dauer);
+      else reject(new Error("Dauer der Datei nicht lesbar."));
+    });
+  });
+
 /** Best-effort: a missing thumbnail costs a warning, never the job. */
 const holeThumbnail = async (
   url: string,

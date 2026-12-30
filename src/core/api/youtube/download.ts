@@ -13,17 +13,18 @@ const MAX_STDERR_LINES = 50; // Cap stderr buffer to prevent unbounded growth
  * Validates the output path to prevent path traversal attacks.
  * Ensures the path is within a reasonable directory and doesn't contain traversal sequences.
  */
-const validateOutputPath = (path: string): void => {
+export const validateOutputPath = (path: string): void => {
   if (!path || path.trim().length === 0) {
     throw new Error("Output path cannot be empty");
   }
 
-  const resolved = resolve(path);
-
-  // Check for path traversal in the resolved path
-  if (resolved.includes("..")) {
+  // A ".." segment climbs out of the folder. Checked on the path as given:
+  // resolve() would remove it. Dots inside a name ("Title...") are fine.
+  if (path.split(/[\\/]/).some((segment) => segment === "..")) {
     throw new Error("Invalid output path: path traversal detected");
   }
+
+  const resolved = resolve(path);
 
   // Ensure the filename part is reasonable
   const filename = basename(resolved);

@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
+import { serializeFile } from "../storage/atomicFile.ts";
 import {
   estimateBytes,
   planStemRun,
@@ -460,4 +461,26 @@ test("anOldStateWithOneRootIsReadAsARootListAndResumed", async () => {
   expect(readStemRunState({ root: 3, done: [], failed: [] })).toBeNull();
   expect(readStemRunState({ roots: [root], done: [], failed: [{ file: "x", reason: "mystery" }] })).toBeNull();
   expect(readStemRunState(null)).toBeNull();
+});
+
+test("the stem header write waits for another writer of the same txt", async () => {
+  const root = await tmp();
+  await song(root, "a", { "song.txt": ["#TITLE:B", "#ARTIST:A", "#MP3:x.mp3"] });
+  const file = join(root, "a", "song.txt");
+  let other: Promise<void> | null = null;
+  const fake = fakeSeparator({
+    // While the separator runs, another writer (a USDB apply) takes the
+    // file and sets stems of its own, a little later.
+    after: () => {
+      other = serializeFile(file, async () => {
+        await new Promise((r) => setTimeout(r, 50));
+        await writeFile(join(root, "a", "mine.ogg"), "v");
+        await writeFile(file, txt(["#TITLE:B", "#ARTIST:A", "#MP3:x.mp3", "#VOCALS:mine.ogg"]));
+      });
+    },
+  });
+  const { state } = await run(root, fake.separate);
+  await other;
+  expect(state.done).toEqual([]);
+  expect(await headersOf(file)).toEqual(["#VOCALS:mine.ogg"]);
 });

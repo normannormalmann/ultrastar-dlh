@@ -26,11 +26,26 @@ const api: UltrastarApi = {
   editorCancelAnalysis: (folder) =>
     ipcRenderer.invoke("editor:cancelAnalysis", folder),
   getEventState: (channel) => ipcRenderer.invoke("app:getEventState", channel),
-  libraryUsdbCheck: (songDir) =>
-    ipcRenderer.invoke("library:usdbCheck", songDir),
-  libraryUsdbApply: (request) =>
-    ipcRenderer.invoke("library:usdbApply", request),
   libraryInspect: () => ipcRenderer.invoke("library:inspect"),
+  usdbUpdatesStart: (request) =>
+    ipcRenderer.invoke("usdbUpdates:start", request),
+  usdbUpdatesCancel: () => ipcRenderer.invoke("usdbUpdates:cancel"),
+  usdbUpdatesList: () => ipcRenderer.invoke("usdbUpdates:list"),
+  usdbUpdatesApplied: () => ipcRenderer.invoke("usdbUpdates:applied"),
+  usdbUpdatesDetail: (key) => ipcRenderer.invoke("usdbUpdates:detail", key),
+  usdbUpdatesApply: (keys) => ipcRenderer.invoke("usdbUpdates:apply", keys),
+  usdbUpdatesApplyWithMedia: (keys) =>
+    ipcRenderer.invoke("usdbUpdates:applyWithMedia", keys),
+  usdbUpdatesKeepLocal: (keys) =>
+    ipcRenderer.invoke("usdbUpdates:keepLocal", keys),
+  usdbUpdatesUndo: (key) => ipcRenderer.invoke("usdbUpdates:undo", key),
+  setUiLanguage: (language) => ipcRenderer.invoke("ui:language", language),
+  onboardingSeen: (what) => ipcRenderer.invoke("onboarding:seen", what),
+  trashList: (rootId) => ipcRenderer.invoke("trash:list", { rootId }),
+  trashRestore: (rootId, opIds) =>
+    ipcRenderer.invoke("trash:restore", { rootId, opIds }),
+  trashDelete: (rootId, opIds) =>
+    ipcRenderer.invoke("trash:delete", { rootId, opIds }),
   searchPreview: (song) => ipcRenderer.invoke("search:preview", song),
   getInitialState: () => ipcRenderer.invoke("app:getInitialState"),
   search: (req) => ipcRenderer.invoke("usdb:search", req),
@@ -44,6 +59,8 @@ const api: UltrastarApi = {
     ipcRenderer.invoke("library:forgetDuplicates"),
   libraryFixOverlaps: (songDirs) =>
     ipcRenderer.invoke("library:fixOverlaps", songDirs),
+  libraryFixVideoGap: (songDirs) =>
+    ipcRenderer.invoke("library:fixVideoGap", songDirs),
   libraryRedownload: (songDirs) =>
     ipcRenderer.invoke("library:redownload", songDirs),
   libraryRoots: () => ipcRenderer.invoke("library:roots"),
@@ -92,6 +109,7 @@ const api: UltrastarApi = {
   updateDownload: () => ipcRenderer.invoke("update:download"),
   updateInstall: () => ipcRenderer.invoke("update:install"),
   editorLoad: (songDir) => ipcRenderer.invoke("editor:load", songDir),
+  editorClose: (songDir) => ipcRenderer.invoke("editor:close", songDir),
   editorSave: (req) => ipcRenderer.invoke("editor:save", req),
   stemsPlan: () => ipcRenderer.invoke("stems:plan"),
   stemsLastPlan: () => ipcRenderer.invoke("stems:lastPlan"),

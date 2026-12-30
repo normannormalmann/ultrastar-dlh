@@ -22,6 +22,7 @@ import type {
   Song,
 } from "../../shared/ipcContract.ts";
 import CoverThumb from "../components/CoverThumb.tsx";
+import { thrownErrorText } from "../errorText.ts";
 import { useIpcEvent } from "../hooks.ts";
 import { useT } from "../i18n/index.tsx";
 import { useQueueAdd } from "../useQueueAdd.ts";
@@ -103,7 +104,8 @@ export const SearchView: FC<{
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Kept as the raw rejection so a coded error follows a language switch.
+  const [error, setError] = useState<unknown>(null);
   const [searched, setSearched] = useState(false);
 
   const [showFilters, setShowFilters] = useState(false);
@@ -176,7 +178,7 @@ export const SearchView: FC<{
         setPage(p);
         setSearched(true);
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
+        setError(e);
       } finally {
         setLoading(false);
       }
@@ -370,7 +372,9 @@ export const SearchView: FC<{
         )}
       </div>
 
-      {error && <div className="error-banner">{error}</div>}
+      {error !== null && (
+        <div className="error-banner">{thrownErrorText(t, error)}</div>
+      )}
 
       {searched && !loading && songs.length === 0 && (
         <p className="muted">{t.search.noHits}</p>

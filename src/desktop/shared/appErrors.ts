@@ -35,9 +35,22 @@ export const APP_ERROR_CODES = [
   "previewBusy",
   "previewNotFound",
   "usdbLoginRequired",
-  "usdbUnknownSong",
-  "usdbCheckFirst",
   "melodyManiaMissing",
+  // USDB update run (usdbUpdates.ts).
+  "usdbRemoteUnreadable",
+  "usdbSongFailed",
+  "usdbUndoChangedSince",
+  "editorOpen",
+  "stemsRunning",
+  "usdbUpdatesRunning",
+  "usdbRequestsFailing",
+  // USDB asked for a pause; the detail is the minutes left (usdbUpdates.ts).
+  "usdbPause",
+  "downloadsRunning",
+  "videoRepairRunning",
+  // App trash (trashIpc.ts).
+  "libraryRootOffline",
+  "trashRestoreFailed",
   // Library folders (Settings).
   "nested",
   "duplicate",
@@ -55,8 +68,12 @@ export type AppErrorCode = (typeof APP_ERROR_CODES)[number];
  * the code travels inside it behind a marker.
  */
 export class CodedError extends Error {
-  constructor(readonly code: AppErrorCode) {
-    super(codedMessage(code));
+  /** `detail` travels along untranslated (errorDetailOf). */
+  constructor(
+    readonly code: AppErrorCode,
+    detail?: string,
+  ) {
+    super(codedMessage(code, detail));
   }
 }
 

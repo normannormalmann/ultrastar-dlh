@@ -48,7 +48,13 @@ test("isolated desktop: audio library, original voice, tempo, validation and pre
   );
   await writeFile(
     join(profile, "config.json"),
-    JSON.stringify({ downloadDir: library, browser: "edge", uiLanguage: "de" }),
+    // lastSeenVersion: seen already, no what's new over the window under test.
+    JSON.stringify({
+      downloadDir: library,
+      browser: "edge",
+      uiLanguage: "de",
+      lastSeenVersion: "999.0.0",
+    }),
   );
   await writeFile(
     join(profile, "downloaded.json"),
@@ -96,36 +102,6 @@ test("isolated desktop: audio library, original voice, tempo, validation and pre
     await expect(
       window.getByText(/1 Songs geprüft · 0 Hinweise/),
     ).toBeVisible();
-    await app.evaluate(({ ipcMain }, songDir) => {
-      ipcMain.removeHandler("library:usdbCheck");
-      ipcMain.handle("library:usdbCheck", () => ({
-        songDir,
-        artist: "Testband",
-        title: "Testlied",
-        status: "unknown",
-        proposedText: "USDB-Fassung",
-        localText: "Lokale Fassung",
-        localRevision: "a".repeat(64),
-        remoteRevision: "b".repeat(64),
-      }));
-      ipcMain.removeHandler("library:usdbApply");
-      ipcMain.handle("library:usdbApply", (_event, request) => {
-        if (request.keepLocal !== true)
-          throw new Error("Keep-local decision was lost");
-      });
-    }, dir);
-    await window
-      .getByRole("button", { name: "USDB-Updates prüfen (1)" })
-      .click();
-    await window.getByText(/Unterschied zur aktuellen USDB-Fassung/).click();
-    await window
-      .getByRole("button", {
-        name: "Lokale Fassung behalten und USDB ab jetzt beobachten",
-      })
-      .click();
-    await expect(
-      window.getByText(/Unterschied zur aktuellen USDB-Fassung/),
-    ).toHaveCount(0);
     await window
       .getByRole("button", { name: "Bearbeiten", exact: true })
       .click();

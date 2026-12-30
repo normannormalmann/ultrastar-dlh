@@ -48,6 +48,9 @@ Busca en la mayor base de datos de UltraStar (USDB), descarga carpetas de cancio
 - **Filtros por facetas:** idioma, género, rango de años y búsqueda de texto se pueden combinar; los contadores de los desplegables se adaptan a la selección actual; las canciones multilingües aparecen bajo cada uno de sus idiomas. Ordenación A–Z, por año o las más recientes primero. Desplazamiento infinito en lugar de límites de página.
 - **Enriquecimiento de géneros:** completa los géneros (y años) que falten a través de una base de datos en línea — a elegir entre Deezer (sin registro), Last.fm (clave de API) o MusicBrainz. Se ejecuta en segundo plano, se puede cancelar en cualquier momento y continúa sin problemas en el siguiente inicio. Si lo deseas, escribe directamente en los archivos song.txt (#GENRE).
 - **Reparación de vídeos:** encuentra vídeos que faltan o están dañados y descarga únicamente esos — los metadatos permanecen intactos.
+- **Actualizaciones de USDB:** compara en segundo plano tus canciones con la versión actual de USDB. Si quieres, la aplicación acepta por sí sola las correcciones inequívocas y tú decides el resto; cada actualización se puede deshacer.
+- **Papelera:** los archivos sustituidos no se borran y se pueden recuperar hasta que vacíes la papelera.
+- **Cualquier nombre de archivo:** las canciones se reconocen aunque el archivo no se llame `song.txt`.
 - **Separar pistas:** Crea una pista de voz y una instrumental (OGG) con la máxima calidad para cada canción y las enlaza en el song.txt. Se ejecuta desde las herramientas de la biblioteca, se puede cancelar y continúa más tarde.
 - **Voz en directo en Melody Mania:** Un mod que instala la app regula la voz original durante la canción con F5/F6/F9: más baja, más alta, cantar libre ↔ cantar con la voz. En Windows también funciona con un controlador MIDI: un fader regula la voz de forma continua.
 
@@ -55,6 +58,7 @@ Busca en la mayor base de datos de UltraStar (USDB), descarga carpetas de cancio
 - **Todo automático:** la aplicación configura por sí misma tu cuenta de USDB, yt-dlp y ffmpeg — no hace falta ninguna instalación manual.
 - **Configurable:** estructura de carpetas para las descargas nuevas (plana, por intérprete, por letra inicial), descargas simultáneas (1–5), calidad máxima de vídeo (720p/1080p/la mejor) y navegador para las cookies de YouTube.
 - **Actualizaciones automáticas:** la aplicación avisa por sí sola de las versiones nuevas y las instala con un botón — se acabó descargarlas a mano.
+- **Recorrido y novedades:** un recorrido corto enseña a los usuarios nuevos dónde está cada cosa; después de una actualización aparecen las novedades. Ambos se pueden ver otra vez en los ajustes («Ver el recorrido otra vez», «Ver novedades»).
 - **Tres idiomas:** interfaz en alemán, inglés o español — se cambia en los ajustes.
 - **Protección contra duplicados entre sesiones**, registro de descargas fallidas en un archivo de Excel y tema oscuro.
 
@@ -154,7 +158,7 @@ Arquitectura: `src/core/` (núcleo compartido: API de USDB, descargas, almacenam
 - **Las canciones no aparecen en la biblioteca:** ejecuta primero «Importar colección» (recoge los archivos existentes); pulsa «Actualizar» si se han borrado o cambiado carpetas desde fuera.
 - **El enriquecimiento de géneros se detiene:** vuelve a iniciarlo — las canciones ya enriquecidas se omiten. Si el problema persiste, cambia de fuente (Ajustes → Fuente de géneros).
 
-Hay más en el **[Tutorial → Solución de problemas](docs/TUTORIAL.es.md#12-solución-de-problemas)**.
+Hay más en el **[Tutorial → Solución de problemas](docs/TUTORIAL.es.md#13-solución-de-problemas)**.
 
 ## ☕ Apoyar
 

@@ -10,6 +10,7 @@ import {
 import { downloadSong } from "../../core/download/downloadSong.ts";
 import { appendFailedDownload } from "../../core/storage/failedDownloads.ts";
 import { broadcast, state } from "./state.ts";
+import type { AppErrorCode } from "../shared/appErrors.ts";
 import type { BulkQueueRequest } from "../shared/ipcContract.ts";
 
 const COMPLETED_REMOVE_DELAY_MS = 1500;
@@ -52,6 +53,17 @@ export const ensureDownloadRootReachable = async (): Promise<boolean> => {
   return false;
 };
 
+/** What may keep a download from starting (ipc.ts: the USDB run). */
+type DownloadGuard = () => AppErrorCode | null;
+let downloadGuard: DownloadGuard = () => null;
+
+/** Installs the guard; returns the previous one. */
+export const setDownloadGuard = (guard: DownloadGuard): DownloadGuard => {
+  const previous = downloadGuard;
+  downloadGuard = guard;
+  return previous;
+};
+
 /** A download the user started outside the queue. */
 export const downloadSingle = async (song: Song): Promise<boolean> => {
   await state.whenLibraryLoaded();
@@ -84,6 +96,13 @@ export const downloadSongItem = async (song: Song): Promise<boolean> => {
   }
   if (state.activeDownloads.some((d) => d.apiId === song.apiId)) return false;
   if (!song.redownload && state.isDownloadedSong(song)) return true;
+  // Checked again here, in the same tick that marks the download active: the
+  // caller's check came before the waits for the library and the root.
+  const blocked = downloadGuard();
+  if (blocked) {
+    broadcast("event:error", { context: "download", code: blocked, message: blocked });
+    return false;
+  }
 
   state.setActiveDownloads([
     ...state.activeDownloads,
@@ -228,6 +247,9 @@ export const processQueue = async (): Promise<void> => {
 };
 
 let bulkFetchRunning = false;
+
+/** True while a search (or the entire database) is fetched into the queue. */
+export const isBulkFetchRunning = (): boolean => bulkFetchRunning;
 
 /**
  * Load all pages of a search (or, with empty fields, the entire database)

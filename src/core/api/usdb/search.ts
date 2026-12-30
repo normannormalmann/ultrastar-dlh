@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { API_URL } from "./config.ts";
+import { httpErrorOf } from "./httpError.ts";
 
 export type Song = {
   apiId: number;
@@ -223,11 +224,7 @@ export const searchSongs = (
     });
 
     if (!response.ok) {
-      return yield* Effect.fail(
-        new Error(
-          `Search request failed: ${response.status} ${response.statusText}`,
-        ),
-      );
+      return yield* Effect.fail(httpErrorOf(response, "Search request failed"));
     }
 
     const html = yield* Effect.tryPromise({

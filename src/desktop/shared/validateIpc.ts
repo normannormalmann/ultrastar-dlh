@@ -59,6 +59,14 @@ const job = (value: unknown): boolean =>
   (value.coverWahl === undefined ||
     value.coverWahl === "keins" ||
     (object(value.coverWahl) && string(value.coverWahl.pfad)));
+const nonEmpty = (value: unknown): value is string =>
+  string(value) && value !== "";
+/** A list of folders, result keys or trash op ids. */
+const nonEmptyList = (value: unknown): boolean =>
+  Array.isArray(value) && value.length <= 100_000 && value.every(nonEmpty);
+/** Trash op ids: at least one; "all" is a separate literal. */
+const opIds = (value: unknown): boolean =>
+  nonEmptyList(value) && (value as unknown[]).length > 0;
 const search = (value: unknown): boolean =>
   object(value) &&
   string(value.artist, 512) &&
@@ -105,7 +113,6 @@ export const validateIpcPayload = (
     case "editor:cancelAnalysis":
     case "covers:getLocal":
     case "shell:openFolder":
-    case "library:usdbCheck":
     case "create:youtubeSearch":
     case "create:queueRemove":
       valid = string(value);
@@ -120,6 +127,7 @@ export const validateIpcPayload = (
       valid = value === undefined;
       break;
     case "library:fixOverlaps":
+    case "library:fixVideoGap":
     case "library:redownload":
       valid =
         Array.isArray(value) &&
@@ -133,13 +141,43 @@ export const validateIpcPayload = (
         string(value.path) &&
         value.path !== "";
       break;
-    case "library:usdbApply":
+    case "editor:close":
+    case "usdbUpdates:detail":
+    case "usdbUpdates:undo":
+      // undo also takes the literal "all".
+      valid = nonEmpty(value);
+      break;
+    case "usdbUpdates:start":
       valid =
         object(value) &&
-        string(value.songDir) &&
-        string(value.localRevision, 64) &&
-        string(value.remoteRevision, 64) &&
-        (value.keepLocal === undefined || typeof value.keepLocal === "boolean");
+        (value.scope === "all" || nonEmptyList(value.scope)) &&
+        typeof value.autoApply === "boolean" &&
+        (value.recheck === undefined || typeof value.recheck === "boolean");
+      break;
+    case "usdbUpdates:apply":
+    case "usdbUpdates:applyWithMedia":
+    case "usdbUpdates:keepLocal":
+      valid = nonEmptyList(value);
+      break;
+    // The root comes as an id; main maps it to an online root's path.
+    case "ui:language":
+      valid = nonEmpty(value);
+      break;
+    case "onboarding:seen":
+      valid = value === "welcome" || value === "whatsNew" || value === "tour";
+      break;
+    case "trash:list":
+      valid = object(value) && nonEmpty(value.rootId);
+      break;
+    case "trash:restore":
+      valid =
+        object(value) && nonEmpty(value.rootId) && opIds(value.opIds);
+      break;
+    case "trash:delete":
+      valid =
+        object(value) &&
+        nonEmpty(value.rootId) &&
+        (value.opIds === "all" || opIds(value.opIds));
       break;
     case "editor:save":
       valid =

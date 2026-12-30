@@ -17,8 +17,9 @@ Este tutorial te lleva desde la instalación hasta una colección de karaoke bie
 8. [Reparar vídeos](#8-reparar-vídeos)
 9. [Crear canciones tú mismo](#9-crear-canciones-tú-mismo)
 10. [Corregir notas: el editor de corrección](#10-corregir-notas-el-editor-de-corrección)
-11. [Voz en directo en Melody Mania](#11-voz-en-directo-en-melody-mania)
-12. [Solución de problemas](#12-solución-de-problemas)
+11. [Revisar la biblioteca, actualizaciones de USDB y papelera](#11-revisar-la-biblioteca-actualizaciones-de-usdb-y-papelera)
+12. [Voz en directo en Melody Mania](#12-voz-en-directo-en-melody-mania)
+13. [Solución de problemas](#13-solución-de-problemas)
 
 ---
 
@@ -33,6 +34,8 @@ Este tutorial te lleva desde la instalación hasta una colección de karaoke bie
 A la izquierda está la barra lateral con todas las secciones; abajo del todo, los **puntos de estado**: sesión de USDB, yt-dlp, ffmpeg e IA (el entorno de IA para [crear tus propias canciones](#9-crear-canciones-tú-mismo)). Verde significa listo, amarillo «todavía comprobando». El punto de IA sigue en rojo hasta que configures el entorno de IA; para buscar y descargar no lo necesitas, y el punto rojo no molesta.
 
 > **Actualizaciones:** la aplicación te avisa por sí sola cuando hay una versión nueva: **Ajustes → Aplicación → «Buscar actualizaciones»**, descargar y **«Reiniciar e instalar»**. Como el instalador no está firmado, SmartScreen vuelve a preguntar también al actualizar. A mano sigue funcionando: instala la versión nueva encima de la antigua — los ajustes, la colección y la cola se conservan.
+
+> **Recorrido y novedades:** en el primer arranque la aplicación ofrece un recorrido corto y, después de una actualización, muestra las novedades. Ambos están en **Ajustes**, en **Aplicación**: **«Ver el recorrido otra vez»** y **«Ver novedades»**.
 
 ## 2. Ajustes básicos
 
@@ -81,7 +84,7 @@ Si varias entradas apuntan a la misma carpeta, **«Comprobar validez y duplicado
 
 1. Asegúrate de que tu colección está en **Ajustes → Biblioteca** (capítulo 2).
 2. Abre **Descargadas** en la barra lateral → pulsa **«Importar colección»**.
-3. La aplicación recorre todas las carpetas de canciones (también anidadas un nivel, p. ej. `ABBA\ABBA - Waterloo\`) y toma cada carpeta que tenga un `song.txt` — **sin descargar nada**. En colecciones grandes (más de 10 000) tarda unos minutos; una barra de progreso muestra por dónde va.
+3. La aplicación recorre todas las carpetas de canciones (también anidadas un nivel, p. ej. `ABBA\ABBA - Waterloo\`) y toma cada carpeta que tenga un archivo de canción (normalmente `song.txt`, aunque vale [cualquier nombre](#archivos-de-canción-con-cualquier-nombre)) — **sin descargar nada**. En colecciones grandes (más de 10 000) tarda unos minutos; una barra de progreso muestra por dónde va.
 4. Lee el mensaje del resultado: «N canciones importadas (N de ellas sin vídeo — ejecuta la reparación) · M ya estaban». Las canciones **sin vídeo** solo aparecen en la lista tras una [reparación](#8-reparar-vídeos), pero ya están protegidas contra descargas duplicadas.
 
 **Conviene saber:**
@@ -124,7 +127,7 @@ Para todo lo que pase de unas pocas canciones:
 ![Cola con descargas fallidas](screenshots/es/queue.png)
 
 3. Puedes **cancelar** en cualquier momento (tras el lote en curso) — la cola queda guardada, también entre reinicios y caídas de la aplicación. «▶» simplemente continúa más tarde.
-4. Las **descargas fallidas** van al bloque desplegable de debajo (la causa más habitual: la protección antibots de YouTube → ver [solución de problemas](#12-solución-de-problemas)). «↻ Reintentar» las devuelve a la cola; además, en la carpeta de canciones hay un `failed-downloads.xlsx` con todos los detalles.
+4. Las **descargas fallidas** van al bloque desplegable de debajo (la causa más habitual: la protección antibots de YouTube → ver [solución de problemas](#13-solución-de-problemas)). «↻ Reintentar» las devuelve a la cola; además, en la carpeta de canciones hay un `failed-downloads.xlsx` con todos los detalles.
 
 Debajo de las descargas está el apartado **Creaciones** para las canciones que construyes tú — más en el [capítulo 9](#9-crear-canciones-tú-mismo).
 
@@ -266,27 +269,76 @@ En canciones antiguas o descargadas, **Analizar la voz original** obtiene los da
 
 Después de actualizar la aplicación, **actualiza el entorno de IA en los ajustes**. Así se sustituyen también las dependencias antiguas de los modelos. La nueva instalación para GPU usa Torch con CUDA 13.2 y necesita un controlador de NVIDIA adecuado; CTranslate2 recibe además sus bibliotecas de CUDA 12. Sin una GPU utilizable, el procesamiento por CPU sigue disponible.
 
-### Vista previa y revisión de la colección
+### Vista previa en la búsqueda
 
 En la búsqueda, **Escuchar** abre una vista previa de audio del vídeo de YouTube asignado. La vista previa se reproduce en streaming y no crea ninguna carpeta. Necesita un yt-dlp que funcione y un vídeo accesible; YouTube puede bloquear vistas previas sueltas.
 
-La revisión de la biblioteca tiene su propia pestaña en la barra lateral. En **Revisar biblioteca → Comprobar validez y duplicados**, la aplicación también recorre carpetas anidadas de artistas y de letras. Revisa el `song.txt`, los datos obligatorios, los valores de las notas, los solapamientos por voz, la `E` final y los medios referenciados. Las canciones solo de audio también aparecen en la colección. La revisión encuentra errores de importación frecuentes; no sustituye una prueba completa en UltraStar Deluxe.
+## 11. Revisar la biblioteca, actualizaciones de USDB y papelera
 
-Los avisos aparecen agrupados por tipo, los errores primero; cada grupo empieza plegado y muestra su número en la cabecera. Una imagen de fondo que falta solo se avisa si la canción no tiene vídeo, porque los juegos muestran el vídeo en su lugar. En **Notas superpuestas**, **Corregir superposiciones simples** pregunta una vez y acorta cada nota que invade la siguiente cuando esta empieza más tarde. La canción se vuelve a escribir como al guardar en el editor; la versión anterior se conserva como `song.txt.bak`. Después, **Buscar actualizaciones en USDB** ve la canción como modificada localmente. Las notas que empiezan a la vez o antes se quedan: ábrelas, igual que las notas no válidas y los archivos ilegibles, con **Abrir en el editor**. Si falta el archivo de audio, **Volver a descargar** vuelve a poner las canciones en la cola; la descarga va a una carpeta nueva y la antigua no cambia. Las carpetas que no están en la lista de la colección no tienen un número de USDB conocido; esas canciones se vuelven a descargar desde la búsqueda. Con medios que faltan también ayuda **Abrir carpeta**.
+### Revisar la biblioteca
+
+La revisión de la biblioteca tiene su propia pestaña en la barra lateral. En **Revisar biblioteca → Comprobar validez y duplicados**, la aplicación también recorre carpetas anidadas de artistas y de letras. Revisa el archivo de la canción, los datos obligatorios, los valores de las notas, los solapamientos por voz, la `E` final y los medios referenciados. Las canciones solo de audio también aparecen en la colección. La revisión encuentra errores de importación frecuentes; no sustituye una prueba completa en UltraStar Deluxe.
+
+Los avisos aparecen agrupados por tipo, los errores primero; cada grupo empieza plegado y muestra su número en la cabecera. Una imagen de fondo que falta solo se avisa si la canción no tiene vídeo, porque los juegos muestran el vídeo en su lugar. En **Notas superpuestas**, **Corregir superposiciones simples** pregunta una vez y acorta cada nota que invade la siguiente cuando esta empieza más tarde. La canción se vuelve a escribir como al guardar en el editor; la versión anterior se conserva como copia (`.bak`) junto al archivo de la canción. Después, **Buscar actualizaciones en USDB** ve la canción como modificada localmente. Las notas que empiezan a la vez o antes se quedan: ábrelas, igual que las notas no válidas y los archivos ilegibles, con **Abrir en el editor**. Si falta el archivo de audio, **Volver a descargar** vuelve a poner las canciones en la cola; la descarga va a una carpeta nueva y la antigua no cambia. Las carpetas que no están en la lista de la colección no tienen un número de USDB conocido; esas canciones se vuelven a descargar desde la búsqueda. Con medios que faltan también ayuda **Abrir carpeta**.
+
+En USDB, la sincronización de las notas se ajusta a un MP3 sin la introducción del vídeo. `#VIDEOGAP` indica cuántos segundos está desplazado el vídeo respecto a él. La app reproduce sonido e imagen del mismo archivo de vídeo, así que al descargar incorpora este desfase directamente en la sincronización (`#GAP`, `#START`, `#END`, `#PREVIEWSTART`) y lo anota como `#DLHVIDEOGAP`. Así se sigue viendo qué se cambió y el cambio se puede deshacer. Las descargas antiguas aún no tienen el desfase incorporado: la revisión las muestra en **Desfase de vídeo sin incorporar**. **Corregir desfase** repara una canción y **Corregir todos**, tras una pregunta, todo el grupo. El archivo de la canción anterior va a la [papelera](#papelera) de la app, desde donde puedes recuperarlo; al recuperarlo, la versión corregida pasa a su vez a la papelera, así que no se pierde. Si el vídeo empieza más tarde que el canto, esto dejaría `#GAP` por debajo de 0; esas canciones aparecen en **Desfase de vídeo no incorporable** y hay que ajustarlas a mano en el editor. La revisión del desfase de vídeo se aplica a toda canción cuyo sonido e imagen vienen del mismo archivo.
 
 Los posibles duplicados se agrupan por artista y título. Versiones distintas o duetos pueden llevar el mismo nombre. La revisión abre las carpetas cuando hace falta y no borra nada automáticamente.
 
-**Buscar actualizaciones en USDB** compara con USDB las canciones que tienen un ID de USDB conocido; el campo de búsqueda de al lado limita la comprobación a los artistas o títulos que coincidan, y vacío las comprueba todas. En las descargas nuevas se guarda la versión de partida. En descargas anteriores, una primera comparación idéntica crea la base automáticamente; los nombres de los medios y las diferencias de puro formato no cuentan. Las diferencias se muestran respecto a la versión actual de USDB, sin afirmar quién las causó. **Conservar la versión local y vigilar USDB desde ahora** guarda la versión actual de USDB como referencia y no cambia tu letra. Si más adelante cambia, tendrás para comparar la versión de partida guardada, tu versión local y la nueva propuesta. Los cambios simultáneos en local y en USDB se marcan como conflicto. La revisión se puede detener entre canciones.
+### Archivos de canción con cualquier nombre
 
-Cuando se ofrece una versión, puedes ver el texto nuevo antes de aplicarlo. Al aplicarlo se sustituyen las notas y los tiempos, se conservan las asignaciones locales de medios y el archivo anterior se guarda como `song.txt.<marca de tiempo>.bak`. Tus propias correcciones de notas se sustituyen. Si el archivo se editó después de la revisión, hay que revisarlo de nuevo. Los vídeos y las portadas no se vuelven a descargar.
+El archivo de la canción no tiene que llamarse `song.txt`: la aplicación también lo encuentra con un nombre como `Intérprete - Título.txt`. Si la carpeta tiene un `song.txt`, vale ese. La aplicación nunca cambia el nombre; las descargas nuevas siguen llamándose `song.txt`.
 
-## 11. Voz en directo en Melody Mania
+Si una carpeta contiene varios archivos de canción válidos y ninguno se llama `song.txt`, la revisión avisa con **Varios archivos de canción en la carpeta**. La aplicación no sabe cuál vale y omite la carpeta hasta que lo resuelvas: cambia el nombre del correcto a `song.txt` o quita los demás.
+
+### Actualizaciones de USDB
+
+Las canciones de USDB se van mejorando. Debajo de las herramientas de revisión, en la pestaña **Revisar biblioteca**, el apartado **Actualizaciones de USDB** compara tus canciones con la versión actual: **Buscar actualizaciones en USDB** toma todas las canciones con ID de USDB, o solo las que coinciden con el campo de búsqueda. La comprobación sigue en segundo plano aunque salgas de la pestaña.
+
+- **Duración:** la aplicación hace aproximadamente una consulta por segundo a USDB; con 29 000 canciones son unas 8 horas. Si USDB pide menos consultas, va más despacio por sí sola.
+- **Interrumpir:** **Cancelar** se detiene tras la consulta en curso y **Continuar** sigue desde ahí. Tras reiniciar la aplicación, vuelve a iniciar la comprobación con el mismo botón, el mismo texto de búsqueda y la misma casilla; retoma el punto guardado.
+- **Ya comprobadas:** las canciones comprobadas en los últimos 30 días se omiten. Marca **También las comprobadas hace poco** para incluirlas.
+- **Sesión caducada:** la comprobación se detiene. El punto **USDB** de la barra lateral muestra el estado; reinicia la aplicación para que inicie sesión de nuevo y continúa.
+- **Sin conexión:** si fallan cinco consultas seguidas (sin internet, USDB no disponible), la comprobación se detiene y lo indica. Los resultados anteriores de las canciones afectadas se conservan; **Continuar** las vuelve a comprobar.
+- **No a la vez:** separar pistas, las descargas (también «cargar toda la base de datos») y la reparación de vídeos no se ejecutan junto a la comprobación ni al aceptar una actualización. Así se mantiene una consulta a USDB por segundo y ninguna reparación descarga en una carpeta que una actualización está reorganizando. La aplicación indica a qué está esperando.
+
+**El resultado.** Una línea lo resume, por ejemplo «13 canciones comprobadas · 8 al día · 5 con cambios en USDB». Si no ha cambiado nada, pone «Todo al día». Debajo, las canciones están ordenadas según lo que tienes que hacer. Cada canción dice en una frase qué ha cambiado USDB, por ejemplo «USDB ha cambiado el año de publicación de 1974 a 1975.» o «USDB ha adelantado la voz 0,25 s.» Mientras no pulses nada, tu canción se queda como está.
+
+| Grupo | Qué contiene | Botones |
+| :--- | :--- | :--- |
+| **Se puede aceptar** | Pequeñas correcciones que no sobrescriben nada tuyo: datos añadidos o corregidos como el año o el género, un fallo corregido en el archivo. | **Aceptar**, **Dejar así**; para todo el grupo **Aceptar todas** |
+| **Échale un vistazo** | Cambios más grandes: otra sincronización, letra corregida, notas cambiadas, o un dato del que la aplicación no sabe con seguridad si lo cambiaste tú. Una segunda línea dice cuándo merece la pena aceptarlo, por ejemplo «Solo hace falta si la canción no va sincronizada en tu equipo.» | **Aceptar**, **Dejar así** |
+| **Has cambiado la canción por tu cuenta** | Cambiaste notas o sincronización, por ejemplo en el editor, o el mismo dato de forma distinta que USDB. La frase nombra los dos lados, por ejemplo «Has cambiado 1 nota. USDB ha adelantado la voz 0,25 s.» o «Año de publicación: en tu copia 2001, en USDB 2010.» | **Usar la versión de USDB** (pregunta antes: tus cambios van a la papelera), **Conservar la mía** |
+| **No se pudo comprobar** (plegado) | Canciones que USDB no entrega o cuya carpeta no está accesible ahora, cada una con el motivo. | – |
+| **Aceptadas hace poco** (plegado) | Lo que se ha aceptado, con **Deshacer**. | **Deshacer**, **Deshacer todo** |
+
+Si USDB solo cambia cómo están colocadas las notas en la cuadrícula de tiempo, la canción suena igual. La aplicación solo guarda la nueva versión de USDB, no toca tu archivo y cuenta la canción como al día.
+
+**Aceptar automáticamente** (desactivado por defecto) está en los **Ajustes**, en **Biblioteca**: «Aceptar automáticamente las actualizaciones que se pueden aceptar sin riesgo». Si está activado, la comprobación acepta en el acto las canciones de **Se puede aceptar**, y el grupo muestra «Se acepta automáticamente» en lugar de **Aceptar todas**. Desactivado, también en la primera ejecución, la comprobación no cambia ningún archivo.
+
+La aplicación nunca sobrescribe por sí sola tus propios cambios. Si cambiaste notas o sincronización, la canción va a **Has cambiado la canción por tu cuenta** y nunca se acepta automáticamente. Un dato que cambiaste (género, año, título …) se queda mientras USDB no haya cambiado justo ese dato; si los dos lados lo cambiaron de forma distinta, la canción espera tu decisión. Tampoco se toca una canción abierta en el editor. Esta protección necesita la versión base de USDB guardada. Las descargas antiguas sin ella se comparan directamente con USDB, y la aplicación no puede distinguir con seguridad tus propios cambios. Si USDB sustituye allí un dato existente por otro (otro género, por ejemplo), la canción va a **Échale un vistazo**. En esas canciones solo se aceptan solos los datos que faltan en tu archivo y USDB añade, y los fallos corregidos.
+
+**Decidir.** **Aceptar** sustituye las notas y los datos que tiene USDB; tus líneas adicionales y los datos que solo cambiaste tú se conservan. El archivo de la canción anterior va a la papelera de la aplicación. **Dejar así** y **Conservar la mía** no cambian nada en los archivos. La canción no vuelve a ofrecerse mientras USDB no la cambie. Si USDB la vuelve a cambiar, se comprueba de nuevo y tus cambios quedan protegidos como se describe arriba. **Detalles** en una canción muestra las diferencias exactas, la versión base de USDB guardada, tu versión y la propuesta.
+
+**Volver a descargar también vídeo y sonido.** Aceptar sustituye siempre solo el texto, aunque haya cambiado la sincronización. El texto se ajusta al vídeo que ya está en la carpeta (su desfase incorporado se conserva). Si una actualización desplaza el canto respecto al sonido, los **Detalles** de la canción muestran además la casilla **Volver a descargar también vídeo y sonido**. Solo con esa casilla la aplicación vuelve a descargar el vídeo enlazado en USDB al **Aceptar** esa canción; **Aceptar todas** acepta siempre solo el texto. La aplicación comprueba entonces que el vídeo nuevo sea lo bastante largo; si no, todo queda como estaba. Si se vuelven a descargar vídeo y sonido, los medios anteriores y las pistas de voz e instrumental separadas van a la papelera; vuelve a crear las pistas con [Separar pistas](#separar-pistas) si hace falta. Si otro archivo de canción de la misma carpeta (un dúo, por ejemplo) usa los mismos medios, la aplicación no descarga nada y lo indica en la canción; acepta solo el texto o divide antes la carpeta.
+
+**Deshacer.** En **Aceptadas hace poco** está lo que se ha aceptado. **Deshacer** restaura el archivo de la canción anterior y los medios sustituidos de una canción, **Deshacer todo** de todas. Solo funciona si la canción no ha cambiado desde entonces y los archivos anteriores siguen en la papelera.
+
+### Papelera
+
+La aplicación no borra los archivos sustituidos, sino que los mueve a su papelera: la subcarpeta `.dlh-papierkorb` de cada carpeta de la biblioteca. Lo encuentras todo en **Papelera**, en la barra lateral, con canción, archivos, tamaño, fecha, motivo y carpeta de la biblioteca. Los archivos ocupan espacio hasta que los elimines definitivamente.
+
+- **Restaurar** recupera una operación y **Restaurar selección** varias. Si en el sitio antiguo ya hay un archivo con ese nombre, no se sobrescribe nada y la entrada sigue en la papelera. Excepciones: restaurar una entrada de una actualización de USDB que aún no se ha deshecho deshace esa actualización, igual que **Deshacer** en **Actualizaciones de USDB** (vuelven todos los archivos de la actualización y la canción se ofrece de nuevo como actualización). Al restaurar entradas del desfase de vídeo incorporado se intercambian los sitios y el archivo actual de la canción va a la papelera.
+- **Eliminar definitivamente** quita las entradas seleccionadas y **Vaciar papelera** todas. Antes, la aplicación pregunta e indica el número y el tamaño. Después ya no se pueden deshacer las actualizaciones afectadas.
+- Las carpetas de la biblioteca no accesibles (disco desconectado) no se muestran y no se tocan.
+
+## 12. Voz en directo en Melody Mania
 
 Mientras cantas en Melody Mania puedes bajar, subir o quitar la voz original en directo: con el teclado o con un controlador MIDI. Para ello la canción necesita pistas separadas, y en el juego tienen que estar activados dos pequeños mods. La aplicación se encarga de ambas cosas.
 
 ### Separar pistas
 
-**Separar pistas** (herramientas de la biblioteca en **Descargadas**) crea para cada canción una pista de voz y una instrumental en OGG y las enlaza en el song.txt como `#VOCALS` y `#INSTRUMENTAL`. **Comprobar alcance** muestra antes cuántas canciones quedan pendientes y cuánto espacio necesitan aproximadamente las pistas (unos 25 MB por canción). La separación se hace con la máxima calidad y por eso lleva su tiempo, mucho más sin tarjeta gráfica. Requiere el entorno de IA configurado, trabaja canción por canción y ocupa temporalmente unos 150 MB en la unidad del sistema mientras se ejecuta. Puedes cancelar en cualquier momento; la siguiente ejecución continúa donde se quedó. Las canciones que ya tienen pistas no se tocan, y las que fallan aparecen al final con el motivo. Al aplicar una versión de USDB, las pistas siguen enlazadas.
+**Separar pistas** (herramientas de la biblioteca en **Descargadas**) crea para cada canción una pista de voz y una instrumental en OGG y las enlaza en el song.txt como `#VOCALS` y `#INSTRUMENTAL`. **Comprobar alcance** muestra antes cuántas canciones quedan pendientes y cuánto espacio necesitan aproximadamente las pistas (unos 25 MB por canción). La separación se hace con la máxima calidad y por eso lleva su tiempo, mucho más sin tarjeta gráfica. Requiere el entorno de IA configurado, trabaja canción por canción y ocupa temporalmente unos 150 MB en la unidad del sistema mientras se ejecuta. Puedes cancelar en cualquier momento; la siguiente ejecución continúa donde se quedó. Las canciones que ya tienen pistas no se tocan, y las que fallan aparecen al final con el motivo. Al aplicar una [actualización de USDB](#actualizaciones-de-usdb), las pistas siguen enlazadas mientras no se vuelvan a descargar vídeo y audio.
 
 ### Instalar los mods y usar las teclas
 
@@ -304,7 +356,7 @@ Para configurar el controlador:
 
 Para usar solo las teclas, desactiva **MIDI-Regler nutzen** (usar controlador MIDI).
 
-## 12. Solución de problemas
+## 13. Solución de problemas
 
 **«YouTube bot protection blocked the download» / muchos fallos seguidos**
 YouTube está bloqueando las descargas anónimas. La solución: en los ajustes, elige el navegador en el que hayas **iniciado sesión** en YouTube, **cierra** ese navegador y vuelve a intentarlo («↻ Reintentar» en las fallidas). Para casos tercos: coloca un `cookies.txt` (extensión de navegador «Get cookies.txt») en la carpeta de canciones.
@@ -331,7 +383,7 @@ Comprueba que haya un micrófono conectado y que Windows permita el acceso: Conf
 Solo la fuente Last.fm necesita una — gratis en [last.fm/api/account/create](https://www.last.fm/api/account/create), o quédate simplemente con Deezer.
 
 **Melody Mania: el fader o el botón no hacen nada**
-¿Tiene la canción pistas separadas? Si no las tiene, el juego lo avisa una vez al empezar la canción. Si las tiene: conecta el controlador antes de empezar la canción, cierra los programas que lo estén usando y comprueba los números CC con **Empfangene MIDI-Regler anzeigen** (ver [capítulo 11](#11-voz-en-directo-en-melody-mania)). En **Ajustes → Melody Mania** la aplicación muestra si los dos mods están instalados y activados.
+¿Tiene la canción pistas separadas? Si no las tiene, el juego lo avisa una vez al empezar la canción. Si las tiene: conecta el controlador antes de empezar la canción, cierra los programas que lo estén usando y comprueba los números CC con **Empfangene MIDI-Regler anzeigen** (ver [capítulo 12](#12-voz-en-directo-en-melody-mania)). En **Ajustes → Melody Mania** la aplicación muestra si los dos mods están instalados y activados.
 
 ---
 

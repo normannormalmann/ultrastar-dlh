@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { isCookieExtractionFailure, videoSortArg } from "./download.ts";
+import {
+  isCookieExtractionFailure,
+  validateOutputPath,
+  videoSortArg,
+} from "./download.ts";
 
 test("maps quality settings to yt-dlp -S arguments", () => {
   expect(videoSortArg("720")).toBe("ext,res:720");
@@ -31,4 +35,24 @@ test("does not treat an ordinary download failure as a cookie failure", () => {
   expect(
     isCookieExtractionFailure("ERROR: Sign in to confirm you are not a bot"),
   ).toBe(false);
+});
+
+test("a folder name with dots is a valid output path", () => {
+  for (const path of [
+    "D:/Lib/Hmm.. - Song/video.mp4",
+    "D:\\Lib\\Title...\\video.mp4",
+    "D:/Lib/A - B/video.123.part.mp4",
+  ])
+    expect(() => validateOutputPath(path)).not.toThrow();
+});
+
+test("a path that climbs out with .. is refused", () => {
+  for (const path of [
+    "D:/Lib/A - B/../../outside/video.mp4",
+    "D:\\Lib\\..\\video.mp4",
+    "../video.mp4",
+    "D:/Lib/A - B/.hidden.mp4",
+    "",
+  ])
+    expect(() => validateOutputPath(path)).toThrow();
 });

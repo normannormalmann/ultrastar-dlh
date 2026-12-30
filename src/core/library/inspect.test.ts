@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
+import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -225,4 +226,84 @@ test("a long note with two short notes inside is one fixable finding", async () 
       fixable: true,
     }),
   ]);
+});
+
+const videoGapSong = async (gap: string, videoGap: string, extra = "") => {
+  const root = await mkdtemp(join(tmpdir(), "ultrastar-inspect-videogap-"));
+  roots.push(root);
+  const dir = join(root, "Artist - Song");
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, "video.mp4"), "video");
+  await writeFile(
+    join(dir, "song.txt"),
+    `#ARTIST:A\n#TITLE:S\n#BPM:120\n#GAP:${gap}\n#VIDEOGAP:${videoGap}\n${extra}#MP3:video.mp4\n#VIDEO:video.mp4\n: 0 4 12 Hi\nE\n`,
+  );
+  return (await Effect.runPromise(inspectLibrary([root]))).issues;
+};
+
+test("an unfolded video offset is a warning the repair can fix", async () => {
+  const issues = await videoGapSong("1000", "2.5");
+
+  expect(issues.map((issue) => [issue.code, issue.severity])).toEqual([
+    ["videoGapUnshifted", "warning"],
+  ]);
+});
+
+test("an offset that would push GAP below 0 is reported as unfixable", async () => {
+  const issues = await videoGapSong("1000", "-2");
+
+  expect(issues.map((issue) => [issue.code, issue.severity])).toEqual([
+    ["videoGapUnfixable", "warning"],
+  ]);
+});
+
+test("a folded offset or a zero offset is no finding", async () => {
+  expect(await videoGapSong("3500", "0", "#DLHVIDEOGAP:2.5\n")).toEqual([]);
+  expect(await videoGapSong("1000", "0")).toEqual([]);
+});
+
+test("finds a song file by any name and reports ambiguous folders (#56)", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ultrastar-inspect-named-"));
+  roots.push(root);
+  const txt =
+    "#ARTIST:Named\n#TITLE:Song\n#BPM:120\n#MP3:audio.mp3\n: 0 4 12 Hi\nE\n";
+  const named = join(root, "Named");
+  await mkdir(named, { recursive: true });
+  await writeFile(join(named, "audio.mp3"), "audio");
+  await writeFile(join(named, "Named - Song.txt"), txt);
+  await writeFile(join(named, "readme.txt"), "just some notes\n");
+  const both = join(root, "Both");
+  await mkdir(both, { recursive: true });
+  await writeFile(join(both, "audio.mp3"), "audio");
+  await writeFile(join(both, "A.txt"), txt);
+  await writeFile(join(both, "B.txt"), txt.replace("Named", "Other"));
+  const report = await Effect.runPromise(
+    inspectLibrary([root], [named, both]),
+  );
+  expect(report.scanned).toBe(1);
+  expect(report.issues).toEqual([
+    {
+      file: join(both, "A.txt"),
+      severity: "warning",
+      code: "songFileAmbiguous",
+      songDir: both,
+      names: ["A.txt", "B.txt"],
+    },
+  ]);
+});
+
+test("folders and media whose names start with two dots are inside", async () => {
+  const one = await mkdtemp(join(tmpdir(), "ultrastar-inspect-dots-"));
+  roots.push(one);
+  const dir = join(one, "...And You Will Know Us");
+  await writeSong(dir);
+  await writeFile(join(dir, "...Intro.mp3"), "audio");
+  // safeSongFile returns the real path (the temp dir may be an 8.3 short name).
+  expect(await safeSongFile(dir, "...Intro.mp3")).toBe(
+    join(realpathSync.native(dir), "...Intro.mp3"),
+  );
+  const report = await Effect.runPromise(
+    inspectLibrary([one], [join(one, "...Gone")]),
+  );
+  expect(report.issues.map((issue) => issue.code)).toContain("trackedMissing");
 });

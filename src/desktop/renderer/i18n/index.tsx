@@ -9,6 +9,7 @@ import { createContext, useContext, useEffect } from "react";
 import { de } from "./de.ts";
 import { en } from "./en.ts";
 import { es } from "./es.ts";
+import { resolveSprache } from "./resolveSprache.ts";
 
 export type Sprache = "de" | "en" | "es";
 export type Katalog = typeof de;
@@ -28,11 +29,8 @@ const KATALOGE: Record<Sprache, Katalog> = { de, en, es };
  * Falls back to German for anything unknown, including the "follow the
  * system" case where no language was ever configured.
  */
-export const aufloesenSprache = (wert: string | undefined): Sprache => {
-  if (wert === "de" || wert === "en" || wert === "es") return wert;
-  const system = navigator.language.slice(0, 2);
-  return system === "en" || system === "es" ? system : "de";
-};
+export const aufloesenSprache = (wert: string | undefined): Sprache =>
+  resolveSprache(wert, navigator.language);
 
 const Kontext = createContext<{ t: Katalog; sprache: Sprache }>({
   t: de,

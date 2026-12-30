@@ -1,5 +1,6 @@
 // src/desktop/main/editor.test.ts
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,6 +38,7 @@ afterAll(async () => {
 describe("insideLibrary", () => {
   it("laesst nur Unterordner der Bibliothek zu", () => {
     expect(insideLibrary(bibliothek, join(bibliothek, "Song"))).toBe(true);
+    expect(insideLibrary(bibliothek, join(bibliothek, "...And You Will Know Us"))).toBe(true);
     expect(insideLibrary(bibliothek, bibliothek)).toBe(false);
     expect(insideLibrary(bibliothek, join(bibliothek, "..", "draussen"))).toBe(false);
     expect(insideLibrary(bibliothek, draussen)).toBe(false);
@@ -119,6 +121,99 @@ describe("fixOverlapsInLibrary", () => {
       notes: 0,
       failed: 0,
       fixed: [],
+    });
+  });
+});
+
+describe("open editor folders", () => {
+  it("records a folder on open and releases it on close", async () => {
+    const { markEditorOpen, markEditorClosed, isEditorOpen, clearEditorOpen } =
+      await import("./editor.ts");
+    await clearEditorOpen();
+    const song = join(bibliothek, "Song");
+    expect(isEditorOpen(song)).toBe(false);
+    await markEditorOpen([bibliothek], song);
+    expect(isEditorOpen(song)).toBe(true);
+    // Compared on resolved paths: another spelling of the same folder.
+    expect(isEditorOpen(join(bibliothek, ".", "Song"))).toBe(true);
+    await markEditorClosed([bibliothek], song);
+    expect(isEditorOpen(song)).toBe(false);
+  });
+
+  it("names the real folder behind a junction", async () => {
+    const { markEditorOpen, isEditorOpen, clearEditorOpen } = await import(
+      "./editor.ts"
+    );
+    await clearEditorOpen();
+    await markEditorOpen([wurzel], join(bibliothek, "Abzweig"));
+    // Recorded as the real folder (the temp dir may be an 8.3 short name).
+    expect(isEditorOpen(realpathSync.native(draussen))).toBe(true);
+    expect(isEditorOpen(join(bibliothek, "Abzweig"))).toBe(true);
+    await clearEditorOpen();
+  });
+
+  it("ignores folders outside the library", async () => {
+    const { markEditorOpen, isEditorOpen, clearEditorOpen } = await import(
+      "./editor.ts"
+    );
+    await clearEditorOpen();
+    await markEditorOpen([bibliothek], draussen);
+    expect(isEditorOpen(draussen)).toBe(false);
+  });
+
+  it("a clear also drops an open that was still on its way", async () => {
+    const { markEditorOpen, isEditorOpen, clearEditorOpen } = await import(
+      "./editor.ts"
+    );
+    const song = join(bibliothek, "Song");
+    const late = markEditorOpen([bibliothek], song);
+    await clearEditorOpen();
+    await late;
+    expect(isEditorOpen(song)).toBe(false);
+  });
+
+  it("keeps the order of open and close", async () => {
+    const { markEditorOpen, markEditorClosed, isEditorOpen, clearEditorOpen } =
+      await import("./editor.ts");
+    await clearEditorOpen();
+    const song = join(bibliothek, "Song");
+    const opened = markEditorOpen([bibliothek], song);
+    const closed = markEditorClosed([bibliothek], song);
+    await Promise.all([opened, closed]);
+    expect(isEditorOpen(song)).toBe(false);
+  });
+});
+
+describe("Songdatei mit beliebigem Namen (#56)", () => {
+  const TXT = "#TITLE:Lied\n#ARTIST:Wer\n#BPM:300\n: 0 4 5 a\n: 2 4 6 b\nE\n";
+
+  it("laedt und speichert sie unter ihrem Namen, Sicherung <name>.bak", async () => {
+    const ordner = join(bibliothek, "Benannt");
+    await mkdir(ordner, { recursive: true });
+    await writeFile(join(ordner, "Wer - Lied.txt"), TXT);
+    const geladen = await loadForEditor([bibliothek], ordner);
+    if (!geladen.ok) throw new Error(geladen.error.code);
+    const gespeichert = await saveFromEditor([bibliothek], {
+      songDir: ordner,
+      song: geladen.song,
+      revision: geladen.revision,
+    });
+    expect(gespeichert.ok).toBe(true);
+    expect(await readFile(join(ordner, "Wer - Lied.txt.bak"), "utf8")).toBe(TXT);
+    // The overlap fix goes through the same file.
+    const fix = await fixOverlapsInLibrary([bibliothek], [ordner]);
+    expect(fix).toMatchObject({ songs: 1, notes: 1, failed: 0 });
+    expect(await readFile(join(ordner, "Wer - Lied.txt"), "utf8")).toContain(": 0 2 5 a");
+  });
+
+  it("mehrere Songdateien oeffnet der Editor nicht", async () => {
+    const ordner = join(bibliothek, "Doppelt");
+    await mkdir(ordner, { recursive: true });
+    await writeFile(join(ordner, "Eins.txt"), TXT);
+    await writeFile(join(ordner, "Zwei.txt"), TXT);
+    expect(await loadForEditor([bibliothek], ordner)).toEqual({
+      ok: false,
+      error: { code: "ambiguous" },
     });
   });
 });

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "bun:test";
@@ -8,7 +8,8 @@ import {
   saveDownloadedEntries,
 } from "../storage/downloaded.ts";
 import { getCacheDir } from "../storage/paths.ts";
-import { enrichGenres } from "./enrichGenres.ts";
+import { serializeFile } from "../storage/atomicFile.ts";
+import { enrichGenres, patchGenre } from "./enrichGenres.ts";
 
 process.env.ULTRASTAR_APP_NAME = `ultrastar-cli-enrich-test-${process.pid}`;
 
@@ -152,4 +153,35 @@ test("an enriched entry keeps its rootId and relDir", async () => {
   expect(entry?.rootId).toBe("r1");
   expect(entry?.relDir).toBe("Song_0");
   expect(entry?.songDir).toBe(join(root, "Song_0"));
+});
+
+test("patchGenre writes a song file by any name in its own encoding (#56)", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "enrich-named-"));
+  dirs.push(dir);
+  const file = join(dir, "A - T.txt");
+  const text = (genre: string) =>
+    `#ARTIST:\u00c4rzte\r\n${genre}#TITLE:T\r\n#BPM:300\r\n: 0 4 5 x\r\nE\r\n`;
+  await writeFile(file, Buffer.from(text(""), "latin1"));
+  await patchGenre(dir, "Punk");
+  const written = await readFile(file);
+  expect(written.equals(Buffer.from(text("#GENRE:Punk\r\n"), "latin1"))).toBe(true);
+  expect(await readdir(dir)).toEqual(["A - T.txt"]);
+});
+
+test("patchGenre waits for the lock on the real path of the song file", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "enrich-lock-"));
+  dirs.push(dir);
+  const file = join(dir, "song.txt");
+  await writeFile(file, "#ARTIST:A\n#TITLE:T\n#BPM:300\n: 0 4 5 x\nE\n");
+  let patch: Promise<void> | undefined;
+  await serializeFile(join(await realpath(dir), "song.txt"), async () => {
+    patch = patchGenre(dir, "Rock");
+    await new Promise((r) => setTimeout(r, 30));
+    // Still held: the other writer's text is what the patch will build on.
+    await writeFile(file, "#ARTIST:A\n#TITLE:Other\n#BPM:300\n: 0 4 5 x\nE\n");
+  });
+  await patch;
+  const after = await readFile(file, "utf8");
+  expect(after).toContain("#TITLE:Other");
+  expect(after).toContain("#GENRE:Rock");
 });

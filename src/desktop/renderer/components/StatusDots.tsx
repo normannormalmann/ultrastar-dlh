@@ -37,7 +37,7 @@ export const StatusDots: FC<{ status: AppStatus }> = ({ status }) => {
   }, []);
 
   return (
-    <div className="status-dots">
+    <div className="status-dots" data-tour="status-dots">
       <div className="status-dot" title={t.nav.usdbLogin}>
         <span className={dotClass(status.loggedIn)} /> USDB
       </div>

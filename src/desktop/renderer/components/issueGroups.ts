@@ -7,6 +7,7 @@ import type {
   LibraryIssueCode,
   LibraryMedia,
 } from "../../../core/library/inspect.ts";
+import type { VideoGapFixResult } from "../../shared/ipcContract.ts";
 
 export type IssueGroupKey =
   | Exclude<LibraryIssueCode, "mediaMissing" | "duplicateEntry">
@@ -33,6 +34,9 @@ const ORDER: readonly IssueGroupKey[] = [
   "mediaMissing:video",
   "mediaMissing:cover",
   "mediaMissing:background",
+  "videoGapUnshifted",
+  "videoGapUnfixable",
+  "songFileAmbiguous",
 ];
 
 const keyOf = (issue: LibraryIssue): IssueGroupKey | null => {
@@ -92,3 +96,25 @@ export const withoutFixedOverlaps = (
       ),
   );
 };
+
+/** After the video offset repair: the hints of the fixed folders are gone. */
+export const withoutFixedVideoGaps = (
+  issues: readonly LibraryIssue[],
+  fixedDirs: readonly string[],
+): LibraryIssue[] => {
+  const fixed = new Set(fixedDirs);
+  return issues.filter(
+    (issue) =>
+      !(issue.code === "videoGapUnshifted" && fixed.has(songDirOf(issue))),
+  );
+};
+
+/**
+ * What a video offset repair did: how many songs were really changed, which
+ * folders have nothing pending any more, and which were left as they are.
+ */
+export const videoGapOutcome = (results: readonly VideoGapFixResult[]) => ({
+  fixed: results.filter((r) => r.ok && !r.unchanged).length,
+  settled: results.filter((r) => r.ok).map((r) => r.songDir),
+  failures: results.filter((r) => !r.ok),
+});

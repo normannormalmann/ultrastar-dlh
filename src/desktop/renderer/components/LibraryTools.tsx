@@ -4,24 +4,19 @@ import {
   FolderOpen,
   Pencil,
   RefreshCw,
+  Timer,
   Wrench,
 } from "lucide-react";
-import {
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import type { ResolvedEntry } from "../../shared/ipcContract.ts";
+import { type ReactNode, useEffect, useState } from "react";
 import type {
   LibraryIssue,
   LibraryReport,
   LibrarySong,
 } from "../../../core/library/inspect.ts";
-import type { UsdbUpdate } from "../../../core/library/usdbUpdates.ts";
+import type { VideoGapFixResult } from "../../shared/ipcContract.ts";
 import { thrownErrorText } from "../errorText.ts";
 import { type Katalog, useT } from "../i18n/index.tsx";
+import { onSongFilesChanged } from "../libraryChanges.ts";
 import { useIpcEvent } from "../hooks.ts";
 import { cleanableSurplus } from "../views/libraryView.ts";
 import { useOpenEditor } from "./editor/openEditor.ts";
@@ -32,10 +27,11 @@ import {
   songDirOf,
   songDirsOf,
   withoutFixedOverlaps,
+  videoGapOutcome,
+  withoutFixedVideoGaps,
 } from "./issueGroups.ts";
 import { StemTools } from "./StemTools.tsx";
 
-type Update = UsdbUpdate & { proposedText?: string };
 
 /** One finding as a sentence in the UI language. */
 const issueText = (t: Katalog, issue: LibraryIssue): string =>
@@ -254,9 +250,12 @@ const OpenFolderButton = ({
 const IssueRows = ({
   issues,
   onError,
+  videoGap,
 }: {
   issues: readonly LibraryIssue[];
   onError: (e: unknown) => void;
+  /** The per-song video offset repair, for videoGapUnshifted rows. */
+  videoGap?: { disabled: boolean; onFix: (songDirs: string[]) => void };
 }) => {
   const t = useT();
   const openEditor = useOpenEditor();
@@ -290,6 +289,17 @@ const IssueRows = ({
                   )}
                   {issue.code === "mediaMissing" && (
                     <OpenFolderButton songDir={songDir} onError={onError} />
+                  )}
+                  {issue.code === "videoGapUnshifted" && videoGap && (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={videoGap.disabled}
+                      onClick={() => videoGap.onFix([songDir])}
+                    >
+                      <Timer size={14} aria-hidden />
+                      {t.library.fixVideoGap}
+                    </button>
                   )}
                 </div>
               </li>
@@ -351,6 +361,79 @@ const FixOverlapsAction = ({
   );
 };
 
+/** "Fix all" for the video offset group, with an inline confirmation. */
+const FixVideoGapAction = ({
+  issues,
+  disabled,
+  onFix,
+}: {
+  issues: readonly LibraryIssue[];
+  disabled: boolean;
+  onFix: (songDirs: string[]) => void;
+}) => {
+  const t = useT();
+  const [confirming, setConfirming] = useState(false);
+  const songDirs = songDirsOf(issues);
+  if (confirming)
+    return (
+      <span className="row">
+        <span>{t.library.confirmFixVideoGap(songDirs.length)}</span>
+        <button
+          type="button"
+          className="btn"
+          disabled={disabled}
+          onClick={() => {
+            setConfirming(false);
+            onFix(songDirs);
+          }}
+        >
+          {t.library.confirmYes}
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => setConfirming(false)}
+        >
+          {t.library.confirmNo}
+        </button>
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      className="btn"
+      disabled={disabled || songDirs.length === 0}
+      onClick={() => setConfirming(true)}
+    >
+      <Timer size={14} aria-hidden />
+      {disabled ? t.library.fixingVideoGap : t.library.fixVideoGapAll}
+    </button>
+  );
+};
+
+/** Songs the video offset repair left as they were, with the reason. */
+const VideoGapFailures = ({
+  failures,
+}: {
+  failures: readonly VideoGapFixResult[];
+}) => {
+  const t = useT();
+  if (failures.length === 0) return null;
+  return (
+    <ul className="library-issue-rows" role="status">
+      {failures.map((failure) => (
+        <li key={failure.songDir}>
+          {failure.errorCode
+            ? t.errors.code[failure.errorCode]
+            : t.errors.code.usdbSongFailed}
+          <br />
+          <small>{failure.songDir}</small>
+        </li>
+      ))}
+    </ul>
+  );
+};
+
 /** Possible song duplicates: each group's folders side by side. */
 const SongDuplicates = ({
   groups,
@@ -390,89 +473,58 @@ const SongDuplicates = ({
   );
 };
 
-export const LibraryTools = ({
-  entries,
-  usdbFilter,
-}: {
-  entries: ResolvedEntry[];
-  /** Narrows the songs the USDB update check covers. */
-  usdbFilter?: ReactNode;
-}) => {
+export const LibraryTools = () => {
   const t = useT();
   const [report, setReport] = useState<LibraryReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [updates, setUpdates] = useState<Update[]>([]);
-  const [progress, setProgress] = useState<{
-    current: number;
-    total: number;
-  } | null>(null);
-  const [checking, setChecking] = useState(false);
   const [fixing, setFixing] = useState(false);
   const [redownloading, setRedownloading] = useState(false);
   const [fixResult, setFixResult] = useState<string | null>(null);
+  const [fixingVideoGap, setFixingVideoGap] = useState(false);
+  const [videoGapResult, setVideoGapResult] = useState<string | null>(null);
+  const [videoGapFailures, setVideoGapFailures] = useState<
+    VideoGapFixResult[]
+  >([]);
   const [redownloadResult, setRedownloadResult] = useState<string | null>(
     null,
   );
-  const [applying, setApplying] = useState<string | null>(null);
   const [forgetting, setForgetting] = useState(false);
   const [cleaned, setCleaned] = useState<number | null>(null);
   // Also true when the run was started before the view was left.
   const inspecting = useIpcEvent("event:inspectProgress", null) !== null;
-  const cancel = useRef(false);
-  useEffect(
-    () => () => {
-      cancel.current = true;
-    },
-    [],
-  );
 
-  // Offline folders cannot be checked; they would only show up as errors.
-  const usdbSongs = useMemo(
-    () => entries.filter((e) => e.apiId > 0 && !e.offline),
-    [entries],
-  );
+  // Changed song files (trash restore, USDB apply or undo) make the report
+  // stale. It stays shown with a hint; checking again is the user's call,
+  // a full check of a large library takes long.
+  const [stale, setStale] = useState(false);
+  useEffect(() => onSongFilesChanged(() => setStale(true)), []);
+  // The background USDB run applies updates by itself.
+  const autoApplied =
+    useIpcEvent("event:usdbUpdatesProgress", null)?.autoApplied ?? 0;
+  useEffect(() => {
+    if (autoApplied > 0) setStale(true);
+  }, [autoApplied]);
+  /** A fix at work: its status line must not be cleared by a new check. */
+  const working = fixing || fixingVideoGap || redownloading || forgetting;
 
   const inspect = async () => {
     setBusy(true);
     setError("");
-    setCleaned(null);
+    // A change during the check may be missing from its report.
+    setStale(false);
     try {
       setReport(await window.ultrastar.libraryInspect());
+      setCleaned(null);
       setFixResult(null);
       setRedownloadResult(null);
+      setVideoGapResult(null);
+      setVideoGapFailures([]);
     } catch (e) {
       setError(thrownErrorText(t, e));
     } finally {
       setBusy(false);
     }
-  };
-  const checkUpdates = async () => {
-    cancel.current = false;
-    setChecking(true);
-    setUpdates([]);
-    setError("");
-    const songs = usdbSongs;
-    setProgress({ current: 0, total: songs.length });
-    for (const [index, song] of songs.entries()) {
-      if (cancel.current) break;
-      try {
-        const result = await window.ultrastar.libraryUsdbCheck(song.songDir);
-        if (!cancel.current && result.status !== "current")
-          setUpdates((previous) => [...previous, result]);
-      } catch (e) {
-        if (!cancel.current)
-          setUpdates((previous) => [
-            ...previous,
-            { ...song, status: "error", message: thrownErrorText(t, e) },
-          ]);
-      }
-      if (cancel.current) break;
-      setProgress({ current: index + 1, total: songs.length });
-      // Keep a large archive from hammering USDB.
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-    setChecking(false);
   };
   // No confirmation: only the list entry goes, never a file.
   const forget = async (songDir: string) => {
@@ -540,6 +592,27 @@ export const LibraryTools = ({
       setFixing(false);
     }
   };
+  const fixVideoGap = async (songDirs: string[]) => {
+    setFixingVideoGap(true);
+    setError("");
+    try {
+      const results = await window.ultrastar.libraryFixVideoGap(songDirs);
+      const { fixed, settled, failures } = videoGapOutcome(results);
+      setVideoGapResult(t.library.fixedVideoGap(fixed, failures.length));
+      setVideoGapFailures(failures);
+      setReport(
+        (previous) =>
+          previous && {
+            ...previous,
+            issues: withoutFixedVideoGaps(previous.issues, settled),
+          },
+      );
+    } catch (e) {
+      showError(e);
+    } finally {
+      setFixingVideoGap(false);
+    }
+  };
   const redownload = async (songDirs: string[]) => {
     setRedownloading(true);
     setError("");
@@ -567,6 +640,14 @@ export const LibraryTools = ({
           onFix={(songDirs) => void fixOverlaps(songDirs)}
         />
       );
+    if (group.key === "videoGapUnshifted")
+      return (
+        <FixVideoGapAction
+          issues={group.issues}
+          disabled={fixingVideoGap}
+          onFix={(songDirs) => void fixVideoGap(songDirs)}
+        />
+      );
     if (group.key === "mediaMissing:audio")
       return (
         <button
@@ -587,67 +668,33 @@ export const LibraryTools = ({
     report?.issues.filter((issue) => issue.code === "duplicateEntry") ?? [];
   const issues =
     report?.issues.filter((issue) => issue.code !== "duplicateEntry") ?? [];
-  const apply = async (update: Update, keepLocal = false) => {
-    if (!update.localRevision || !update.remoteRevision) return;
-    setApplying(update.songDir);
-    setError("");
-    try {
-      await window.ultrastar.libraryUsdbApply({
-        songDir: update.songDir,
-        localRevision: update.localRevision,
-        remoteRevision: update.remoteRevision,
-        keepLocal,
-      });
-      setUpdates((previous) =>
-        previous.filter((item) => item.songDir !== update.songDir),
-      );
-    } catch (e) {
-      setError(thrownErrorText(t, e));
-    } finally {
-      setApplying(null);
-    }
-  };
   return (
     <section className="library-tools" aria-label={t.library.label}>
       <div className="row">
         <button
           type="button"
           className="btn"
-          disabled={busy || inspecting}
+          disabled={busy || inspecting || working}
           onClick={() => void inspect()}
         >
           {busy || inspecting ? t.library.inspecting : t.library.inspect}
         </button>
         <InspectStatus />
       </div>
-      <div className="row">
-        {usdbFilter}
-        <button
-          type="button"
-          className="btn"
-          disabled={checking}
-          onClick={() => void checkUpdates()}
-        >
-          {t.library.checkUpdates(usdbSongs.length)}
-        </button>
-        {checking && (
+      {report && stale && !busy && !inspecting && (
+        <p role="status" className="row">
+          <span className="muted">{t.library.stale}</span>
           <button
             type="button"
             className="btn"
-            onClick={() => {
-              cancel.current = true;
-            }}
+            disabled={working}
+            onClick={() => void inspect()}
           >
-            {t.library.stopCheck}
+            <RefreshCw size={14} aria-hidden />
+            {t.library.inspectAgain}
           </button>
-        )}
-        {progress && (
-          <span role="status">
-            {t.library.usdbProgress(progress.current, progress.total, checking)}
-          </span>
-        )}
-      </div>
-      <p className="muted">{t.library.scope}</p>
+        </p>
+      )}
       {error && (
         <p role="alert" className="editor-error">
           {error}
@@ -672,6 +719,8 @@ export const LibraryTools = ({
           )}
           {fixResult && <p role="status">{fixResult}</p>}
           {redownloadResult && <p role="status">{redownloadResult}</p>}
+          {videoGapResult && <p role="status">{videoGapResult}</p>}
+          <VideoGapFailures failures={videoGapFailures} />
           {duplicateEntries.length > 0 && (
             <DuplicateEntries
               issues={duplicateEntries}
@@ -696,7 +745,20 @@ export const LibraryTools = ({
               {group.key === "mediaMissing:audio" && (
                 <p className="muted">{t.library.redownloadHint}</p>
               )}
-              <IssueRows issues={group.issues} onError={showError} />
+              {group.key === "videoGapUnshifted" && (
+                <p className="muted">{t.library.videoGapHint}</p>
+              )}
+              {group.key === "videoGapUnfixable" && (
+                <p className="muted">{t.library.videoGapUnfixableHint}</p>
+              )}
+              <IssueRows
+                issues={group.issues}
+                onError={showError}
+                videoGap={{
+                  disabled: fixingVideoGap,
+                  onFix: (songDirs) => void fixVideoGap(songDirs),
+                }}
+              />
             </GroupBox>
           ))}
           {report.duplicates.length > 0 && (
@@ -704,67 +766,6 @@ export const LibraryTools = ({
           )}
         </details>
       )}
-      {progress && !checking && updates.length === 0 && (
-        <p>{t.library.noUpdates}</p>
-      )}
-      {updates.map((update) => (
-        <details key={update.songDir}>
-          <summary>
-            {update.artist} – {update.title}:{" "}
-            {update.status === "available"
-              ? t.library.status.available
-              : update.status === "unknown"
-                ? t.library.status.unknown
-                : t.library.status.error}
-          </summary>
-          <p>{update.songDir}</p>
-          {update.message && <p>{update.message}</p>}
-          {update.baseText && (
-            <details>
-              <summary>{t.library.baseVersion}</summary>
-              <pre className="library-update-preview">{update.baseText}</pre>
-            </details>
-          )}
-          {update.localText && (
-            <details>
-              <summary>{t.library.localVersion}</summary>
-              <pre className="library-update-preview">{update.localText}</pre>
-            </details>
-          )}
-          {update.conflict && <p role="alert">{t.library.conflict}</p>}
-          {update.proposedText && (
-            <>
-              <p>
-                {update.status === "unknown"
-                  ? `${t.library.unknownBaseHint} `
-                  : ""}
-                {t.library.replaceHint}
-              </p>
-              <pre className="library-update-preview">
-                {update.proposedText}
-              </pre>
-              <button
-                type="button"
-                className="btn"
-                disabled={applying !== null}
-                onClick={() => void apply(update)}
-              >
-                {applying === update.songDir
-                  ? t.library.applying
-                  : t.library.apply}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                disabled={applying !== null}
-                onClick={() => void apply(update, true)}
-              >
-                {t.library.keepLocal}
-              </button>
-            </>
-          )}
-        </details>
-      ))}
       <StemTools />
     </section>
   );

@@ -47,6 +47,9 @@ Dein Lieblingslied fehlt in der Datenbank? Dann **erstelle es selbst:** Die KI t
 - **Facetten-Filter:** Sprache, Genre, Jahr-Bereich und Textsuche kombinierbar; Dropdown-Zähler passen sich der aktuellen Auswahl an; mehrsprachige Songs erscheinen unter jeder ihrer Sprachen. Sortierung A–Z, nach Jahr oder Neueste zuerst. Endloses Scrollen statt Seitenlimits.
 - **Genre-Anreicherung:** Fehlende Genres (und Jahre) per Online-Datenbank nachtragen — wählbar Deezer (ohne Anmeldung), Last.fm (API-Key) oder MusicBrainz. Läuft im Hintergrund, ist jederzeit abbrechbar und macht beim nächsten Start nahtlos weiter. Schreibt auf Wunsch direkt in die song.txt-Dateien (#GENRE).
 - **Video-Reparatur:** Findet fehlende/defekte Videos und lädt gezielt nur diese nach — Metadaten bleiben unangetastet.
+- **USDB-Updates:** Vergleicht deine Songs im Hintergrund mit der aktuellen Fassung auf USDB. Eindeutige Korrekturen übernimmt die App auf Wunsch selbst, alles andere entscheidest du; jede Übernahme lässt sich rückgängig machen.
+- **Papierkorb:** Ersetzte Dateien werden nicht gelöscht, sondern lassen sich wiederherstellen, bis du den Papierkorb leerst.
+- **Beliebige Songdateinamen:** Songs werden auch erkannt, wenn die Datei nicht `song.txt` heißt.
 - **Spuren trennen:** Erzeugt für jeden Song eine Gesangs- und eine Instrumentalspur (OGG) in höchster Qualität und trägt sie in die song.txt ein. Läuft in den Bibliothekswerkzeugen, ist abbrechbar und setzt später fort.
 - **Vocals live in Melody Mania:** Eine Mod, die die App installiert, regelt die Originalstimme im Song per F5/F6/F9: leiser, lauter, frei singen ↔ mitsingen. Unter Windows geht das auch mit einem MIDI-Controller: Ein Fader regelt die Vocals stufenlos.
 
@@ -54,6 +57,7 @@ Dein Lieblingslied fehlt in der Datenbank? Dann **erstelle es selbst:** Die KI t
 - **Alles automatisch:** USDB-Konto, yt-dlp und ffmpeg richtet die App selbst ein — kein manuelles Setup nötig.
 - **Konfigurierbar:** Ordnerstruktur neuer Downloads (flach, nach Interpret, nach Anfangsbuchstabe), Download-Parallelität (1–5), maximale Video-Qualität (720p/1080p/beste), YouTube-Cookie-Browser.
 - **Automatische Updates:** Die App meldet neue Versionen selbst und installiert sie auf Knopfdruck — kein manuelles Nachladen mehr.
+- **Tour und Neuigkeiten:** Eine kurze Tour zeigt neuen Nutzern, wo alles liegt; nach einem Update erscheint, was neu ist. Beides gibt es jederzeit wieder in den Einstellungen („Tour noch einmal ansehen“, „Neuigkeiten anzeigen“).
 - **Drei Sprachen:** Oberfläche auf Deutsch, Englisch oder Spanisch — umschaltbar in den Einstellungen.
 - **Duplikatschutz über Sitzungen hinweg**, Fehl-Download-Protokoll als Excel-Datei, dunkles Design.
 
@@ -165,7 +169,7 @@ Echte Diensttests: `bun run scripts/liveServices.ts .verification/live-neu` verw
 - **Songs erscheinen nicht in der Bibliothek:** Erst „Archiv importieren" (übernimmt Bestände), bei extern gelöschten/geänderten Ordnern „Aktualisieren" klicken.
 - **Genre-Lauf bricht ab:** Einfach erneut starten — bereits angereicherte Songs werden übersprungen. Für hartnäckige Fälle die Quelle wechseln (Einstellungen → Genre-Quelle).
 
-Mehr im **[Tutorial → Problemlösung](docs/TUTORIAL.md#12-problemlösung)**.
+Mehr im **[Tutorial → Problemlösung](docs/TUTORIAL.md#13-problemlösung)**.
 
 ## ☕ Unterstützen
 

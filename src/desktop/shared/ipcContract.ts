@@ -1,4 +1,8 @@
-import type { UsdbUpdate } from "../../core/library/usdbUpdates.ts";
+import type {
+  UsdbAppliedEntry,
+  UsdbResult,
+} from "../../core/library/usdbStore.ts";
+import type { TrashOp } from "../../core/library/trash.ts";
 import type { StemPlanProgress } from "../../core/library/stemRun.ts";
 import type { OriginalPitch } from "../../core/edit/originalVocal.ts";
 import type {
@@ -119,7 +123,17 @@ export type InitialState = {
   creations: CreationEntry[];
   version: string;
   update: UpdateState;
+  /** What greets the user at start; null once closed. */
+  startScreen: StartScreen;
 };
+
+/** The screen shown at start: decided by main, before the first window. */
+export type StartScreen =
+  | { kind: "welcome" }
+  | { kind: "whatsNew"; version: string }
+  | null;
+/** What was closed: a start screen or the guided tour. */
+export type OnboardingStep = "welcome" | "whatsNew" | "tour";
 
 export type BinarySource = "system" | "managed" | "missing";
 export type BinariesStatus = { ytDlp: BinarySource; ffmpeg: BinarySource };
@@ -183,6 +197,18 @@ export type QueueAddResult = {
   added: number;
   /** Left out because the library already has them. */
   skippedExisting: number;
+};
+
+/**
+ * library:fixVideoGap, per song as the request named it: ok also when
+ * nothing was pending (then `unchanged`); errorCode says why a song was left
+ * as it is.
+ */
+export type VideoGapFixResult = {
+  songDir: string;
+  ok: boolean;
+  unchanged?: true;
+  errorCode?: AppErrorCode;
 };
 
 /** library:fixOverlaps: songs and notes changed, folders that failed. */
@@ -285,11 +311,10 @@ export const INVOKE_CHANNELS = [
   "app:getInitialState",
   "app:getEventState",
   "library:inspect",
-  "library:usdbCheck",
-  "library:usdbApply",
   "library:forgetEntry",
   "library:forgetDuplicates",
   "library:fixOverlaps",
+  "library:fixVideoGap",
   "library:redownload",
   "library:roots",
   "library:addRoot",
@@ -338,6 +363,7 @@ export const INVOKE_CHANNELS = [
   "update:download",
   "update:install",
   "editor:load",
+  "editor:close",
   "editor:save",
   "editor:analyze",
   "editor:cancelAnalysis",
@@ -347,6 +373,20 @@ export const INVOKE_CHANNELS = [
   "stems:cancel",
   "melodymania:status",
   "melodymania:installMod",
+  "usdbUpdates:start",
+  "usdbUpdates:cancel",
+  "usdbUpdates:list",
+  "usdbUpdates:applied",
+  "usdbUpdates:detail",
+  "usdbUpdates:apply",
+  "usdbUpdates:applyWithMedia",
+  "usdbUpdates:keepLocal",
+  "usdbUpdates:undo",
+  "trash:list",
+  "trash:restore",
+  "trash:delete",
+  "ui:language",
+  "onboarding:seen",
 ] as const;
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[number];
 
@@ -390,6 +430,9 @@ export const EVENT_CHANNELS = [
   "event:stemsProgress",
   "event:stemsPlanProgress",
   "event:stemsFinished",
+  "event:usdbUpdatesProgress",
+  "event:usdbUpdatesChanged",
+  "event:trashChanged",
 ] as const;
 export type EventChannel = (typeof EVENT_CHANNELS)[number];
 
@@ -434,6 +477,83 @@ export type EventPayloads = {
   /** The library scan before a plan or a run; null once it is over. */
   "event:stemsPlanProgress": StemPlanProgress | null;
   "event:stemsFinished": StemFinished;
+  /** null once the run has ended (finished, cancelled or failed). */
+  "event:usdbUpdatesProgress": UsdbUpdatesProgress | null;
+  /** The result list changed; the renderer asks for it again. */
+  "event:usdbUpdatesChanged": null;
+  /** The app trash of some library root changed; the renderer asks again. */
+  "event:trashChanged": null;
+};
+
+/** What usdbUpdates:start takes. */
+export type UsdbUpdatesStartRequest = {
+  /** "all" or the songDirs of the filtered list. */
+  scope: "all" | string[];
+  /** Take unambiguous updates over by itself; off: a report only. */
+  autoApply: boolean;
+  /** Check every song in scope, not only those due (30-day rule). */
+  recheck?: boolean;
+};
+
+/** The three texts of one listed update, fetched fresh from USDB. */
+export type UsdbUpdateDetail = {
+  baseText?: string;
+  localText: string;
+  proposedText: string;
+};
+
+/** The finished trash operations of one online library root. */
+export type TrashRootList = { rootId: string; ops: TrashOp[] };
+
+/** What trash:restore did with one operation. */
+export type TrashRestoreResult = {
+  opId: string;
+  restored: number;
+  /** Origins (root-relative) already taken: nothing of the op was moved. */
+  blocked: string[];
+  /** Error code when the restore failed outright (e.g. "fileLocked"). */
+  error?: string;
+};
+
+/** A stored check result as the update list shows it; no full texts. */
+export type UsdbResultRow = UsdbResult & {
+  /** The library entry's songDir, if it is still in the library. */
+  songDir?: string;
+};
+
+/** The open results and how many checked songs are current. */
+export type UsdbResultList = {
+  rows: UsdbResultRow[];
+  /** Checked songs with nothing open: unchanged, settled or taken over. */
+  current: number;
+  /** A cancelled or interrupted run that can be continued; null while one runs. */
+  resumable: UsdbResumableRun | null;
+};
+
+/** The saved run: what to start it with, and how far it came. */
+export type UsdbResumableRun = {
+  request: Pick<UsdbUpdatesStartRequest, "scope" | "recheck">;
+  done: number;
+  total: number;
+};
+
+/** What a manual apply, keep-local or undo over several songs did. */
+export type UsdbBatchResult = {
+  done: number;
+  /** USDB or the local file moved on since the check: classified again. */
+  reclassified: number;
+  failed: { key: string; code: string }[];
+};
+
+export type UsdbUpdatesProgress = {
+  done: number;
+  total: number;
+  autoApplied: number;
+  needsReview: number;
+  errors: number;
+  /** Songs whose library folder is offline or unknown. */
+  skipped: number;
+  current: { artist: string; title: string } | null;
 };
 
 export type BulkForgetResult = {
@@ -455,15 +575,47 @@ export type UltrastarApi = {
     channel: C,
   ) => Promise<EventPayloads[C] | undefined>;
   libraryInspect: () => Promise<LibraryReport>;
-  libraryUsdbCheck: (
-    songDir: string,
-  ) => Promise<UsdbUpdate & { proposedText?: string }>;
-  libraryUsdbApply: (request: {
-    songDir: string;
-    localRevision: string;
-    remoteRevision: string;
-    keepLocal?: boolean;
-  }) => Promise<void>;
+  /**
+   * Runs (or resumes) the USDB update check; resolves when the run has
+   * ended. Ignored while a run is active; rejects with "stemsRunning" or
+   * "usdbLoginRequired".
+   */
+  usdbUpdatesStart: (request: UsdbUpdatesStartRequest) => Promise<void>;
+  /** The request in flight may finish; then the run stops, its state kept. */
+  usdbUpdatesCancel: () => Promise<void>;
+  /** Stored results that are still open; no full texts. */
+  usdbUpdatesList: () => Promise<UsdbResultList>;
+  /** The applied log, oldest first. */
+  usdbUpdatesApplied: () => Promise<UsdbAppliedEntry[]>;
+  /** Base, local and proposed text of one result key. */
+  usdbUpdatesDetail: (key: string) => Promise<UsdbUpdateDetail>;
+  /** Takes the listed updates over (result keys), as text only. */
+  usdbUpdatesApply: (keys: string[]) => Promise<UsdbBatchResult>;
+  /**
+   * Like usdbUpdatesApply, but a timing update also loads video and sound
+   * again from the USDB link (the user's per-song choice).
+   */
+  usdbUpdatesApplyWithMedia: (keys: string[]) => Promise<UsdbBatchResult>;
+  /** Keeps the local files and stores USDB's version as the new baseline. */
+  usdbUpdatesKeepLocal: (keys: string[]) => Promise<UsdbBatchResult>;
+  /** Undoes the last apply of one result key, or of every song. */
+  usdbUpdatesUndo: (key: string | "all") => Promise<UsdbBatchResult>;
+  /**
+   * The language the window shows now, also before Settings are saved:
+   * main's own dialogs (the close question) follow it.
+   */
+  setUiLanguage: (language: string) => Promise<void>;
+  /** Stores that a start screen or the tour was closed (in any way). */
+  onboardingSeen: (what: OnboardingStep) => Promise<void>;
+  /** One library root's trash. */
+  trashList: (rootId: string) => Promise<TrashRootList[]>;
+  /** Puts operations back, one result per op; never over existing files. */
+  trashRestore: (
+    rootId: string,
+    opIds: string[],
+  ) => Promise<TrashRestoreResult[]>;
+  /** Deletes operations for good. */
+  trashDelete: (rootId: string, opIds: string[] | "all") => Promise<void>;
   searchPreview: (song: Song) => Promise<string>;
   search: (req: SearchRequest) => Promise<Page>;
   downloadSingle: (song: Song) => Promise<void>;
@@ -478,9 +630,10 @@ export type UltrastarApi = {
   libraryForgetDuplicates: () => Promise<BulkForgetResult>;
   /**
    * Shortens notes that run into a later-starting next note, in these
-   * folders. song.txt.bak is written once before the first change.
+   * folders. <song file>.bak is written once before the first change.
    */
   libraryFixOverlaps: (songDirs: string[]) => Promise<FixOverlapsResult>;
+  libraryFixVideoGap: (songDirs: string[]) => Promise<VideoGapFixResult[]>;
   /** Queues these folders' songs again; the download takes a free folder. */
   libraryRedownload: (songDirs: string[]) => Promise<RedownloadResult>;
   libraryRoots: () => Promise<LibraryRootInfo[]>;
@@ -541,9 +694,14 @@ export type UltrastarApi = {
   /** Quits and runs the installer. No-op unless the download finished. */
   updateInstall: () => Promise<void>;
   genresCancel: () => Promise<void>;
-  /** Opens song.txt in a library folder for the correction editor. */
+  /** Opens the song file (any name) of a library folder for the correction editor. */
   editorLoad: (songDir: string) => Promise<EditorLoadResult>;
-  /** Writes it back; the first save keeps the original as song.txt.bak. */
+  /**
+   * The editor no longer shows this folder (closed or switched songs).
+   * Until then, the USDB update run leaves the song alone.
+   */
+  editorClose: (songDir: string) => Promise<void>;
+  /** Writes it back under its name; the first save keeps the original as <name>.bak. */
   editorSave: (req: EditorSaveRequest) => Promise<EditorSaveResult>;
   /** Scans the configured library; read-only, also while a run is active. */
   stemsPlan: () => Promise<StemPlanSummary>;

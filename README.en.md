@@ -48,6 +48,9 @@ Your favourite song isn't in the database? Then **create it yourself:** the AI s
 - **Faceted filters:** language, genre, year range, and text search can be combined; dropdown counts adapt to the current selection; multilingual songs appear under each of their languages. Sort A–Z, by year, or newest first. Infinite scrolling instead of page limits.
 - **Genre enrichment:** fill in missing genres (and years) via an online database — choose Deezer (no login), Last.fm (API key), or MusicBrainz. Runs in the background, can be cancelled at any time, and resumes seamlessly on next launch. Can write directly back into the song.txt files (#GENRE) on request.
 - **Video repair:** finds missing/broken videos and re-downloads only those — metadata stays untouched.
+- **USDB updates:** compares your songs with the current version on USDB in the background. If you like, the app applies unambiguous corrections itself and you decide the rest; every update can be undone.
+- **Trash:** replaced files are not deleted and can be restored until you empty the trash.
+- **Any song file name:** songs are recognised even if the file is not called `song.txt`.
 - **Separate tracks:** Creates a vocals and an instrumental track (OGG) at the highest quality for every song and links them in the song.txt. Runs from the library tools, can be cancelled and resumes later.
 - **Live vocals in Melody Mania:** A mod the app installs controls the original vocals during a song with F5/F6/F9: quieter, louder, sing freely ↔ sing along. On Windows a MIDI controller works too: a fader sets the vocals smoothly.
 
@@ -55,6 +58,7 @@ Your favourite song isn't in the database? Then **create it yourself:** the AI s
 - **Everything automatic:** the app sets up your USDB account, yt-dlp, and ffmpeg itself — no manual setup needed.
 - **Configurable:** folder structure for new downloads (flat, by artist, by first letter), download concurrency (1–5), maximum video quality (720p/1080p/best), YouTube cookie browser.
 - **Automatic updates:** the app reports new versions itself and installs them at the press of a button — no more manual downloading.
+- **Tour and what's new:** a short tour shows new users where everything is; after an update the app shows what is new. Both are available again at any time in the settings ("Take the tour again", "Show what's new").
 - **Three languages:** interface in German, English or Spanish — switchable in the settings.
 - **Duplicate protection across sessions**, failed-download log as an Excel file, dark theme.
 
@@ -160,7 +164,7 @@ Python audits check base and model dependencies separately for Python 3.12, incl
 - **Songs don't show up in the library:** First run "Import archive" (picks up existing collections); click "Refresh" if folders were externally deleted/changed.
 - **Genre run stops:** Just start it again — already-enriched songs are skipped. For persistent issues, switch the source (Settings → Genre source).
 
-More in the **[Tutorial → Troubleshooting](docs/TUTORIAL.en.md#12-troubleshooting)**.
+More in the **[Tutorial → Troubleshooting](docs/TUTORIAL.en.md#13-troubleshooting)**.
 
 ## ☕ Support
 

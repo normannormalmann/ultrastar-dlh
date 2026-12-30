@@ -17,8 +17,9 @@ This tutorial takes you from installation to a well-kept karaoke library — ste
 8. [Repairing videos](#8-repairing-videos)
 9. [Creating songs yourself](#9-creating-songs-yourself)
 10. [Fixing notes: the correction editor](#10-fixing-notes-the-correction-editor)
-11. [Live vocals in Melody Mania](#11-live-vocals-in-melody-mania)
-12. [Troubleshooting](#12-troubleshooting)
+11. [Library check, USDB updates and trash](#11-library-check-usdb-updates-and-trash)
+12. [Live vocals in Melody Mania](#12-live-vocals-in-melody-mania)
+13. [Troubleshooting](#13-troubleshooting)
 
 ---
 
@@ -33,6 +34,8 @@ This tutorial takes you from installation to a well-kept karaoke library — ste
 On the left is the sidebar with every section; at its bottom sit the **status dots**: USDB sign-in, yt-dlp, ffmpeg and AI (the AI environment for [creating your own songs](#9-creating-songs-yourself)). Green means ready, yellow means "still checking". The AI dot stays red until you set up the AI environment — you do not need it for searching and downloading, and the red dot does not get in the way there.
 
 > **Updates:** the app tells you itself when a new version is out: **Settings → App → "Check for updates"**, download, **"Restart and install"**. Because the installer is unsigned, SmartScreen asks once more on update as well. Doing it by hand still works: install a new version straight over the old one — settings, library and queue are kept.
+
+> **Tour and what's new:** on the first launch the app offers a short tour, and after an update it shows what is new. You get both back in **Settings** under **App**: **"Take the tour again"** and **"Show what's new"**.
 
 ## 2. Basic settings
 
@@ -81,7 +84,7 @@ Already have songs on disk? Import them first — otherwise the app does not kno
 
 1. Make sure your collection is listed under **Settings → Library** (chapter 2).
 2. Open **Downloaded** in the sidebar → click **"Import archive"**.
-3. The app scans every song folder (nested one level too, e.g. `ABBA\ABBA - Waterloo\`) and takes in every folder holding a `song.txt` — **without downloading anything**. On large collections (10,000+) this takes a few minutes; a progress bar shows where it is.
+3. The app scans every song folder (nested one level too, e.g. `ABBA\ABBA - Waterloo\`) and takes in every folder holding a song file (usually `song.txt`, but [any name](#song-files-with-any-name) works) — **without downloading anything**. On large collections (10,000+) this takes a few minutes; a progress bar shows where it is.
 4. Read the result message: "N songs imported (N of them without a video — run the repair) · M already present". Songs **without a video** only appear in the list after a [repair](#8-repairing-videos), but they are already protected against double downloads.
 
 **Worth knowing:**
@@ -124,7 +127,7 @@ For anything beyond a handful of songs:
 ![Queue with failed downloads](screenshots/en/queue.png)
 
 3. You can **cancel** at any time (after the batch in flight) — the queue is saved, across app restarts and crashes alike. "▶" simply carries on later.
-4. **Failed downloads** land in the collapsible area below (most common cause: YouTube bot protection → see [troubleshooting](#12-troubleshooting)). "↻ Retry" puts them back in the queue; there is also a `failed-downloads.xlsx` in the songs folder with all the details.
+4. **Failed downloads** land in the collapsible area below (most common cause: YouTube bot protection → see [troubleshooting](#13-troubleshooting)). "↻ Retry" puts them back in the queue; there is also a `failed-downloads.xlsx` in the songs folder with all the details.
 
 Below the downloads is the **Creations** section for songs you build yourself — more on that in [chapter 9](#9-creating-songs-yourself).
 
@@ -266,27 +269,76 @@ For older or downloaded songs, **Analyse original vocals** adds the data from th
 
 After the app update, **update the AI environment in Settings**. This also replaces the old model dependencies. The new GPU installation uses Torch with CUDA 13.2 and needs a matching NVIDIA driver; CTranslate2 also gets its CUDA 12 libraries. Without a usable GPU, CPU processing stays available.
 
-### Preview and library check
+### Preview in search
 
 In search, **Listen** opens an audio preview of the matched YouTube video. The preview is streamed and does not create a song folder. It needs a working yt-dlp and a reachable video; YouTube may block individual previews.
 
-The library check has its own tab in the sidebar. Under **Library check → Check validity & duplicates**, the app also searches nested artist and letter folders. It checks `song.txt`, required fields, note values, overlaps per voice, the closing `E` and referenced media. Audio-only songs show up in the library too. The check catches common import errors; it does not replace a full test in UltraStar Deluxe.
+## 11. Library check, USDB updates and trash
 
-The findings are grouped by kind, errors first; each group starts folded and shows its count in the header. A missing background image is only reported when the song has no video, since the games show the video instead. Under **Overlapping notes**, **Fix simple overlaps** asks once and then shortens every note that runs into a later-starting next note. The song is written again like an editor save; the previous version is kept as `song.txt.bak`. **Check for USDB updates** then sees the song as changed locally. Notes that start at the same time or earlier stay: open them, invalid notes and unreadable files with **Open in editor**. When the audio file is missing, **Download again** puts the songs back in the queue; the download goes into a new folder and the old one stays unchanged. Folders that are not in the library list have no known USDB id; download those songs again from Search. For missing media, **Open folder** helps too.
+### Library check
+
+The library check has its own tab in the sidebar. Under **Library check → Check validity & duplicates**, the app also searches nested artist and letter folders. It checks the song file, required fields, note values, overlaps per voice, the closing `E` and referenced media. Audio-only songs show up in the library too. The check catches common import errors; it does not replace a full test in UltraStar Deluxe.
+
+The findings are grouped by kind, errors first; each group starts folded and shows its count in the header. A missing background image is only reported when the song has no video, since the games show the video instead. Under **Overlapping notes**, **Fix simple overlaps** asks once and then shortens every note that runs into a later-starting next note. The song is written again like an editor save; the previous version is kept as a backup (`.bak`) next to the song file. **Check for USDB updates** then sees the song as changed locally. Notes that start at the same time or earlier stay: open them, invalid notes and unreadable files with **Open in editor**. When the audio file is missing, **Download again** puts the songs back in the queue; the download goes into a new folder and the old one stays unchanged. Folders that are not in the library list have no known USDB id; download those songs again from Search. For missing media, **Open folder** helps too.
+
+On USDB, the note timing is set against an MP3 without the video's intro. `#VIDEOGAP` says by how many seconds the video is shifted against it. The app plays sound and picture from the same video file, so on download it folds this offset straight into the timing (`#GAP`, `#START`, `#END`, `#PREVIEWSTART`) and notes it as `#DLHVIDEOGAP`. That way you can still tell what was changed, and the change can be taken back. Older downloads do not have the offset folded in yet: the check lists them under **Video offset not folded in**. **Fix offset** repairs one song, **Fix all** the whole group after asking once. The previous song file goes to the app's [trash](#trash), from where you can restore it; restoring moves the corrected version into the trash in turn, so it is not lost. If the video starts later than the singing, this would push `#GAP` below 0; such songs are listed under **Video offset cannot be folded in** and need adjusting by hand in the editor. The video-offset check applies to every song whose audio and video are the same file.
 
 Possible duplicates are grouped by artist and title. Different versions or duets can share the same name. The check opens the folders when you need them and never deletes anything automatically.
 
-**Check for USDB updates** compares the songs that have a known USDB ID with USDB; the search field next to it narrows the check to matching artists or titles, and left empty it checks all. New downloads store their original version. For older downloads, an identical first comparison sets up the baseline automatically; media names and pure formatting differences don't count. Deviations are shown as differences from the current USDB version, without claiming who caused them. **Keep the local version and watch USDB from now on** stores the current USDB version as the reference and does not change your lyrics. When it changes later, the stored original, your local version and the new proposal are ready to compare. Simultaneous local and remote changes are marked as a conflict. The check can be stopped between songs.
+### Song files with any name
 
-When a version is offered, you can view the new text before applying it. Applying replaces notes and timing, keeps the local media links and backs up the previous file as `song.txt.<timestamp>.bak`. Your own note corrections are replaced in the process. If the file was edited since the check, it has to be checked again. Videos and covers are not downloaded again.
+The song file does not have to be called `song.txt`: the app also finds it under a name such as `Artist - Title.txt`. If the folder holds a `song.txt`, that one wins. The app never renames the file; new downloads are still named `song.txt`.
 
-## 11. Live vocals in Melody Mania
+If a folder holds several valid song files and none of them is `song.txt`, the library check reports **Several song files in the folder**. The app cannot tell which one counts and skips the folder until you resolve it: rename the right one to `song.txt` or remove the others.
+
+### USDB updates
+
+Songs on USDB get improved over time. Below the check tools on the **Library check** tab, the **USDB updates** panel compares your songs with the current version: **Check for USDB updates** takes every song with a USDB id, or only those matching the search field. The check keeps running in the background when you leave the tab.
+
+- **Duration:** the app sends about one request per second to USDB; for 29,000 songs that is roughly 8 hours. If USDB asks for fewer requests, it slows down by itself.
+- **Interrupting:** **Cancel** stops after the current request, **Resume** continues from there. After restarting the app, start the check again with the same button, the same search text and the same tick; it picks up at the saved position.
+- **Already checked:** songs checked within the last 30 days are left out. Tick **Also recently checked songs** to include them.
+- **Login expired:** the check stops. The **USDB** dot in the sidebar shows the state; restart the app so it signs in again, then carry on.
+- **No connection:** if five requests in a row fail (no internet, USDB unreachable), the check stops and says so. Earlier results of the affected songs stay; **Resume** checks them again.
+- **Not at the same time:** separating tracks, downloads (including "load the entire database") and the video repair do not run alongside the check or applying an update. That keeps it at one USDB request per second, and no repair downloads into a folder an update is rebuilding. The app tells you what it is waiting for.
+
+**The result.** One line sums it up, for example "13 songs checked · 8 up to date · 5 with changes on USDB". If nothing changed, it says "All up to date". Below, the songs are sorted by what you need to do. Each song says in one sentence what USDB changed, such as "USDB changed the release year from 1974 to 1975." or "USDB moved the vocals 0.25 s earlier." As long as you press nothing, your song stays as it is.
+
+| Group | What is in it | Buttons |
+| :--- | :--- | :--- |
+| **Ready to apply** | Small corrections that overwrite nothing of yours: added or corrected details such as year or genre, a fixed mistake in the file. | **Apply**, **Leave it**; for the whole group **Apply all** |
+| **Please have a quick look** | Bigger changes: different timing, corrected lyrics, changed notes, or a detail where the app can't be sure you didn't change it yourself. A second line says when applying it is worth it, such as "Only needed if the song is out of sync for you." | **Apply**, **Leave it** |
+| **You changed the song yourself** | You changed notes or timing, for example in the editor, or the same detail differently from USDB. The sentence names both sides, such as "You changed 1 note. USDB moved the vocals 0.25 s earlier." or "Release year: yours 2001, on USDB 2010." | **Use USDB's version** (asks first: your changes go to the trash), **Keep mine** |
+| **Could not be checked** (folded) | Songs USDB doesn't deliver or whose folder can't be reached right now, each with the reason. | – |
+| **Recently applied** (folded) | What was applied, with **Undo**. | **Undo**, **Undo all** |
+
+If USDB only changes how the notes sit on the time grid, the song sounds the same. The app then just remembers the new USDB version, leaves your file alone and counts the song as up to date.
+
+**Applying automatically** (off by default) lives in the **Settings** under **Library**: "Apply safe updates automatically". When it is on, the check applies the songs in **Ready to apply** right away, and the group shows "Applied automatically" instead of **Apply all**. When it is off, including on the first run, the check changes no file.
+
+The app never overwrites your own changes by itself. If you changed notes or timing, the song goes to **You changed the song yourself** and is never applied automatically. A detail you changed (genre, year, title …) stays as long as USDB has not changed that very detail; if both sides changed it differently, the song waits for your decision. A song that is open in the editor is not touched either. This protection needs the stored USDB base version. Older downloads without one are compared with USDB directly, and the app can't reliably tell your own changes there. If USDB replaces an existing detail with a different one there (another genre, say), the song goes to **Please have a quick look**. For such songs, only details missing from your file that USDB adds and fixed mistakes are applied by themselves.
+
+**Deciding.** **Apply** replaces the notes and the details USDB has; your extra lines and details only you changed stay. The old song file goes to the app's trash. **Leave it** and **Keep mine** change nothing in the files. The song is not offered again until USDB changes it. If USDB changes it again, it is checked again, and your changes are protected as described above. **Details** on a song shows the exact differences, the stored USDB base version, your version and the proposal.
+
+**Also reload video and sound.** Applying always replaces only the text, even when the timing changed. The text is matched to the video already in the folder (its folded-in offset stays). If an update moves the singing against the audio, the song's **Details** also show the tick **Also reload video and sound**. Only with this tick does the app download the video linked on USDB again when you **Apply** that song; **Apply all** always applies the text only. The app then checks that the new video is long enough; otherwise everything stays as it was. When video and sound are reloaded, the old media and separated vocal and instrumental tracks move to the trash; create the tracks again with [Separating tracks](#separating-tracks) if needed. If another song file in the same folder (a duet, say) uses the same media, the app reloads nothing and says so at the song; apply the text only, or split the folder first.
+
+**Undo.** **Recently applied** lists what was applied. **Undo** restores the old song file and replaced media for one song, **Undo all** for all of them. This only works if the song has not changed since and the old files are still in the trash.
+
+### Trash
+
+The app does not delete replaced files; it moves them to its trash, in the `.dlh-papierkorb` subfolder of each library folder. You find everything under **Trash** in the sidebar, with song, files, size, date, reason and library folder. The files take up space until you delete them permanently.
+
+- **Restore** brings one operation back, **Restore selection** several. If a file with that name already sits in the old place, nothing is overwritten and the entry stays in the trash. Exceptions: restoring an entry from a USDB update that has not been undone yet undoes that update, just like **Undo** under **USDB updates** (all files of the update come back, and the song is offered as an update again). Restoring entries from folding in the video offset swaps places, and the current song file moves to the trash.
+- **Delete permanently** removes the selected entries, **Empty trash** all of them. The app asks first and states number and size. Afterwards the affected updates can no longer be undone.
+- Library folders that cannot be reached (unplugged drive) are not shown and stay untouched.
+
+## 12. Live vocals in Melody Mania
 
 While you sing in Melody Mania, you can turn the original vocals down, up or off live: with the keyboard or with a MIDI controller. The song needs separated tracks for this, and two small mods have to be enabled in the game. The app takes care of both.
 
 ### Separating tracks
 
-**Separate tracks** (library tools under **Downloaded**) creates a vocals and an instrumental track as OGG for every song and links them in the song.txt as `#VOCALS` and `#INSTRUMENTAL`. **Check scope** first shows how many songs are open and roughly how much space the tracks need (about 25 MB per song). The separation runs at the highest quality and takes its time, much longer without a graphics card. It needs the AI environment to be set up, works one song at a time and temporarily uses about 150 MB on the system drive while it runs. You can cancel at any time; the next run picks up where it stopped. Songs that already have tracks are left alone, and failed songs are listed with the reason at the end. Applying a USDB version keeps the tracks linked.
+**Separate tracks** (library tools under **Downloaded**) creates a vocals and an instrumental track as OGG for every song and links them in the song.txt as `#VOCALS` and `#INSTRUMENTAL`. **Check scope** first shows how many songs are open and roughly how much space the tracks need (about 25 MB per song). The separation runs at the highest quality and takes its time, much longer without a graphics card. It needs the AI environment to be set up, works one song at a time and temporarily uses about 150 MB on the system drive while it runs. You can cancel at any time; the next run picks up where it stopped. Songs that already have tracks are left alone, and failed songs are listed with the reason at the end. Applying a [USDB update](#usdb-updates) keeps the tracks linked as long as video and sound are not downloaded again.
 
 ### Installing the mods and using the keys
 
@@ -304,7 +356,7 @@ To set up the controller:
 
 To use the keys only, turn off **MIDI-Regler nutzen** (use MIDI controller).
 
-## 12. Troubleshooting
+## 13. Troubleshooting
 
 **"YouTube bot protection blocked the download" / many failures in a row**
 YouTube is blocking anonymous downloads. The fix: in the settings, pick the browser you are **signed in** to YouTube with, **close** that browser, then try again ("↻ Retry" on the failed ones). For stubborn cases: put a `cookies.txt` (browser extension "Get cookies.txt") into the songs folder.
@@ -331,7 +383,7 @@ Check that a microphone is connected and that Windows allows access: Windows Set
 Only the Last.fm source needs one — free at [last.fm/api/account/create](https://www.last.fm/api/account/create), or simply stay with Deezer.
 
 **Melody Mania: the fader or button does nothing**
-Does the song have separated tracks? Without them, the game says so once when the song starts. Otherwise: plug the controller in before the song starts, close other programs that use it, and check the CC numbers with **Empfangene MIDI-Regler anzeigen** (see [chapter 11](#11-live-vocals-in-melody-mania)). Under **Settings → Melody Mania**, the app shows whether both mods are installed and enabled.
+Does the song have separated tracks? Without them, the game says so once when the song starts. Otherwise: plug the controller in before the song starts, close other programs that use it, and check the CC numbers with **Empfangene MIDI-Regler anzeigen** (see [chapter 12](#12-live-vocals-in-melody-mania)). Under **Settings → Melody Mania**, the app shows whether both mods are installed and enabled.
 
 ---
 
