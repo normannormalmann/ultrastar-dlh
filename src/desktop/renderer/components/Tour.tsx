@@ -2,7 +2,12 @@ import type { FC, KeyboardEvent } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../i18n/index.tsx";
 import type { ViewId } from "./Sidebar.tsx";
-import { placeBubble, resolveTarget, type TourStep } from "./tourSteps.ts";
+import {
+  placeBubble,
+  resolveTarget,
+  type TourStep,
+  visibleShare,
+} from "./tourSteps.ts";
 
 const sameRect = (a: DOMRect | null, b: DOMRect | null): boolean =>
   a === b ||
@@ -12,6 +17,9 @@ const sameRect = (a: DOMRect | null, b: DOMRect | null): boolean =>
     a.top === b.top &&
     a.width === b.width &&
     a.height === b.height);
+
+/** How long the layout has to be still before the target is scrolled back. */
+const SCROLL_SETTLE_MS = 120;
 
 /** Room between the highlighted element and the edge of the cut-out. */
 const PAD = 6;
@@ -84,23 +92,48 @@ export const Tour: FC<{
   const found = rect !== null;
   useEffect(() => {
     if (!step) return;
+    const target = document.querySelector(`[data-tour="${step.target}"]`);
     const remeasure = () =>
       setRect((old) => {
         const now = resolveTarget(step, document);
         return sameRect(old, now) ? old : now;
       });
-    window.addEventListener("resize", remeasure);
+    // Content that loads late (the library folders above the auto-apply
+    // switch) can push the target out of the window after the first
+    // scroll. Scroll it back, shortly after the layout settles, unless the
+    // user has scrolled by hand during this step.
+    let userScrolled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onWheel = () => {
+      userScrolled = true;
+    };
+    const layoutChanged = () => {
+      remeasure();
+      if (userScrolled || !target) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const r = target.getBoundingClientRect();
+        const viewport = { width: window.innerWidth, height: window.innerHeight };
+        if (!userScrolled && r.height > 0 && visibleShare(r, viewport) < 0.9)
+          // Centred: "nearest" would leave it flush with the edge, its
+          // spotlight cut off.
+          target.scrollIntoView({ block: "center" });
+      }, SCROLL_SETTLE_MS);
+    };
+    window.addEventListener("resize", layoutChanged);
     window.addEventListener("scroll", remeasure, true);
-    const observer = new ResizeObserver(remeasure);
-    const target = document.querySelector(`[data-tour="${step.target}"]`);
+    window.addEventListener("wheel", onWheel, { capture: true, passive: true });
+    const observer = new ResizeObserver(layoutChanged);
     for (let el = target; el; el = el.parentElement) {
       observer.observe(el);
       for (const sibling of Array.from(el.parentElement?.children ?? []))
         observer.observe(sibling);
     }
     return () => {
-      window.removeEventListener("resize", remeasure);
+      clearTimeout(timer);
+      window.removeEventListener("resize", layoutChanged);
       window.removeEventListener("scroll", remeasure, true);
+      window.removeEventListener("wheel", onWheel, true);
       observer.disconnect();
     };
   }, [step, found]);
@@ -155,7 +188,14 @@ export const Tour: FC<{
   const titleId = `tour-title-${index}`;
   const textId = `tour-text-${index}`;
   return (
-    <div className="tour-layer">
+    <div
+      className="tour-layer"
+      // A click on the dimmed area would move the focus to the body, where
+      // Enter does nothing: keep it in the bubble.
+      onMouseDown={(e) => {
+        if (!bubbleRef.current?.contains(e.target as Node)) e.preventDefault();
+      }}
+    >
       {rect ? (
         <div
           className="tour-spot"

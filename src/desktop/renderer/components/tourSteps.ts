@@ -118,3 +118,18 @@ export const placeBubble = (
     return { left: midX, top: target.top - GAP - h };
   return { left: vw - w - MARGIN, top: vh - h - MARGIN };
 };
+
+/**
+ * How much of the target is on screen, 0 to 1. A target bigger than the
+ * window counts as fully visible once it fills the window in that axis.
+ */
+export const visibleShare = (target: Box, viewport: Size): number => {
+  const axis = (start: number, end: number, size: number, room: number) => {
+    const seen = Math.min(end, room) - Math.max(start, 0);
+    return seen <= 0 ? 0 : seen / Math.min(size, room);
+  };
+  return (
+    axis(target.left, target.right, target.width, viewport.width) *
+    axis(target.top, target.bottom, target.height, viewport.height)
+  );
+};

@@ -9,6 +9,7 @@ import {
   placeBubble,
   resolveTarget,
   type TourStep,
+  visibleShare,
 } from "./tourSteps.ts";
 
 const KATALOGE = { de, en, es };
@@ -156,4 +157,17 @@ test("a version whose entry has no mini tour offers none", () => {
   };
   expect(hasNewsTour(without, "1.10.0")).toBe(false);
   expect(hasNewsTour(de, "1.10.0")).toBe(true);
+});
+
+test("visibleShare: fully inside is 1, fully below the window is 0", () => {
+  expect(visibleShare(box(10, 100, 200, 40), VIEWPORT)).toBe(1);
+  expect(visibleShare(box(10, 720, 200, 40), VIEWPORT)).toBe(0);
+});
+
+test("visibleShare: half cut off at the bottom is 0.5", () => {
+  expect(visibleShare(box(10, 680, 200, 40), VIEWPORT)).toBe(0.5);
+});
+
+test("visibleShare: a target taller than the window that fills it counts as visible", () => {
+  expect(visibleShare(box(10, -100, 200, 1000), VIEWPORT)).toBe(1);
 });
