@@ -326,7 +326,7 @@ The app never overwrites your own changes by itself. If you changed notes or tim
 
 The app does not delete replaced files; it moves them to its trash, in the `.dlh-papierkorb` subfolder of each library folder. You find everything under **Trash** in the sidebar, with song, files, size, date, reason and library folder. The files take up space until you delete them permanently.
 
-- **Restore** brings one operation back, **Restore selection** several. If a file with that name already sits in the old place, nothing is overwritten and the entry stays in the trash. After a USDB update that is the normal case: use **Undo** under **USDB updates** instead. The exception is entries from folding in the video offset: restoring them swaps places, and the current song file moves to the trash.
+- **Restore** brings one operation back, **Restore selection** several. If a file with that name already sits in the old place, nothing is overwritten and the entry stays in the trash. Exceptions: restoring an entry from a USDB update that has not been undone yet undoes that update, just like **Undo** under **USDB updates** (all files of the update come back, and the song is offered as an update again). Restoring entries from folding in the video offset swaps places, and the current song file moves to the trash.
 - **Delete permanently** removes the selected entries, **Empty trash** all of them. The app asks first and states number and size. Afterwards the affected updates can no longer be undone.
 - Library folders that cannot be reached (unplugged drive) are not shown and stay untouched.
 
