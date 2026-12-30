@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,12 +9,12 @@ import {
   isFile,
   isFree,
   isLockError,
+  lockPath,
   lstatOrNull,
   pathKey,
   readOrNull,
   relativeSlashed,
   samePath,
-  songLockPath,
 } from "./fsUtil.ts";
 
 let dir: string;
@@ -64,15 +65,17 @@ test("relativeSlashed and samePath", () => {
     expect(samePath(join(dir, "X"), join(dir, "x"))).toBe(true);
 });
 
-test("songLockPath maps a linked folder and its real path to one lock key", async () => {
+test("lockPath maps a linked folder and its real path to one lock key", async () => {
   const real = join(dir, "Real");
   await mkdir(real);
   await writeFile(join(real, "song.txt"), "S");
   const alias = join(dir, "Alias");
   await symlink(real, alias, "junction");
-  const viaAlias = await songLockPath(join(alias, "song.txt"));
-  const viaReal = await songLockPath(join(real, "song.txt"));
-  expect(pathKey(viaAlias)).toBe(pathKey(viaReal));
-  // A missing folder falls back to the path as given.
-  expect(await songLockPath(join(dir, "none", "song.txt"))).toBe(join(dir, "none", "song.txt"));
+  expect(pathKey(lockPath(join(alias, "song.txt")))).toBe(pathKey(lockPath(join(real, "song.txt"))));
+  // A missing folder keeps its name below the nearest real folder, so the
+  // key does not change once an operation creates it.
+  const before = lockPath(join(alias, "none", "song.txt"));
+  expect(pathKey(before)).toBe(pathKey(join(realpathSync.native(dir), "Real", "none", "song.txt")));
+  await mkdir(join(real, "none"));
+  expect(pathKey(lockPath(join(alias, "none", "song.txt")))).toBe(pathKey(before));
 });

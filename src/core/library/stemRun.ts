@@ -3,7 +3,6 @@ import { join, resolve } from "node:path";
 import { Effect } from "effect";
 import { decodeSongBytes } from "../edit/songFile.ts";
 import { atomicWrite, serializeFile } from "../storage/atomicFile.ts";
-import { songLockPath } from "../storage/fsUtil.ts";
 import { safeSongFile } from "./inspect.ts";
 import {
   type ScannedSong,
@@ -407,9 +406,9 @@ const runGroup = async (
   }
   for (const song of open) {
     // Read, check and write as one step: a USDB apply or an editor save of
-    // the same txt goes through serializeFile too, keyed on the real folder
-    // (songLockPath), so a linked library path still shares their lock.
-    await serializeFile(await songLockPath(song.file), async () => {
+    // the same txt goes through serializeFile too, which keys on the real
+    // folder (lockPath), so a linked library path still shares their lock.
+    await serializeFile(song.file, async () => {
       const bytes = await readFile(song.file).catch(() => null);
       if (!bytes) {
         addFailure(state, song.file, "unreadable");

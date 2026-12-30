@@ -3,7 +3,8 @@
 // video gap repair, logs), so each answers "is it there", "which errno" and
 // "the same path" the same way.
 
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { lstat, readFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { codedError } from "../codedError.ts";
 
@@ -78,12 +79,28 @@ export const samePath = (a: string, b: string): boolean =>
   pathKey(a) === pathKey(b);
 
 /**
- * The path a song file writer locks (serializeFile): the real path of its
- * folder plus the file name, so a junction, a linked folder or another
- * spelling of the same folder shares one queue with every other writer.
- * Falls back to the path as given when the folder cannot be resolved.
+ * The path serializeFile queues a file under: the real path of its nearest
+ * existing folder plus the rest, so a junction, a subst drive, an 8.3 short
+ * name (C:\Users\RUNNER~1) or another spelling of the same folder shares one
+ * queue with every other writer, however each one named the file. The
+ * nearest existing folder (not just the parent) keeps the key stable while
+ * an operation creates the folder. Synchronous on purpose: the queue order
+ * is fixed when serializeFile is called. `realpathSync.native` because the
+ * plain variant keeps short names, unlike the async realpath every
+ * containment check uses.
  */
-export const songLockPath = async (file: string): Promise<string> => {
-  const dir = await realpath(dirname(file)).catch(() => null);
-  return dir ? join(dir, basename(file)) : file;
+export const lockPath = (file: string): string => {
+  const full = resolve(file);
+  const rest = [basename(full)];
+  let dir = dirname(full);
+  for (;;) {
+    try {
+      return join(realpathSync.native(dir), ...rest);
+    } catch {
+      const up = dirname(dir);
+      if (up === dir) return full;
+      rest.unshift(basename(dir));
+      dir = up;
+    }
+  }
 };
