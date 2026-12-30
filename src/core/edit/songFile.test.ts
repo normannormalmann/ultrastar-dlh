@@ -187,6 +187,8 @@ describe("mediaInside", () => {
     expect(mediaInside(dir, "audio.mp3")).toBe(join(dir, "audio.mp3"));
     expect(mediaInside(dir, "..\\..\\geheim.txt")).toBeNull();
     expect(mediaInside(dir, "../geheim.txt")).toBeNull();
+    // A backslash separates on every platform (song files come from Windows).
+    expect(mediaInside(dir, "Medien\\audio.mp3")).toBe(join(dir, "Medien", "audio.mp3"));
     // An absolute path in this platform's spelling - on Linux "C:\..." is
     // just an odd file name inside the folder.
     const absolut = process.platform === "win32" ? "C:\\Windows\\win.ini" : "/etc/passwd";

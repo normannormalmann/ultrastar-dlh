@@ -395,13 +395,16 @@ export const backupFileOf = (name: string): string => `${name}.bak`;
 
 /**
  * The header value comes from a downloaded file: "#MP3:..\..\x" must not
- * point the media protocol anywhere outside the song folder.
+ * point the media protocol anywhere outside the song folder. A backslash
+ * counts as a separator on every platform: song files are written on
+ * Windows, so "..\..\x" and "sub\x.mp3" mean the same on Linux and macOS
+ * (where they would otherwise be one odd file name).
  */
 export const mediaInside = (
   songDir: string,
   name: string | undefined,
 ): string | null => {
-  const trimmed = name?.trim();
+  const trimmed = name?.trim().replaceAll("\\", "/");
   if (!trimmed) return null;
   const target = resolve(songDir, trimmed);
   return isWithin(songDir, target, { strict: true }) ? target : null;
