@@ -16,7 +16,9 @@
 // video links, run and manual actions alike - at least REQUEST_INTERVAL_MS
 // between two request starts. HTTP 429/503 (by status, rateLimitOf) pauses
 // all of them for a minute, or as long as Retry-After asks, and doubles the
-// interval.
+// interval; every successful request halves it again, down to the base.
+// Run requests retry after the pause; interactive ones (search, preview)
+// fail at once, so the UI shows the error instead of hanging.
 
 import { randomUUID } from "node:crypto";
 import { readFile, realpath, rm } from "node:fs/promises";
@@ -85,7 +87,7 @@ const REQUEST_INTERVAL_MS = 1000;
 const RATE_LIMIT_PAUSE_MS = 60_000;
 /** A Retry-After longer than this is capped (a broken header must not stall the app). */
 const MAX_RETRY_AFTER_MS = 15 * 60_000;
-/** The interval doubles after every 429/503, up to this. */
+/** The interval doubles after every 429/503, up to this; each success halves it. */
 const MAX_INTERVAL_MS = 64_000;
 /** This many "song not found" in a row look like an expired login. */
 const NOT_FOUND_LIMIT = 5;
@@ -283,9 +285,15 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       });
     });
 
+  /**
+   * Runs `request` in its slot on the shared clock. A 429/503 sets the
+   * pause for everyone; with `retry` the same request goes out again after
+   * it, otherwise the error is rethrown.
+   */
   const throttled = async <T>(
     request: () => Promise<T>,
     signal?: AbortSignal,
+    retry = true,
   ): Promise<T> => {
     for (;;) {
       const mine = turn.then(async () => {
@@ -297,7 +305,9 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
       turn = mine.catch(() => {});
       await mine;
       try {
-        return await request();
+        const result = await request();
+        interval = Math.max(REQUEST_INTERVAL_MS, interval / 2);
+        return result;
       } catch (error) {
         // By HTTP status only (rateLimitOf); Retry-After, if sent, sets the pause.
         const limited = rateLimitOf(error);
@@ -308,6 +318,7 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
         );
         holdUntil = nowMs() + pauseMs;
         interval = Math.min(interval * 2, MAX_INTERVAL_MS);
+        if (!retry) throw error;
       }
     }
   };
@@ -1176,10 +1187,12 @@ export const createUsdbUpdates = (deps: UsdbUpdatesDeps) => {
      * Any other USDB request (search, the detail page of a preview) on the
      * same clock: browsing and a background run together stay within the
      * rate. The queue is first come, first served and the run has at most
-     * one request waiting, so a search waits at most one interval (longer
-     * only while USDB itself asked for a pause).
+     * one request waiting, so a search waits at most two intervals (the
+     * run's slot and its own; longer only while USDB asked for a pause).
+     * A 429/503 is not retried here: it sets the shared pause and rejects.
      */
-    request: <T>(send: () => Promise<T>): Promise<T> => throttled(send),
+    request: <T>(send: () => Promise<T>): Promise<T> =>
+      throttled(send, undefined, false),
     list,
     applied,
     detail,

@@ -195,22 +195,23 @@ describe("usdbUpdates run", () => {
   test("429 waits 60 s, doubles the interval and retries the same song", async () => {
     const a = await addSong(1);
     const b = await addSong(2);
-    let failed = false;
+    let failures = 0;
     const u = make([a, b], new Map([[1, remoteOf()], [2, remoteOf()]]), {
       fetchLyrics: async (apiId) => {
         fetches.push({ apiId, at: clock });
-        if (apiId === 1 && !failed) {
-          failed = true;
+        if (apiId === 1 && failures < 2) {
+          failures += 1;
           throw new UsdbHttpError("Lyrics request failed: 429 Too Many Requests", 429, null);
         }
         return remoteOf();
       },
     });
     await u.start({ scope: "all", autoApply: true });
-    expect(fetches.map((f) => f.apiId)).toEqual([1, 1, 2]);
+    expect(fetches.map((f) => f.apiId)).toEqual([1, 1, 1, 2]);
     expect(sleeps).toContain(60_000);
     expect(fetches[1]!.at - fetches[0]!.at).toBeGreaterThanOrEqual(60_000);
-    expect(fetches[2]!.at - fetches[1]!.at).toBeGreaterThanOrEqual(2000);
+    // Two 429s: 1 s -> 4 s; the successful retry halves it to 2 s.
+    expect(fetches[3]!.at - fetches[2]!.at).toBe(2000);
     expect((await resultOf(a))?.outcome).toBe("resolved");
   });
 
@@ -282,9 +283,40 @@ describe("usdbUpdates run", () => {
     const starts: number[] = [];
     await u.request(async () => starts.push(clock));
     await u.request(async () => starts.push(clock));
-    // The doubled interval after the 429 holds for a search as well.
-    expect(starts[0]! - lastRun).toBeGreaterThanOrEqual(2000);
-    expect(starts[1]! - starts[0]!).toBeGreaterThanOrEqual(2000);
+    expect(starts[0]! - lastRun).toBeGreaterThanOrEqual(1000);
+    // The run's successful retry relaxed the doubled interval again.
+    expect(starts[1]! - starts[0]!).toBe(1000);
+  });
+
+  test("an interactive request fails on 429 at once and sets the shared pause", async () => {
+    const u = make([], new Map());
+    let sends = 0;
+    const limited = new UsdbHttpError("Search failed: 429 Too Many Requests", 429, 120_000);
+    await expect(
+      u.request(async () => {
+        sends += 1;
+        throw limited;
+      }),
+    ).rejects.toBe(limited);
+    expect(sends).toBe(1);
+    const failedAt = clock;
+    let next = 0;
+    await u.request(async () => {
+      next = clock;
+    });
+    expect(next - failedAt).toBeGreaterThanOrEqual(120_000);
+  });
+
+  test("the doubled interval relaxes back to the base after successes", async () => {
+    const u = make([], new Map());
+    const busy = Object.assign(new Error("busy"), { status: 503 });
+    for (let i = 0; i < 3; i++)
+      await expect(u.request(async () => Promise.reject(busy))).rejects.toBe(busy);
+    // Three 503s: 1 s -> 8 s; every success halves it, down to 1 s.
+    const starts: number[] = [];
+    for (let i = 0; i < 5; i++) await u.request(async () => starts.push(clock));
+    const gaps = starts.slice(1).map((s, i) => s - starts[i]!);
+    expect(gaps).toEqual([4000, 2000, 1000, 1000]);
   });
 
   test("cancel keeps the position and a new start continues there", async () => {
