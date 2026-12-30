@@ -1,5 +1,6 @@
 // src/desktop/main/editor.test.ts
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -145,7 +146,8 @@ describe("open editor folders", () => {
     );
     await clearEditorOpen();
     await markEditorOpen([wurzel], join(bibliothek, "Abzweig"));
-    expect(isEditorOpen(draussen)).toBe(true);
+    // Recorded as the real folder (the temp dir may be an 8.3 short name).
+    expect(isEditorOpen(realpathSync.native(draussen))).toBe(true);
     expect(isEditorOpen(join(bibliothek, "Abzweig"))).toBe(true);
     await clearEditorOpen();
   });

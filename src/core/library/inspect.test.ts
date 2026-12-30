@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
+import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -297,7 +298,10 @@ test("folders and media whose names start with two dots are inside", async () =>
   const dir = join(one, "...And You Will Know Us");
   await writeSong(dir);
   await writeFile(join(dir, "...Intro.mp3"), "audio");
-  expect(await safeSongFile(dir, "...Intro.mp3")).toBe(join(dir, "...Intro.mp3"));
+  // safeSongFile returns the real path (the temp dir may be an 8.3 short name).
+  expect(await safeSongFile(dir, "...Intro.mp3")).toBe(
+    join(realpathSync.native(dir), "...Intro.mp3"),
+  );
   const report = await Effect.runPromise(
     inspectLibrary([one], [join(one, "...Gone")]),
   );

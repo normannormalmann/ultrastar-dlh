@@ -15,6 +15,7 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises";
+import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseLyrics } from "../api/usdb/lyrics.ts";
@@ -677,7 +678,8 @@ describe("recoverJournal", () => {
     await writeFile(journalFile, JSON.stringify([journalEntry({})]));
     const recovered = await recoverJournal(journalFile, [root]);
     expect(recovered.map((r) => r.outcome)).toEqual(["finished"]);
-    expect(recovered[0]?.root).toBe(root);
+    // Real paths come back (the temp dir may be an 8.3 short name).
+    expect(recovered[0]?.root).toBe(realpathSync.native(root));
     expect(recovered[0]?.writtenRevision).toBe(revisionOf("NEW TEXT"));
     expect((await readdir(songDir)).sort()).toEqual([
       "song.txt",

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +24,9 @@ test("isWithin counts the folder itself unless strict", () => {
 });
 
 test("locateSongDir finds the first root holding the real folder", async () => {
-  const base = await mkdtemp(join(tmpdir(), "locate-"));
+  // Real paths come back: build the expectations from the real temp dir
+  // (it may be an 8.3 short name such as C:\Users\RUNNER~1).
+  const base = realpathSync.native(await mkdtemp(join(tmpdir(), "locate-")));
   try {
     const a = join(base, "a");
     const b = join(base, "b");
