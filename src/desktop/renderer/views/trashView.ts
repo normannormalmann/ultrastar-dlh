@@ -50,6 +50,16 @@ export const rowsByRoot = (rows: readonly TrashRow[]): Map<string, TrashRow[]> =
   return groups;
 };
 
+/** The date of one operation; trash.json is a file, so it may be garbage. */
+export const trashDateText = (at: string, locale: string): string => {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString(locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+};
+
 const UNITS = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
 
 export const formatBytes = (bytes: number, locale: string): string => {

@@ -7,6 +7,7 @@ import {
   formatBytes,
   toggleAll,
   toTrashRows,
+  trashDateText,
   totalSize,
 } from "./trashView.ts";
 
@@ -69,4 +70,10 @@ test("codeText translates known restore codes and keeps the rest", () => {
   );
   expect(codeText(de, "toString")).toBe("toString");
   expect(codeText(de, "something odd")).toBe("something odd");
+});
+
+test("an invalid timestamp shows a dash, not 'Invalid Date'", () => {
+  expect(trashDateText("not a date", "de-DE")).toBe("—");
+  expect(trashDateText("", "en-GB")).toBe("—");
+  expect(trashDateText("2026-12-29T12:00:00Z", "de-DE")).toContain("2026");
 });

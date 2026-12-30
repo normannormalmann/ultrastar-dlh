@@ -15,6 +15,7 @@ import {
   toggleAll,
   totalSize,
   toTrashRows,
+  trashDateText,
   trashRowKey,
 } from "./trashView.ts";
 
@@ -90,12 +91,6 @@ export const TrashView: FC = () => {
     Object.hasOwn(s.reason, reason) ? s.reason[reason] : reason;
   const rootPath = (rootId: string): string =>
     roots.find((r) => r.id === rootId)?.path ?? rootId;
-  const dateText = (at: string): string =>
-    new Date(at).toLocaleString(t.locale, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-
   const act = async (
     action: (found: Map<string, string>) => Promise<void>,
   ): Promise<void> => {
@@ -308,7 +303,7 @@ export const TrashView: FC = () => {
                       {fileNames(row.op).join(", ")}
                     </td>
                     <td className="trash-nowrap">{size(row.size)}</td>
-                    <td className="trash-nowrap">{dateText(row.op.at)}</td>
+                    <td className="trash-nowrap">{trashDateText(row.op.at, t.locale)}</td>
                     <td>{reasonText(row.op.reason)}</td>
                     <td className="trash-files">{rootPath(row.rootId)}</td>
                     <td>
