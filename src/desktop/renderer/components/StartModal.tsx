@@ -42,7 +42,13 @@ export const StartModal: FC<{
 
   const welcome = screen.kind === "welcome";
   return (
-    <div className="modal-backdrop">
+    <div
+      className="modal-backdrop"
+      // A click beside the dialog would move the focus to the body: keep it.
+      onMouseDown={(e) => {
+        if (!dialogRef.current?.contains(e.target as Node)) e.preventDefault();
+      }}
+    >
       <div
         ref={dialogRef}
         className="modal start-modal"
