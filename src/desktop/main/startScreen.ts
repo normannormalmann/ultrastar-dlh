@@ -59,22 +59,39 @@ export const decideStartScreenSafely = (
 };
 
 /**
+ * The app's version, or null when there is none to go by: an unpackaged
+ * `electron out/main/index.js` reports Electron's own version (say
+ * 45.0.0), and storing that as seen would hide every what's new up to it.
+ * `electron-vite dev` runs `electron .` and reports package.json's version.
+ */
+export const realAppVersion = (input: {
+  isPackaged: boolean;
+  appVersion: string;
+  electronVersion: string | undefined;
+}): string | null =>
+  !input.isPackaged && input.appVersion === input.electronVersion
+    ? null
+    : input.appVersion;
+
+/**
  * The config after a start screen or the tour was closed (in any way).
  * Without a loaded config only the onboarding fields: saveConfig merges
  * with the file, so stored settings (say, after a passing read error at
- * start) are not overwritten with defaults.
+ * start) are not overwritten with defaults. Without a real app version
+ * (realAppVersion) no version is stored.
  */
 export const applyOnboardingSeen = (
   config: AppConfig | null,
   what: OnboardingStep,
-  appVersion: string,
+  appVersion: string | null,
 ): AppConfig => {
   const current = config ?? ({} as AppConfig);
+  const seen = appVersion === null ? {} : { lastSeenVersion: appVersion };
   switch (what) {
     case "welcome":
-      return { ...current, welcomePending: false, lastSeenVersion: appVersion };
+      return { ...current, welcomePending: false, ...seen };
     case "whatsNew":
-      return { ...current, lastSeenVersion: appVersion };
+      return { ...current, ...seen };
     case "tour":
       return { ...current, tourDone: true };
   }

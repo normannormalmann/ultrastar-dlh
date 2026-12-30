@@ -8,6 +8,7 @@ import {
   decideStartScreen,
   decideStartScreenSafely,
   profileExistedIn,
+  realAppVersion,
 } from "./startScreen.ts";
 
 const decide = (
@@ -144,6 +145,27 @@ test("tour seen sets tourDone and nothing else", () => {
     ...config,
     tourDone: true,
   });
+});
+
+test("an unpackaged run reporting Electron's version has no real app version", () => {
+  expect(
+    realAppVersion({ isPackaged: false, appVersion: "45.0.0", electronVersion: "45.0.0" }),
+  ).toBeNull();
+  expect(
+    realAppVersion({ isPackaged: false, appVersion: "1.10.0", electronVersion: "45.0.0" }),
+  ).toBe("1.10.0");
+  expect(
+    realAppVersion({ isPackaged: true, appVersion: "45.0.0", electronVersion: "45.0.0" }),
+  ).toBe("45.0.0");
+});
+
+test("without a real app version, closing a start screen stores no version", () => {
+  const config = { downloadDir: "D:/Songs", browser: "edge", welcomePending: true };
+  expect(applyOnboardingSeen(config, "welcome", null)).toEqual({
+    ...config,
+    welcomePending: false,
+  });
+  expect(applyOnboardingSeen(config, "whatsNew", null)).toEqual(config);
 });
 
 let dir = "";

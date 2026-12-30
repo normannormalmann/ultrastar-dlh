@@ -25,6 +25,7 @@ import { WHATS_NEW_VERSIONS } from "../shared/whatsNewVersions.ts";
 import {
   applyOnboardingSeen,
   decideStartScreenSafely,
+  realAppVersion,
   profileExistedIn,
 } from "./startScreen.ts";
 import {
@@ -556,7 +557,7 @@ class AppState {
     if (what !== "tour") this.startScreen = null;
     return this.#withConfigLock(async () => {
       this.config = await Effect.runPromise(
-        saveConfig(applyOnboardingSeen(this.config, what, app.getVersion())),
+        saveConfig(applyOnboardingSeen(this.config, what, appVersion())),
       );
       broadcast("event:config", this.config);
     });
@@ -669,17 +670,30 @@ export const loadStartConfig = async (): Promise<void> => {
     // Unsure: rather what's new than a welcome for an old user.
     .catch(() => true);
   state.config = await Effect.runPromise(loadConfig).catch(() => null);
-  state.startScreen = decideStartScreenSafely({
-    appVersion: app.getVersion(),
-    profileExisted,
-    config: state.config,
-    whatsNewVersions: WHATS_NEW_VERSIONS,
-  });
+  // No real version (a bare `electron out/main/index.js`): nothing to decide.
+  const version = appVersion();
+  state.startScreen =
+    version === null
+      ? null
+      : decideStartScreenSafely({
+          appVersion: version,
+          profileExisted,
+          config: state.config,
+          whatsNewVersions: WHATS_NEW_VERSIONS,
+        });
   if (state.startScreen?.kind === "welcome")
     await state.markWelcomePending().catch((error) =>
       console.error("Saving the pending welcome failed:", error),
     );
 };
+
+/** The app version for onboarding; null in a run without one (realAppVersion). */
+const appVersion = (): string | null =>
+  realAppVersion({
+    isPackaged: app.isPackaged,
+    appVersion: app.getVersion(),
+    electronVersion: process.versions.electron,
+  });
 
 /** On app start: session, queue, history, tool checks (config: loadStartConfig). */
 export const initializeState = async (): Promise<void> => {
