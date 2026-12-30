@@ -24,7 +24,7 @@ import { resolveDataFilePath } from "../../core/storage/paths.ts";
 import { WHATS_NEW_VERSIONS } from "../shared/whatsNewVersions.ts";
 import {
   applyOnboardingSeen,
-  decideStartScreen,
+  decideStartScreenSafely,
   profileExistedIn,
 } from "./startScreen.ts";
 import {
@@ -567,10 +567,8 @@ class AppState {
     return this.#withConfigLock(async () => {
       if (this.config?.welcomePending) return;
       this.config = await Effect.runPromise(
-        saveConfig({
-          ...(this.config ?? { downloadDir: "", browser: "edge" }),
-          welcomePending: true,
-        }),
+        // Without a loaded config only the flag: saveConfig merges with the file.
+        saveConfig({ ...(this.config ?? ({} as AppConfig)), welcomePending: true }),
       );
     });
   }
@@ -671,7 +669,7 @@ export const loadStartConfig = async (): Promise<void> => {
     // Unsure: rather what's new than a welcome for an old user.
     .catch(() => true);
   state.config = await Effect.runPromise(loadConfig).catch(() => null);
-  state.startScreen = decideStartScreen({
+  state.startScreen = decideStartScreenSafely({
     appVersion: app.getVersion(),
     profileExisted,
     config: state.config,

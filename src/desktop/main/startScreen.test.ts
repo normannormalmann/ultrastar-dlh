@@ -6,6 +6,7 @@ import {
   applyOnboardingSeen,
   compareVersions,
   decideStartScreen,
+  decideStartScreenSafely,
   profileExistedIn,
 } from "./startScreen.ts";
 
@@ -94,11 +95,35 @@ test("a prerelease suffix compares by its numbers", () => {
   expect(compareVersions("2.0.0", "1.99.99")).toBeGreaterThan(0);
 });
 
-test("welcome seen clears the pending flag and marks the version seen", () => {
-  expect(applyOnboardingSeen(null, "welcome", "1.10.0")).toMatchObject({
+test("a hand-edited lastSeenVersion that is no version counts as missing", () => {
+  for (const lastSeenVersion of [42, 1.9, "abc", "", null, {}] as unknown[])
+    expect(
+      decide({ config: { lastSeenVersion } as { lastSeenVersion?: string } }),
+    ).toEqual({ kind: "whatsNew", version: "1.10.0" });
+});
+
+test("a start decision that throws falls back to no start screen", () => {
+  const config = {
+    get lastSeenVersion(): string {
+      throw new Error("broken");
+    },
+  };
+  expect(
+    decideStartScreenSafely({
+      appVersion: "1.10.0",
+      profileExisted: true,
+      config,
+      whatsNewVersions: ["1.10.0"],
+    }),
+  ).toBeNull();
+});
+
+test("welcome seen without a loaded config writes only the onboarding fields", () => {
+  // saveConfig merges with the file: stored settings stay as they are.
+  expect(applyOnboardingSeen(null, "welcome", "1.10.0")).toEqual({
     welcomePending: false,
     lastSeenVersion: "1.10.0",
-  });
+  } as never);
 });
 
 test("whats new seen only marks the version seen", () => {

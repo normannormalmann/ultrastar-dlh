@@ -6,30 +6,21 @@ import type {
   OnboardingStep,
   StartScreen,
 } from "../shared/ipcContract.ts";
+import { compareVersions } from "../shared/whatsNewVersions.ts";
 
-/**
- * Compares major.minor.patch numerically ("1.9.0" < "1.10.0"). A suffix
- * such as "-beta.1" is ignored; a missing part counts as 0.
- */
-export const compareVersions = (a: string, b: string): number => {
-  const parts = (v: string) =>
-    (v.split("-")[0] ?? "")
-      .split(".")
-      .map((p) => Number.parseInt(p, 10) || 0);
-  const [pa, pb] = [parts(a), parts(b)];
-  for (let i = 0; i < 3; i++) {
-    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
-    if (diff !== 0) return diff;
-  }
-  return 0;
-};
+export { compareVersions };
+
+/** A major.minor.patch version, optionally with a suffix. */
+const isVersion = (value: unknown): value is string =>
+  typeof value === "string" && /^\d+\.\d+\.\d+/.test(value);
 
 /**
  * Fresh profile or a welcome still pending → welcome. Otherwise the newest
  * entry that is not newer than the app and newer than the last version seen
  * (none seen: older than everything) → that what's new. A patch release
  * without its own entry thus shows the minor's entry only to someone who
- * never saw it.
+ * never saw it. A lastSeenVersion that is no version (hand-edited
+ * config.json) counts as missing.
  */
 export const decideStartScreen = (input: {
   appVersion: string;
@@ -39,7 +30,8 @@ export const decideStartScreen = (input: {
 }): StartScreen => {
   const { appVersion, profileExisted, config, whatsNewVersions } = input;
   if (!profileExisted || config?.welcomePending) return { kind: "welcome" };
-  const lastSeen = config?.lastSeenVersion;
+  const stored: unknown = config?.lastSeenVersion;
+  const lastSeen = isVersion(stored) ? stored : undefined;
   const candidates = whatsNewVersions
     .filter(
       (v) =>
@@ -52,15 +44,32 @@ export const decideStartScreen = (input: {
 };
 
 /**
+ * decideStartScreen that never throws: it runs before the first window, and
+ * an exception there would keep the app from opening at all.
+ */
+export const decideStartScreenSafely = (
+  input: Parameters<typeof decideStartScreen>[0],
+): StartScreen => {
+  try {
+    return decideStartScreen(input);
+  } catch (error) {
+    console.error("Start screen decision failed:", error);
+    return null;
+  }
+};
+
+/**
  * The config after a start screen or the tour was closed (in any way).
- * Without a config yet, starts from the same defaults normalizeConfig does.
+ * Without a loaded config only the onboarding fields: saveConfig merges
+ * with the file, so stored settings (say, after a passing read error at
+ * start) are not overwritten with defaults.
  */
 export const applyOnboardingSeen = (
   config: AppConfig | null,
   what: OnboardingStep,
   appVersion: string,
 ): AppConfig => {
-  const current = config ?? { downloadDir: "", browser: "edge" };
+  const current = config ?? ({} as AppConfig);
   switch (what) {
     case "welcome":
       return { ...current, welcomePending: false, lastSeenVersion: appVersion };

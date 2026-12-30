@@ -624,3 +624,37 @@ test("settings:save cannot undo the onboarding fields", async () => {
   expect(stored.lastSeenVersion).toBe("0.0.0-test");
   expect(stored.tourDone).toBeUndefined();
 });
+
+test("existing profile updating to a version with an entry: what's new, no pending welcome", async () => {
+  const { loadStartConfig } = await import("./state.ts");
+  const { app } = await import("electron");
+  const original = app.getVersion;
+  app.getVersion = () => "1.10.0";
+  try {
+    await loadStartConfig();
+    expect(state.startScreen).toEqual({ kind: "whatsNew", version: "1.10.0" });
+    const stored = JSON.parse(await readFile(await dataFile("config.json"), "utf8"));
+    expect(stored.welcomePending).toBeUndefined();
+  } finally {
+    app.getVersion = original;
+    state.startScreen = null;
+  }
+});
+
+test("a malformed lastSeenVersion in config.json does not stop the start", async () => {
+  const { loadStartConfig } = await import("./state.ts");
+  const { app } = await import("electron");
+  const original = app.getVersion;
+  app.getVersion = () => "1.10.0";
+  await writeFile(
+    await dataFile("config.json"),
+    JSON.stringify({ downloadDir: root, browser: "edge", lastSeenVersion: 42 }),
+  );
+  try {
+    await loadStartConfig();
+    expect(state.startScreen).toEqual({ kind: "whatsNew", version: "1.10.0" });
+  } finally {
+    app.getVersion = original;
+    state.startScreen = null;
+  }
+});
