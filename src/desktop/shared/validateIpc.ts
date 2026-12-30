@@ -160,6 +160,9 @@ export const validateIpcPayload = (
       valid = nonEmptyList(value);
       break;
     // The root comes as an id; main maps it to an online root's path.
+    case "ui:language":
+      valid = nonEmpty(value);
+      break;
     case "trash:list":
       valid = object(value) && nonEmpty(value.rootId);
       break;

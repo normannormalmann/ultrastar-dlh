@@ -97,7 +97,7 @@ const createWindow = (): BrowserWindow => {
   win.webContents.on("will-prevent-unload", (event) => {
     const answer = dialog.showMessageBoxSync(
       win,
-      closeDialogOptions(state.config?.uiLanguage, app.getLocale()),
+      closeDialogOptions(state.uiLanguage(), app.getLocale()),
     );
     if (answer === 1) event.preventDefault();
     else quitting = false;

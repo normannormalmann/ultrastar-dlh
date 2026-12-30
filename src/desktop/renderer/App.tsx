@@ -58,6 +58,11 @@ export const App: FC = () => {
       setInitial(s);
     });
   }, []);
+  // Main's own dialogs follow the language shown, saved or not. Only once
+  // the config is in: the guess before it must not override the setting.
+  useEffect(() => {
+    if (initial) void window.ultrastar.setUiLanguage(sprache).catch(() => {});
+  }, [initial, sprache]);
 
   return (
     <SpracheProvider sprache={sprache}>

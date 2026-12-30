@@ -1022,6 +1022,9 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       await usdbStartup;
       return usdbUpdates().undo(key);
     },
+    "ui:language": async (language: string) => {
+      state.shownUiLanguage = typeof language === "string" ? language : null;
+    },
     "trash:list": async (request: { rootId: string }) =>
       trash.list(request.rootId),
     // Not before the journal recovery: it may still move files in or out.

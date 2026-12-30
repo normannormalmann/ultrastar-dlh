@@ -551,3 +551,16 @@ test("without any download folder the old default becomes the download root", as
   await state.normalizeConfig();
   expect(state.downloadRoot?.path).toBe(fallback);
 });
+
+test("main's dialogs follow the language the window shows, saved or not", async () => {
+  const saved = state.config;
+  try {
+    state.config = { ...(saved as AppConfig), uiLanguage: "de" };
+    expect(state.uiLanguage()).toBe("de");
+    await handlers["ui:language"]("en");
+    expect(state.uiLanguage()).toBe("en");
+  } finally {
+    state.config = saved;
+    state.shownUiLanguage = null;
+  }
+});

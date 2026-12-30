@@ -86,6 +86,11 @@ const recordedUsdbIds = async (
 class AppState {
   cookie = "";
   config: AppConfig | null = null;
+  /**
+   * The language the window shows now (ui:language). The settings picker
+   * applies a language before it is saved; null until the renderer said.
+   */
+  shownUiLanguage: string | null = null;
   status: AppStatus = {
     loggedIn: null,
     ytDlpAvailable: null,
@@ -99,6 +104,11 @@ class AppState {
 
   #queueSaveTimer: ReturnType<typeof setTimeout> | null = null;
   #index = new LibraryIndex([]);
+
+  /** The language for main's own dialogs: what the window shows, else the saved one. */
+  uiLanguage(): string | undefined {
+    return this.shownUiLanguage ?? this.config?.uiLanguage;
+  }
   /** False until a library load succeeded: the index then mirrors the file. */
   #indexLoaded = false;
   /** Runs that write downloaded.json themselves (import, repair, genres). */

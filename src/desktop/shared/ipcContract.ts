@@ -375,6 +375,7 @@ export const INVOKE_CHANNELS = [
   "trash:list",
   "trash:restore",
   "trash:delete",
+  "ui:language",
 ] as const;
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[number];
 
@@ -588,6 +589,11 @@ export type UltrastarApi = {
   usdbUpdatesKeepLocal: (keys: string[]) => Promise<UsdbBatchResult>;
   /** Undoes the last apply of one result key, or of every song. */
   usdbUpdatesUndo: (key: string | "all") => Promise<UsdbBatchResult>;
+  /**
+   * The language the window shows now, also before Settings are saved:
+   * main's own dialogs (the close question) follow it.
+   */
+  setUiLanguage: (language: string) => Promise<void>;
   /** One library root's trash. */
   trashList: (rootId: string) => Promise<TrashRootList[]>;
   /** Puts operations back, one result per op; never over existing files. */
