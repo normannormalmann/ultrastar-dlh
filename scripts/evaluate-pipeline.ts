@@ -27,7 +27,13 @@ import { runPipeline } from "../src/core/create/pipeline.ts";
 import { renderSongTxt } from "../src/core/create/writeSongTxt.ts";
 import { fetchSyncedLyrics } from "../src/core/create/lrclib.ts";
 
-type Eintrag = { artist: string; title: string; songDir: string };
+/** `language` overrides the manifest's for this song (a mixed corpus). */
+type Eintrag = {
+  artist: string;
+  title: string;
+  songDir: string;
+  language?: string;
+};
 
 /** Ein Lauf, so wie er in die JSON-Ausgabe geht. */
 type Zeile = {
@@ -271,7 +277,7 @@ const main = async (): Promise<void> => {
           runPipeline({
             audioPath: audio,
             lyricsPath: lyricsPfad,
-            language: sprache,
+            language: song.language ?? sprache,
             outPath: join(song.songDir, ".eval-song-data.json"),
             device: "auto",
             pythonBin,
