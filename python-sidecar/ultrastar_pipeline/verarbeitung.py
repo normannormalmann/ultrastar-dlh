@@ -120,6 +120,7 @@ def _stage_versions() -> dict[str, str]:
         # result must say what it was made with, not only what was changed.
         "silben": modellwahl.SILBEN,
         "pitch_rueckfall": modellwahl.PITCH_RUECKFALL,
+        "notenende": modellwahl.NOTENENDE,
     }
 
 

@@ -97,6 +97,11 @@ RUECKFALL_NACHBAR_SEC = 0.100
 GESCHAETZT_KONFIDENZ_MAX = 0.4
 GESCHAETZT_NACHBAR_KONFIDENZ_MAX = 0.2
 
+# USC_NOTENENDE=stimme: silence at the end of a note is cut from this length
+# on, and a cut note keeps at least the minimum.
+ENDE_STILLE_AB_SEC = 0.080
+ENDE_MINDEST_SEC = 0.060
+
 _EPS = 1e-9
 
 
@@ -106,6 +111,7 @@ def pruefe_schalter() -> None:
     for name, wert, bekannt in (
         ("USC_SILBEN", modellwahl.SILBEN, modellwahl.SILBEN_WERTE),
         ("USC_PITCH_RUECKFALL", modellwahl.PITCH_RUECKFALL, modellwahl.AN_AUS_WERTE),
+        ("USC_NOTENENDE", modellwahl.NOTENENDE, modellwahl.NOTENENDE_WERTE),
     ):
         if wert not in bekannt:
             raise ValueError(
@@ -130,9 +136,20 @@ class _Verlauf:
 
     def __init__(self, pitch: list[PitchPoint]) -> None:
         punkte = sorted((p for p in pitch if math.isfinite(p.time)), key=lambda p: p.time)
+        self.zeiten = [p.time for p in punkte]
         stimme = [p for p in punkte if _hat_ton(p)]
         self.stimmzeiten = [p.time for p in stimme]
         self.stimm_midi = [p.midi for p in stimme]
+        abstaende = [b - a for a, b in zip(self.zeiten, self.zeiten[1:]) if b > a]
+        # Distance between two frames; None if the track is too short to say.
+        self.hop = median(abstaende) if abstaende else None
+
+    def letzte_stimme(self, von: float, bis: float) -> float | None:
+        """Time of the last voiced frame in [von, bis)."""
+        i = bisect_left(self.stimmzeiten, bis) - 1
+        if i < 0 or self.stimmzeiten[i] < von:
+            return None
+        return self.stimmzeiten[i]
 
 
 def silbenanfaenge_ctc(
@@ -174,6 +191,17 @@ def silbenanfaenge_ctc(
     return anfaenge
 
 
+def _laenge(dauer: float, bis_stimme: float | None, bps: float) -> int:
+    """Length of a note in ticks. `bis_stimme` is the duration up to where
+    USC_NOTENENDE cut it (None: not cut). Rounding to ticks must not take a
+    cut note below ENDE_MINDEST_SEC, nor make it longer than uncut."""
+    voll = max(1, int(round(dauer * bps)))
+    if bis_stimme is None:
+        return voll
+    mindestens = math.ceil(ENDE_MINDEST_SEC * bps - _EPS)
+    return min(voll, max(1, int(round(bis_stimme * bps)), mindestens))
+
+
 def _silbenfenster(
     wort: AlignedWord, silben: list[str], tick: float
 ) -> list[tuple[float, float, float]]:
@@ -192,6 +220,19 @@ def _silbenfenster(
         von = wort.start + i * pro_silbe
         fenster.append((von, von + pro_silbe, pro_silbe))
     return fenster
+
+
+def ende_an_stimme(verlauf: _Verlauf, von: float, bis: float, tick: float) -> float:
+    """USC_NOTENENDE=stimme: the end of a note, cut back to one frame after
+    its last voiced frame if more than ENDE_STILLE_AB_SEC of the note follow
+    that frame. Never later than `bis`, never leaving less than
+    ENDE_MINDEST_SEC or a tick; unchanged for a note without a voiced frame."""
+    letzte = verlauf.letzte_stimme(von, bis)
+    if letzte is None or verlauf.hop is None:
+        return bis
+    if bis - letzte <= ENDE_STILLE_AB_SEC + _EPS:
+        return bis
+    return min(bis, von + max(letzte + verlauf.hop - von, ENDE_MINDEST_SEC, tick))
 
 
 def geschaetzte_tonhoehe(
@@ -268,7 +309,8 @@ def build_notes(
     bps = _beats_pro_sekunde(bpm, beats_per_bpm_unit)
     tick = 1.0 / bps
     rueckfall = modellwahl.PITCH_RUECKFALL == "1"
-    verlauf = _Verlauf(pitch) if rueckfall else None
+    ende_stimme = modellwahl.NOTENENDE == "stimme"
+    verlauf = _Verlauf(pitch) if rueckfall or ende_stimme else None
 
     gap_sekunden = words[0].start
     gap_ms = int(round(gap_sekunden * 1000))
@@ -314,6 +356,11 @@ def build_notes(
             # Wort) — die Serialisierung schreibt die Silbe nur noch verbatim.
             ist_letzte_silbe = i == len(silben) - 1
 
+            # USC_NOTENENDE: only the length of the note follows the cut. Its
+            # pitch is still read up to the syllable's end: the part cut off
+            # has no voiced frame, so the result is the same.
+            gekuerzt = ende_an_stimme(verlauf, silbe_von, silbe_bis, tick) if ende_stimme else silbe_bis
+            bis_stimme = gekuerzt - silbe_von if gekuerzt < silbe_bis else None
             von, bis, dauer = silbe_von, silbe_bis, silbe_dauer
             text = f"{silbe} " if ist_letzte_silbe else silbe
             measured_pitch = _mittlere_tonhoehe(pitch, von, bis)
@@ -333,7 +380,7 @@ def build_notes(
             noten.append(
                 Note(
                     beat=int(round((von - gap_sekunden) * bps)),
-                    length=max(1, int(round(dauer * bps))),
+                    length=_laenge(dauer, bis_stimme, bps),
                     # Numeric placeholder only; missing pitches export as unscored freestyle.
                     pitch=measured_pitch if measured_pitch is not None else 0,
                     syllable=text,

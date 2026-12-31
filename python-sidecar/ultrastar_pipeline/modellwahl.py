@@ -51,3 +51,8 @@ SILBEN_WERTE = ("gleich", "ctc")
 # evidence (pitch_status "estimated") instead of becoming a freestyle note.
 PITCH_RUECKFALL = os.environ.get("USC_PITCH_RUECKFALL", "0")
 AN_AUS_WERTE = ("0", "1")
+
+# Where a note ends. "wort": where the aligner ends the syllable. "stimme":
+# cut back to where the voice stops, if that is clearly earlier.
+NOTENENDE = os.environ.get("USC_NOTENENDE", "wort")
+NOTENENDE_WERTE = ("wort", "stimme")

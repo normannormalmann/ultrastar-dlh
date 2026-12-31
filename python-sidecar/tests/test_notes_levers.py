@@ -62,6 +62,7 @@ def schalter(monkeypatch, **werte):
 def test_every_lever_is_off_by_default():
     assert modellwahl.SILBEN == "gleich"
     assert modellwahl.PITCH_RUECKFALL == "0"
+    assert modellwahl.NOTENENDE == "wort"
 
 
 def _build_notes_vor_den_schaltern(words, pitch, bpm, language):
@@ -126,7 +127,7 @@ def test_the_default_reproduces_the_builder_from_before_the_levers():
 
 @pytest.mark.parametrize(
     "name,wert",
-    [("SILBEN", "ctx"), ("PITCH_RUECKFALL", "ja")],
+    [("SILBEN", "ctx"), ("PITCH_RUECKFALL", "ja"), ("NOTENENDE", "stimmen")],
 )
 def test_an_unknown_lever_value_fails_instead_of_running_the_default(monkeypatch, name, wert):
     schalter(monkeypatch, **{name: wert})
@@ -305,4 +306,69 @@ def test_an_estimated_note_stays_flagged(monkeypatch):
         assert 0 < noten[0].confidence < grenze
         assert noten[0].confidence <= konfidenz_wort
         assert noten[0].timing_confidence == konfidenz_wort
+
+
+# --- USC_NOTENENDE ----------------------------------------------------------
+
+
+def test_a_note_ends_where_the_voice_stops(monkeypatch):
+    pitch = spur((1.0, 1.4, 60))            # last voiced frame at 1.39
+    ohne, *_ = build_notes([w("ah", 1.0, 2.0)], pitch, BPM, "de")
+    schalter(monkeypatch, NOTENENDE="stimme")
+    mit, *_ = build_notes([w("ah", 1.0, 2.0)], pitch, BPM, "de")
+    assert ohne[0].length == round(1.0 * BPS)
+    # One hop after the last voiced frame: 1.40.
+    assert mit[0].length == round(0.40 * BPS)
+    assert (mit[0].beat, mit[0].pitch, mit[0].confidence, mit[0].pitch_status) == (
+        ohne[0].beat, ohne[0].pitch, ohne[0].confidence, ohne[0].pitch_status)
+
+
+def test_up_to_80_ms_of_silence_at_the_end_are_left_alone(monkeypatch):
+    schalter(monkeypatch, NOTENENDE="stimme")
+    # Last voiced frame at 1.92: 80 ms before the end, not more.
+    noten, *_ = build_notes([w("ah", 1.0, 2.0)], spur((1.0, 1.925, 60)), BPM, "de")
+    assert noten[0].length == round(1.0 * BPS)
+    # At 1.91 it is 90 ms: cut.
+    noten, *_ = build_notes([w("ah", 1.0, 2.0)], spur((1.0, 1.915, 60)), BPM, "de")
+    assert noten[0].length == round(0.92 * BPS)
+
+
+def test_a_cut_note_keeps_60_ms(monkeypatch):
+    schalter(monkeypatch, NOTENENDE="stimme")
+    noten, *_ = build_notes([w("ah", 1.0, 2.0)], spur((1.0, 1.015, 60)), BPM, "de")
+    # 60 ms are 7.68 ticks: rounded up, not to the nearest.
+    assert noten[0].length == 8 and noten[0].length * TICK >= notes.ENDE_MINDEST_SEC
+    # A note that was shorter than that to begin with is not made longer.
+    kurz, *_ = build_notes([w("ah", 1.0, 1.05)], spur((1.0, 1.015, 60)), BPM, "de")
+    assert kurz[0].length == round(0.05 * BPS)
+
+
+def test_a_note_without_any_voiced_frame_keeps_its_end(monkeypatch):
+    schalter(monkeypatch, NOTENENDE="stimme")
+    noten, *_ = build_notes([w("ah", 1.0, 2.0)], spur((3.0, 4.0, 60)), BPM, "de")
+    assert noten[0].length == round(1.0 * BPS) and noten[0].pitch_status == "missing"
+
+
+def test_cutting_never_extends_a_note_and_never_moves_an_onset(monkeypatch):
+    zufall = random.Random(11)
+    words, t = [], 0.5
+    for _ in range(80):
+        dauer = zufall.uniform(0.03, 0.8)
+        words.append(w(zufall.choice(["Hallo", "ich", "Banane"]), t, t + dauer))
+        t += dauer + zufall.choice([0.0, 0.05, 0.4])
+    pitch = [PitchPoint(i * 0.016, 60.0, zufall.random() < 0.5, 0.9, "x") for i in range(int(t / 0.016) + 5)]
+    ohne, umbrueche, gap, zuordnung = build_notes(words, pitch, BPM, "de")
+    schalter(monkeypatch, NOTENENDE="stimme")
+    mit, umbrueche_mit, gap_mit, zuordnung_mit = build_notes(words, pitch, BPM, "de")
+    assert (gap_mit, zuordnung_mit) == (gap, zuordnung)
+    assert len(mit) == len(ohne)
+    kuerzer = 0
+    for a, b in zip(ohne, mit):
+        assert b.length <= a.length and b.length >= 1
+        assert (b.beat, b.pitch, b.syllable, b.confidence, b.pitch_status) == (
+            a.beat, a.pitch, a.syllable, a.confidence, a.pitch_status)
+        kuerzer += b.length < a.length
+        if b.length < a.length:
+            assert b.length * TICK >= notes.ENDE_MINDEST_SEC - 1e-9
+    assert kuerzer > 0
 
