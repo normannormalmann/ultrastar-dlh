@@ -229,6 +229,7 @@ def test_model_load_failure_is_reported_with_its_cause(tmp_path, monkeypatch, ca
 # Key in meta.stageVersions, constant in modellwahl, default, a set value.
 SCHALTER = [
     ("silben", "SILBEN", "gleich", "ctc"),
+    ("pitch_rueckfall", "PITCH_RUECKFALL", "0", "1"),
 ]
 
 
@@ -278,6 +279,34 @@ def _lauf_mit_stubs(tmp_path, monkeypatch, verlauf, getrennt: list | None = None
     code = verarbeite_auftrag(Auftrag(language="de", out=out, audio=audio, lyrics_file=lyrics,
                                       bpm=120.0, device="cpu", work_dir=tmp_path / "cache"))
     return code, json.loads(out.read_text(encoding="utf8")) if out.is_file() else None
+
+
+def test_estimated_pitches_are_counted_apart_from_missing_ones(tmp_path, monkeypatch):
+    from ultrastar_pipeline import modellwahl
+    from ultrastar_pipeline.notes import PitchPoint
+
+    # "ah": weak evidence only. "oh": nothing at all.
+    verlauf = [PitchPoint(i / 100, 62.0 if 100 <= i < 150 else 0.0, False,
+                          0.7 if 100 <= i < 150 else 0.1, "x") for i in range(300)]
+    monkeypatch.setattr(modellwahl, "PITCH_RUECKFALL", "1")
+    code, daten = _lauf_mit_stubs(tmp_path, monkeypatch, verlauf)
+    assert code == 0
+    assert [n["pitchStatus"] for n in daten["notes"]] == ["estimated", "missing"]
+    assert daten["notes"][0]["pitch"] == 2 and 0 < daten["notes"][0]["confidence"] < 0.5
+    assert daten["meta"]["stageVersions"]["pitch_rueckfall"] == "1"
+    warnungen = daten["meta"]["warnings"]
+    assert any(w.startswith("1 von 2 Noten mit geschätzter Tonhöhe") for w in warnungen)
+    assert any(w.startswith("1 von 2 Noten ohne gemessene Tonhöhe") for w in warnungen)
+
+
+def test_without_the_fallback_nothing_is_estimated(tmp_path, monkeypatch):
+    from ultrastar_pipeline.notes import PitchPoint
+
+    verlauf = [PitchPoint(i / 100, 62.0, False, 0.7, "x") for i in range(300)]
+    code, daten = _lauf_mit_stubs(tmp_path, monkeypatch, verlauf)
+    assert code == 0
+    assert [n["pitchStatus"] for n in daten["notes"]] == ["missing", "missing"]
+    assert not any("geschätzter" in w for w in daten["meta"]["warnings"])
 
 
 def test_a_mistyped_lever_fails_before_any_model_runs(tmp_path, monkeypatch, capsys):

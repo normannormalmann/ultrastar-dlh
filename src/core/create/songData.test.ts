@@ -1,6 +1,12 @@
 // src/core/create/songData.test.ts
 import { describe, expect, it } from "bun:test";
-import { parseSongData, SCHEMA_VERSION } from "./songData.ts";
+import { buildSyncHints, UNSURE_BELOW } from "../edit/syncHints.ts";
+import {
+  ESTIMATED_PITCH_MAX_CONFIDENCE,
+  parseSongData,
+  SCHEMA_VERSION,
+} from "./songData.ts";
+import { renderSongTxt } from "./writeSongTxt.ts";
 
 const gueltig = {
   schemaVersion: 2,
@@ -44,6 +50,76 @@ describe("parseSongData", () => {
       }),
     ).toThrow();
   });
+  it("accepts an estimated pitch, written as a normal note that stays flagged", () => {
+    const d = parseSongData({
+      ...gueltig,
+      notes: [
+        // Whatever confidence the file claims: an estimate is capped.
+        {
+          beat: 0,
+          length: 4,
+          pitch: 5,
+          syllable: "Hal",
+          confidence: 0.95,
+          pitchStatus: "estimated",
+          timingConfidence: 0.9,
+        },
+        {
+          beat: 4,
+          length: 4,
+          pitch: 7,
+          syllable: "lo ",
+          confidence: 0.2,
+          pitchStatus: "estimated",
+        },
+        {
+          beat: 8,
+          length: 4,
+          pitch: 3,
+          syllable: "du ",
+          pitchStatus: "estimated",
+        },
+        {
+          beat: 12,
+          length: 4,
+          pitch: 0,
+          syllable: "da ",
+          pitchStatus: "missing",
+        },
+      ],
+      lineBreaks: [],
+    });
+    expect(d.notes.map((n) => n.pitchStatus)).toEqual([
+      "estimated",
+      "estimated",
+      "estimated",
+      "missing",
+    ]);
+    expect(d.notes.map((n) => n.confidence)).toEqual([
+      ESTIMATED_PITCH_MAX_CONFIDENCE,
+      0.2,
+      0,
+      0,
+    ]);
+    expect(d.notes[0]?.timingConfidence).toBe(0.9);
+    expect(ESTIMATED_PITCH_MAX_CONFIDENCE).toBeLessThan(UNSURE_BELOW);
+
+    // Scored with its pitch - only the missing one is freestyle.
+    const txt = renderSongTxt(d, { artist: "a", title: "t", mp3: "a.mp3" });
+    expect(txt.split("\n").filter((z) => /^[:F] /.test(z))).toEqual([
+      ": 0 4 5 Hal",
+      ": 4 4 7 lo ",
+      ": 8 4 3 du ",
+      "F 12 4 0 da ",
+    ]);
+
+    // The editor marks the estimates as weak, apart from the missing pitch.
+    expect(buildSyncHints(d)).toEqual([
+      { fromBeat: 0, toBeat: 12, kind: "low" },
+      { fromBeat: 12, toBeat: 16, kind: "pitchAndTiming" },
+    ]);
+  });
+
   it("nimmt gueltige Daten an", () => {
     const d = parseSongData(gueltig);
     expect(d.bpm).toBe(294.5);

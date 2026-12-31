@@ -119,6 +119,7 @@ def _stage_versions() -> dict[str, str]:
         # The recognition levers. Always present, also at their defaults: a
         # result must say what it was made with, not only what was changed.
         "silben": modellwahl.SILBEN,
+        "pitch_rueckfall": modellwahl.PITCH_RUECKFALL,
     }
 
 
@@ -294,6 +295,12 @@ def verarbeite_auftrag(auftrag: Auftrag) -> int:
         musical_bpm = bpm
         bpm = export_bpm(musical_bpm)
         noten, umbrueche, gap, wort_zu_note = build_notes(woerter, verlauf, bpm, auftrag.language)
+        estimated_pitch = sum(n.pitch_status == "estimated" for n in noten)
+        if estimated_pitch:
+            warnungen.append(
+                f"{estimated_pitch} von {len(noten)} Noten mit geschätzter Tonhöhe "
+                "(schwache Messung): als normale Noten gespeichert und zur Prüfung markiert."
+            )
         missing_pitch = sum(n.pitch_status == "missing" for n in noten)
         if missing_pitch:
             warnungen.append(

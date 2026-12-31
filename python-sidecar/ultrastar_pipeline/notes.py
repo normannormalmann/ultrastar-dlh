@@ -5,6 +5,7 @@ Sync-Qualitaet entschieden, und genau deshalb muss dieses Modul in
 Millisekunden testbar bleiben — sonst laeuft bei jeder Justierung Demucs.
 """
 
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, replace
 import math
 from statistics import median
@@ -81,6 +82,21 @@ def export_bpm(musical_bpm: float) -> float:
 
 # --- Recognition levers (modellwahl): all off by default -------------------
 
+# USC_PITCH_RUECKFALL: a frame the tracker did not call voiced still counts
+# as weak evidence from this confidence on (SwiftF0 calls a frame voiced only
+# near 0.9; unvoiced frames have a median around 0.57).
+RUECKFALL_KONFIDENZ_AB = 0.5
+# ... and voiced frames this close to the note may lend it their pitch.
+RUECKFALL_NACHBAR_SEC = 0.100
+# Confidence of an estimated note, at most. Both stay below contract.
+# KONFIDENZ_SCHWELLE (0.5) and UNSICHER_AB (0.6, UNSURE_BELOW in
+# syncHints.ts): the editor marks the note, unsureRatio counts it, and a song
+# of estimated notes is still reported as lowConfidence. Above 0, which
+# means "nothing measured". A pitch borrowed from next to the note is worth
+# less than weak evidence inside it.
+GESCHAETZT_KONFIDENZ_MAX = 0.4
+GESCHAETZT_NACHBAR_KONFIDENZ_MAX = 0.2
+
 _EPS = 1e-9
 
 
@@ -89,6 +105,7 @@ def pruefe_schalter() -> None:
     variable must not run the default and report it under the wrong name."""
     for name, wert, bekannt in (
         ("USC_SILBEN", modellwahl.SILBEN, modellwahl.SILBEN_WERTE),
+        ("USC_PITCH_RUECKFALL", modellwahl.PITCH_RUECKFALL, modellwahl.AN_AUS_WERTE),
     ):
         if wert not in bekannt:
             raise ValueError(
@@ -99,6 +116,23 @@ def pruefe_schalter() -> None:
 
 def _beats_pro_sekunde(bpm: float, beats_per_bpm_unit: int) -> float:
     return bpm * beats_per_bpm_unit / 60.0
+
+
+def _hat_ton(p: PitchPoint) -> bool:
+    """A frame that counts as sung pitch - the same condition under which
+    _mittlere_tonhoehe uses it."""
+    return p.voiced and math.isfinite(p.midi) and p.midi > 0
+
+
+class _Verlauf:
+    """The pitch track as the levers need it: in time order and searchable.
+    Built only when a lever is on; the default path never touches it."""
+
+    def __init__(self, pitch: list[PitchPoint]) -> None:
+        punkte = sorted((p for p in pitch if math.isfinite(p.time)), key=lambda p: p.time)
+        stimme = [p for p in punkte if _hat_ton(p)]
+        self.stimmzeiten = [p.time for p in stimme]
+        self.stimm_midi = [p.midi for p in stimme]
 
 
 def silbenanfaenge_ctc(
@@ -160,6 +194,37 @@ def _silbenfenster(
     return fenster
 
 
+def geschaetzte_tonhoehe(
+    pitch: list[PitchPoint], verlauf: _Verlauf, von: float, bis: float
+) -> tuple[int, float] | None:
+    """USC_PITCH_RUECKFALL: pitch and confidence ceiling for a note whose
+    window has no voiced frame. First the frames inside the window that the
+    tracker was not sure enough about to call voiced; failing that, the
+    voiced frames just before or after it. None if there is neither."""
+    schwach = [
+        p
+        for p in pitch
+        if von <= p.time < bis
+        and math.isfinite(p.midi)
+        and p.midi > 0
+        and p.confidence is not None
+        and math.isfinite(p.confidence)
+        and RUECKFALL_KONFIDENZ_AB <= p.confidence <= 1
+    ]
+    if schwach:
+        return (
+            int(round(median(p.midi for p in schwach))) - MIDI_NULLAGE,
+            min(GESCHAETZT_KONFIDENZ_MAX, median(p.confidence for p in schwach)),
+        )
+    zeiten = verlauf.stimmzeiten
+    davor = range(bisect_left(zeiten, von - RUECKFALL_NACHBAR_SEC - _EPS), bisect_left(zeiten, von))
+    danach = range(bisect_left(zeiten, bis), bisect_right(zeiten, bis + RUECKFALL_NACHBAR_SEC + _EPS))
+    nachbarn = [verlauf.stimm_midi[i] for i in (*davor, *danach)]
+    if nachbarn:
+        return int(round(median(nachbarn))) - MIDI_NULLAGE, GESCHAETZT_NACHBAR_KONFIDENZ_MAX
+    return None
+
+
 def _mittlere_tonhoehe(
     pitch: list[PitchPoint], von: float, bis: float
 ) -> int | None:
@@ -202,6 +267,8 @@ def build_notes(
             raise NoteTimingError(f"Ungültiger Zeitbereich bei Wort {i + 1}. Bitte Text und Audiofassung prüfen.")
     bps = _beats_pro_sekunde(bpm, beats_per_bpm_unit)
     tick = 1.0 / bps
+    rueckfall = modellwahl.PITCH_RUECKFALL == "1"
+    verlauf = _Verlauf(pitch) if rueckfall else None
 
     gap_sekunden = words[0].start
     gap_ms = int(round(gap_sekunden * 1000))
@@ -254,6 +321,14 @@ def build_notes(
                             and p.confidence is not None and math.isfinite(p.confidence)
                             and 0 <= p.confidence <= 1 and math.isfinite(p.midi) and p.midi > 0]
             confidence = min(wort.confidence, median(pitch_scores)) if pitch_scores else wort.confidence
+            status = "measured" if measured_pitch is not None else "missing"
+            if measured_pitch is None:
+                confidence = 0.0
+                geschaetzt = geschaetzte_tonhoehe(pitch, verlauf, von, bis) if rueckfall else None
+                if geschaetzt is not None:
+                    measured_pitch, obergrenze = geschaetzt
+                    confidence = min(wort.confidence, obergrenze)
+                    status = "estimated"
             onsets.append(von)
             noten.append(
                 Note(
@@ -262,8 +337,8 @@ def build_notes(
                     # Numeric placeholder only; missing pitches export as unscored freestyle.
                     pitch=measured_pitch if measured_pitch is not None else 0,
                     syllable=text,
-                    confidence=confidence if measured_pitch is not None else 0.0,
-                    pitch_status="measured" if measured_pitch is not None else "missing",
+                    confidence=confidence,
+                    pitch_status=status,
                     timing_confidence=wort.confidence,
                 )
             )

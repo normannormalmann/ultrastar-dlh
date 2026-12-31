@@ -61,6 +61,7 @@ def schalter(monkeypatch, **werte):
 
 def test_every_lever_is_off_by_default():
     assert modellwahl.SILBEN == "gleich"
+    assert modellwahl.PITCH_RUECKFALL == "0"
 
 
 def _build_notes_vor_den_schaltern(words, pitch, bpm, language):
@@ -125,7 +126,7 @@ def test_the_default_reproduces_the_builder_from_before_the_levers():
 
 @pytest.mark.parametrize(
     "name,wert",
-    [("SILBEN", "ctx")],
+    [("SILBEN", "ctx"), ("PITCH_RUECKFALL", "ja")],
 )
 def test_an_unknown_lever_value_fails_instead_of_running_the_default(monkeypatch, name, wert):
     schalter(monkeypatch, **{name: wert})
@@ -235,4 +236,73 @@ def test_ctc_onsets_are_strictly_increasing_and_begin_at_the_word(monkeypatch):
         assert all(b - a >= TICK - 1e-9 for a, b in zip(grenzen, grenzen[1:]))
         noten, *_ = build_notes([wort], spur((0, 6, 60)), BPM, "de")
         assert all(a.beat + a.length <= b.beat for a, b in zip(noten, noten[1:]))
+
+
+# --- USC_PITCH_RUECKFALL ----------------------------------------------------
+
+
+def test_weak_frames_inside_the_note_give_an_estimated_pitch(monkeypatch):
+    # The tracker heard 62 but was not sure enough to call it voiced.
+    pitch = spur((1.0, 1.5, 62, 0.6, False))
+    ohne, *_ = build_notes([w("ah", 1.0, 1.5)], pitch, BPM, "de")
+    assert ohne[0].pitch_status == "missing" and ohne[0].pitch == 0 and ohne[0].confidence == 0
+
+    schalter(monkeypatch, PITCH_RUECKFALL="1")
+    mit, *_ = build_notes([w("ah", 1.0, 1.5)], pitch, BPM, "de")
+    assert mit[0].pitch_status == "estimated"
+    assert mit[0].pitch == 2
+    assert mit[0].confidence == notes.GESCHAETZT_KONFIDENZ_MAX
+    assert (mit[0].beat, mit[0].length, mit[0].syllable) == (ohne[0].beat, ohne[0].length, ohne[0].syllable)
+
+
+def test_frames_below_the_weak_threshold_are_no_evidence(monkeypatch):
+    schalter(monkeypatch, PITCH_RUECKFALL="1")
+    noten, *_ = build_notes([w("ah", 1.0, 1.5)], spur((1.0, 1.5, 62, 0.49, False)), BPM, "de")
+    assert noten[0].pitch_status == "missing" and noten[0].pitch == 0 and noten[0].confidence == 0
+
+
+@pytest.mark.parametrize("nachbar", [(0.93, 1.0), (1.5, 1.58)])
+def test_voiced_frames_next_to_the_note_lend_their_pitch(monkeypatch, nachbar):
+    schalter(monkeypatch, PITCH_RUECKFALL="1")
+    noten, *_ = build_notes([w("ah", 1.0, 1.5)], spur((*nachbar, 65)), BPM, "de")
+    assert noten[0].pitch_status == "estimated"
+    assert noten[0].pitch == 5
+    assert noten[0].confidence == notes.GESCHAETZT_NACHBAR_KONFIDENZ_MAX
+
+
+def test_weak_frames_inside_win_over_voiced_neighbours(monkeypatch):
+    schalter(monkeypatch, PITCH_RUECKFALL="1")
+    pitch = spur((0.9, 1.0, 70), (1.0, 1.5, 62, 0.7, False))
+    noten, *_ = build_notes([w("ah", 1.0, 1.5)], pitch, BPM, "de")
+    assert noten[0].pitch == 2
+
+
+@pytest.mark.parametrize("nachbar", [(0.5, 0.89), (1.62, 2.0)])
+def test_a_voice_further_away_than_100_ms_is_not_borrowed(monkeypatch, nachbar):
+    schalter(monkeypatch, PITCH_RUECKFALL="1")
+    noten, *_ = build_notes([w("ah", 1.0, 1.5)], spur((*nachbar, 65)), BPM, "de")
+    assert noten[0].pitch_status == "missing" and noten[0].confidence == 0
+
+
+def test_a_measured_note_is_untouched_by_the_fallback(monkeypatch):
+    pitch = spur((1.0, 1.5, 62), (1.5, 1.6, 70))
+    ohne = build_notes([w("ah", 1.0, 1.5)], pitch, BPM, "de")
+    schalter(monkeypatch, PITCH_RUECKFALL="1")
+    assert build_notes([w("ah", 1.0, 1.5)], pitch, BPM, "de") == ohne
+
+
+def test_an_estimated_note_stays_flagged(monkeypatch):
+    """Whatever the evidence, the confidence stays under both thresholds the
+    result is judged by, and is never above the timing confidence."""
+    schalter(monkeypatch, PITCH_RUECKFALL="1")
+    grenze = min(contract.UNSICHER_AB, contract.KONFIDENZ_SCHWELLE)
+    for konfidenz_wort, konfidenz_frames in [(0.99, 0.89), (0.99, 0.5), (0.05, 0.89)]:
+        noten, *_ = build_notes(
+            [w("ah", 1.0, 1.5, conf=konfidenz_wort)],
+            spur((1.0, 1.5, 62, konfidenz_frames, False)), BPM, "de",
+        )
+        assert noten[0].pitch_status == "estimated"
+        assert 0 < noten[0].confidence < grenze
+        assert noten[0].confidence <= konfidenz_wort
+        assert noten[0].timing_confidence == konfidenz_wort
 

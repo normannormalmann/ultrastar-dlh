@@ -46,3 +46,8 @@ ONSET_KORREKTUR_MS = int(os.environ.get("USC_ONSET_KORREKTUR_MS", "0"))
 # and a default entry must not be read as "no character times measured".
 SILBEN = os.environ.get("USC_SILBEN", "gleich")
 SILBEN_WERTE = ("gleich", "ctc")
+
+# "1": a note without a voiced pitch frame gets its pitch from weaker
+# evidence (pitch_status "estimated") instead of becoming a freestyle note.
+PITCH_RUECKFALL = os.environ.get("USC_PITCH_RUECKFALL", "0")
+AN_AUS_WERTE = ("0", "1")
