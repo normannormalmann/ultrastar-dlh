@@ -7,6 +7,7 @@ import {
   newsVersionFor,
 } from "../shared/whatsNewVersions.ts";
 import DownloadBar from "./components/DownloadBar.tsx";
+import LibraryFolderModal from "./components/LibraryFolderModal.tsx";
 import StartModal, {
   type StartModalScreen,
 } from "./components/StartModal.tsx";
@@ -134,6 +135,8 @@ const Shell: FC<{
   const [startModal, setStartModal] = useState(() =>
     startModalFor(initial.startScreen),
   );
+  // Comes before the welcome: nothing else is usable without a song folder.
+  const [folderChoice, setFolderChoice] = useState(initial.folderChoice);
   const [tour, setTour] = useState<RunningTour | null>(null);
   // The view the user was on before a tour drove the sidebar; restored after.
   const viewBeforeTour = useRef<ViewId>("search");
@@ -162,7 +165,8 @@ const Shell: FC<{
       key: el?.getAttribute("data-return-focus") ?? null,
     };
   };
-  const overlayOpen = startModal !== null || tour !== null;
+  const overlayOpen =
+    folderChoice !== null || startModal !== null || tour !== null;
   const wasOpen = useRef(overlayOpen);
   useEffect(() => {
     if (overlayOpen) {
@@ -225,7 +229,7 @@ const Shell: FC<{
             focus, keys or clicks. display: contents keeps the shell's grid. */}
         <div
           className="app-content"
-          inert={startModal !== null || tour !== null}
+          inert={overlayOpen}
         >
           <Sidebar
             active={view}
@@ -291,7 +295,15 @@ const Shell: FC<{
             />
           )}
         </div>
-        {startModal && !tour && (
+        {folderChoice && (
+          <LibraryFolderModal
+            // A second folder to move gets a dialog of its own.
+            key={folderChoice.current ?? "first"}
+            choice={folderChoice}
+            onDone={setFolderChoice}
+          />
+        )}
+        {!folderChoice && startModal && !tour && (
           <StartModal
             screen={startModal}
             canTour={

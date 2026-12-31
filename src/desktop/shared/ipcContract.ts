@@ -127,7 +127,19 @@ export type InitialState = {
   update: UpdateState;
   /** What greets the user at start; null once closed. */
   startScreen: StartScreen;
+  /** A song folder the user has to choose before anything else; else null. */
+  folderChoice: FolderChoice;
 };
+
+/**
+ * Why a folder has to be chosen: a fresh profile, or a library folder that
+ * lies in the app's install folder (`current`), which an update replaces.
+ */
+export type FolderChoice = {
+  reason: "firstStart" | "insideInstall";
+  suggested: string;
+  current: string | null;
+} | null;
 
 /** The screen shown at start: decided by main, before the first window. */
 export type StartScreen =
@@ -393,6 +405,7 @@ export const INVOKE_CHANNELS = [
   "trash:delete",
   "ui:language",
   "onboarding:seen",
+  "library:confirmFolder",
 ] as const;
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[number];
 
@@ -613,6 +626,13 @@ export type UltrastarApi = {
   setUiLanguage: (language: string) => Promise<void>;
   /** Stores that a start screen or the tour was closed (in any way). */
   onboardingSeen: (what: OnboardingStep) => Promise<void>;
+  /**
+   * Answers a pending folderChoice: `path` is its suggestion or a folder
+   * picked with chooseDirectory. Songs of a folder that has to move are
+   * moved there. Resolves to what is still to choose (another folder in
+   * the install folder), usually null.
+   */
+  libraryConfirmFolder: (path: string) => Promise<FolderChoice>;
   /** One library root's trash. */
   trashList: (rootId: string) => Promise<TrashRootList[]>;
   /** Puts operations back, one result per op; never over existing files. */

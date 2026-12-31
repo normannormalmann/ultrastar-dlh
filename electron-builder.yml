@@ -40,6 +40,8 @@ win:
   icon: resources/icon.ico
 nsis:
   oneClick: true
+  # Keeps <install folder>\songs alive across an update (see the file).
+  include: resources/installer.nsh
   deleteAppDataOnUninstall: false
 linux:
   artifactName: UltraStar-DLH-${version}.${ext}

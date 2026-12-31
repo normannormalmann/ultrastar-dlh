@@ -21,6 +21,11 @@ export type AppConfig = {
   lastSeenVersion?: string;
   /** The welcome was decided but not closed yet: show it again at start. */
   welcomePending?: boolean;
+  /**
+   * The user has not confirmed where the songs go yet (set for a fresh
+   * profile): the desktop app asks before anything else.
+   */
+  libraryChoicePending?: boolean;
   /** The guided tour was finished or skipped once. Informational only. */
   tourDone?: boolean;
 };
