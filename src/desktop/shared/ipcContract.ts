@@ -19,6 +19,7 @@ import type {
   ImportProgress as ArchiveImportProgress,
 } from "../../core/download/importArchive.ts";
 import type { EnrichResult as GenreEnrichResult } from "../../core/download/enrichGenres.ts";
+import type { QualityProgress } from "../../core/library/usdbQuality.ts";
 import type { GenreProviderId } from "../../core/api/genres/provider.ts";
 import type { AppConfig } from "../../core/storage/config.ts";
 import type { DownloadedEntry } from "../../core/storage/downloaded.ts";
@@ -377,6 +378,8 @@ export const INVOKE_CHANNELS = [
   "shell:openFolder",
   "genres:enrich",
   "genres:cancel",
+  "usdbQuality:refresh",
+  "usdbQuality:cancel",
   "update:check",
   "update:download",
   "update:install",
@@ -444,6 +447,7 @@ export const EVENT_CHANNELS = [
   "event:creations",
   "event:error",
   "event:genreEnrichProgress",
+  "event:usdbQualityProgress",
   "event:update",
   "event:vocalAnalysis",
   "event:stemsProgress",
@@ -490,6 +494,8 @@ export type EventPayloads = {
     total: number;
     enriched: number;
   } | null;
+  /** null once the refresh has ended (finished, cancelled or failed). */
+  "event:usdbQualityProgress": QualityProgress | null;
   "event:update": UpdateState;
   /** null once the run has ended (finished, cancelled or refused). */
   "event:stemsProgress": StemProgress | null;
@@ -502,6 +508,20 @@ export type EventPayloads = {
   "event:usdbUpdatesChanged": null;
   /** The app trash of some library root changed; the renderer asks again. */
   "event:trashChanged": null;
+};
+
+/**
+ * What usdbQuality:refresh did. A cancelled run still stores what it read;
+ * `songcheckComplete` false means no song was marked "not songchecked".
+ */
+export type UsdbQualityResult = {
+  /** Library entries whose quality fields were written. */
+  updated: number;
+  /** USDB list pages read. */
+  pages: number;
+  songcheckComplete: boolean;
+  ratingsComplete: boolean;
+  cancelled: boolean;
 };
 
 /** What usdbUpdates:start takes. */
@@ -713,6 +733,9 @@ export type UltrastarApi = {
   coversClearCache: () => Promise<{ deletedFiles: number }>;
   openFolder: (path: string) => Promise<void>;
   genresEnrich: () => Promise<GenreEnrichResult>;
+  /** Reads USDB's rating, views, golden notes and songcheck for the library. */
+  usdbQualityRefresh: () => Promise<UsdbQualityResult>;
+  usdbQualityCancel: () => Promise<void>;
   /** Asks the release feed; the answer also arrives on event:update. */
   updateCheck: () => Promise<UpdateState>;
   /** Downloads the pending update. No-op unless one was found. */

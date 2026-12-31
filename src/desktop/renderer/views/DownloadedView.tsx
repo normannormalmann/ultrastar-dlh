@@ -1,8 +1,10 @@
 import {
+  BadgeCheck,
   FolderOpen,
   FolderSearch,
   Pencil,
   RefreshCw,
+  Sparkles,
   Tags,
 } from "lucide-react";
 import type { FC } from "react";
@@ -25,6 +27,7 @@ import {
   ScanProgress,
   useLibraryLoading,
 } from "../components/LibraryProgress.tsx";
+import UsdbQualityRefresh from "../components/UsdbQualityRefresh.tsx";
 import { thrownErrorText } from "../errorText.ts";
 import { useOpenEditor } from "../components/editor/openEditor.ts";
 import { type Katalog, useT } from "../i18n/index.tsx";
@@ -35,6 +38,8 @@ import {
 } from "./libraryView.ts";
 
 const PAGE_SIZE = 500;
+/** The choices of the minimum-rating filter, in stars. */
+const MIN_RATINGS = [3, 4, 4.5] as const;
 
 const importMessage = (t: Katalog, r: ArchiveImportResult): string => {
   const parts = [t.downloaded.imported(r.imported)];
@@ -62,6 +67,45 @@ const SongRow = memo(({ entry: e }: { entry: ResolvedEntry }) => {
       <td>
         {e.title}
         {e.offline && <span className="offline-tag">{t.library.offline}</span>}
+      </td>
+      <td className="muted usdb-quality-cell">
+        <span
+          className="row-inline"
+          style={{ gap: 6 }}
+          title={
+            e.views !== undefined
+              ? t.downloaded.viewsTitle(e.views.toLocaleString(t.locale))
+              : undefined
+          }
+        >
+          {e.rating !== undefined && (
+            <span className="usdb-rating">
+              ★ {e.rating.toLocaleString(t.locale)}
+            </span>
+          )}
+          {e.songcheck === true && (
+            <span
+              className="usdb-mark usdb-songcheck"
+              role="img"
+              aria-label={t.downloaded.songcheckMark}
+              title={t.downloaded.songcheckMark}
+              style={{ color: "var(--green)", display: "inline-flex" }}
+            >
+              <BadgeCheck size={14} aria-hidden />
+            </span>
+          )}
+          {e.goldenNotes === true && (
+            <span
+              className="usdb-mark usdb-golden"
+              role="img"
+              aria-label={t.downloaded.goldenMark}
+              title={t.downloaded.goldenMark}
+              style={{ color: "var(--yellow)", display: "inline-flex" }}
+            >
+              <Sparkles size={14} aria-hidden />
+            </span>
+          )}
+        </span>
       </td>
       <td className="muted">{e.downloadedAt.slice(0, 10)}</td>
       <td className="row" style={{ gap: 6 }}>
@@ -107,6 +151,9 @@ export const DownloadedView: FC<{ entries: ResolvedEntry[] }> = ({
   const [yearFrom, setYearFrom] = useState("");
   const [yearTo, setYearTo] = useState("");
   const [sortBy, setSortBy] = useState<SortKey>("newest");
+  const [songcheckOnly, setSongcheckOnly] = useState(false);
+  const [goldenOnly, setGoldenOnly] = useState(false);
+  const [minRating, setMinRating] = useState(0);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const [importing, setImporting] = useState(false);
@@ -124,7 +171,17 @@ export const DownloadedView: FC<{ entries: ResolvedEntry[] }> = ({
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional reset on every criteria change
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [filter, langFilter, genreFilter, yearFrom, yearTo, sortBy]);
+  }, [
+    filter,
+    langFilter,
+    genreFilter,
+    yearFrom,
+    yearTo,
+    sortBy,
+    songcheckOnly,
+    goldenOnly,
+    minRating,
+  ]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -191,6 +248,9 @@ export const DownloadedView: FC<{ entries: ResolvedEntry[] }> = ({
           yearFrom,
           yearTo,
           sortBy,
+          songcheckOnly,
+          goldenOnly,
+          minRating,
           unknownLabel: t.downloaded.unknown,
         },
         collator,
@@ -203,11 +263,27 @@ export const DownloadedView: FC<{ entries: ResolvedEntry[] }> = ({
       yearFrom,
       yearTo,
       sortBy,
+      songcheckOnly,
+      goldenOnly,
+      minRating,
       t.downloaded.unknown,
       collator,
     ],
   );
   const { languages: languageOptions, genres: genreOptions } = facets;
+  // ISO timestamps order correctly as plain strings.
+  const qualityAt = useMemo(
+    () =>
+      entries.reduce<string | null>(
+        (latest, e) =>
+          e.usdbQualityAt !== undefined &&
+          (latest === null || e.usdbQualityAt > latest)
+            ? e.usdbQualityAt
+            : latest,
+        null,
+      ),
+    [entries],
+  );
 
   return (
     <div>
@@ -275,6 +351,8 @@ export const DownloadedView: FC<{ entries: ResolvedEntry[] }> = ({
           <option value="artist">{t.downloaded.sortArtist}</option>
           <option value="title">{t.downloaded.sortTitle}</option>
           <option value="year">{t.downloaded.sortYear}</option>
+          <option value="rating">{t.downloaded.sortRating}</option>
+          <option value="views">{t.downloaded.sortViews}</option>
         </select>
         {importButton}
         <button
@@ -303,7 +381,46 @@ export const DownloadedView: FC<{ entries: ResolvedEntry[] }> = ({
           {enriching ? t.downloaded.enriching : t.downloaded.enrichGenres}
         </button>
       </div>
-      {(langFilter || genreFilter || yearFrom || yearTo || filter) && (
+      <div className="row" style={{ marginBottom: 10 }}>
+        <select
+          className="input"
+          aria-label={t.downloaded.ratingAny}
+          value={minRating}
+          onChange={(e) => setMinRating(Number(e.target.value))}
+        >
+          <option value={0}>{t.downloaded.ratingAny}</option>
+          {MIN_RATINGS.map((stars) => (
+            <option key={stars} value={stars}>
+              {t.downloaded.ratingMin(stars.toLocaleString(t.locale))}
+            </option>
+          ))}
+        </select>
+        <label className="row-inline muted" style={{ gap: 6 }}>
+          <input
+            type="checkbox"
+            checked={songcheckOnly}
+            onChange={(e) => setSongcheckOnly(e.target.checked)}
+          />
+          {t.search.onlySongcheck}
+        </label>
+        <label className="row-inline muted" style={{ gap: 6 }}>
+          <input
+            type="checkbox"
+            checked={goldenOnly}
+            onChange={(e) => setGoldenOnly(e.target.checked)}
+          />
+          {t.search.onlyGolden}
+        </label>
+      </div>
+      <UsdbQualityRefresh lastAt={qualityAt} />
+      {(langFilter ||
+        genreFilter ||
+        yearFrom ||
+        yearTo ||
+        filter ||
+        songcheckOnly ||
+        goldenOnly ||
+        minRating > 0) && (
         <p className="muted">{t.downloaded.hits(zahl(rows.length))}</p>
       )}
       {importError && <div className="error-banner">{importError}</div>}
@@ -345,6 +462,7 @@ export const DownloadedView: FC<{ entries: ResolvedEntry[] }> = ({
                 <th style={{ width: 36 }} />
                 <th>{t.downloaded.colArtist}</th>
                 <th>{t.downloaded.colTitle}</th>
+                <th>{t.downloaded.colRating}</th>
                 <th>{t.downloaded.colDate}</th>
                 <th style={{ width: 210 }} />
               </tr>

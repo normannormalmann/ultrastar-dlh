@@ -285,6 +285,87 @@ describe("buildLibraryView", () => {
       expect(median).toBeLessThan(150);
     }
   });
+
+  describe("USDB quality", () => {
+    const rated = [
+      entry({ title: "three", rating: 3, views: 900 }),
+      entry({ title: "none" }),
+      entry({ title: "five", rating: 5, views: 10, songcheck: true }),
+      entry({
+        title: "four-half",
+        rating: 4.5,
+        views: 50,
+        goldenNotes: true,
+        songcheck: false,
+      }),
+      entry({ title: "four-half-seen", rating: 4.5, views: 700 }),
+      entry({ title: "views-only", views: 20, goldenNotes: false }),
+    ];
+    const titles = (over: Partial<LibraryQuery>): string[] =>
+      buildLibraryView(prepareEntries(rated), query(over), collator).rows.map(
+        (e) => e.title,
+      );
+
+    test("sorts by rating, highest first, unrated last, ties by views", () => {
+      expect(titles({ sortBy: "rating" })).toEqual([
+        "five",
+        "four-half-seen",
+        "four-half",
+        "three",
+        "views-only",
+        "none",
+      ]);
+    });
+
+    test("sorts by views, most first, entries without views last", () => {
+      expect(titles({ sortBy: "views" })).toEqual([
+        "three",
+        "four-half-seen",
+        "four-half",
+        "views-only",
+        "five",
+        "none",
+      ]);
+    });
+
+    test("without a quality filter every entry stays", () => {
+      expect(titles({})).toHaveLength(rated.length);
+      expect(
+        titles({ songcheckOnly: false, goldenOnly: false, minRating: 0 }),
+      ).toHaveLength(rated.length);
+    });
+
+    test("songcheck only keeps the checked songs, not unknown or false", () => {
+      expect(titles({ songcheckOnly: true })).toEqual(["five"]);
+    });
+
+    test("golden notes only keeps the songs known to have them", () => {
+      expect(titles({ goldenOnly: true })).toEqual(["four-half"]);
+    });
+
+    test("a minimum rating hides lower and unrated songs", () => {
+      expect(titles({ minRating: 4, sortBy: "rating" })).toEqual([
+        "five",
+        "four-half-seen",
+        "four-half",
+      ]);
+      expect(titles({ minRating: 3 })).toHaveLength(4);
+    });
+
+    test("quality filters combine and narrow the facets", () => {
+      const view = buildLibraryView(
+        prepareEntries([
+          entry({ language: "German", rating: 5, songcheck: true }),
+          entry({ language: "English", rating: 2, songcheck: true }),
+          entry({ language: "French" }),
+        ]),
+        query({ songcheckOnly: true, minRating: 4 }),
+        collator,
+      );
+      expect(view.rows).toHaveLength(1);
+      expect(view.facets.languages).toEqual([["German", 1]]);
+    });
+  });
 });
 
 describe("applyDelta", () => {

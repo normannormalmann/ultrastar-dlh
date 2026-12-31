@@ -193,6 +193,30 @@ export const de = {
     sortArtist: "Interpret A–Z",
     sortTitle: "Titel A–Z",
     sortYear: "Jahr aufsteigend",
+    sortRating: "Beste Bewertung",
+    sortViews: "Meiste Aufrufe",
+    ratingAny: "Bewertung: alle",
+    ratingMin: (stars: string) => `ab ★ ${stars}`,
+    colRating: "USDB",
+    songcheckMark: "Songcheck: vom USDB-Team geprüft",
+    goldenMark: "Mit Golden Notes",
+    viewsTitle: (views: string) => `${views} Aufrufe auf USDB`,
+    qualityRefresh: "USDB-Qualitätsdaten aktualisieren",
+    qualityRefreshing: "Lese USDB-Listen…",
+    qualityHint:
+      "USDB-Qualitätsdaten: Bewertung, Aufrufe, Golden Notes und Songcheck für alle Songs aus den USDB-Listen lesen (einige Minuten).",
+    qualityLast: (date: string) => ` Zuletzt aktualisiert: ${date}.`,
+    qualitySongcheckList: (done: string, total: string) =>
+      `Lese Songcheck-Liste… (Seite ${done}/${total})`,
+    qualityRatingList: (done: string, total: string) =>
+      `Lese Bewertungen… (Seite ${done}/${total})`,
+    qualitySaving: "Speichere USDB-Qualitätsdaten…",
+    qualityPaused: (minutes: number) =>
+      ` · USDB bittet um eine Pause, weiter in etwa ${minutes} min`,
+    qualityResult: (updated: string, pages: string) =>
+      `USDB-Qualitätsdaten für ${updated} Songs gespeichert (${pages} Seiten gelesen)`,
+    qualitySongcheckOpen:
+      " · Songcheck-Liste unvollständig: kein Song wurde als „nicht geprüft“ markiert",
     refreshLabel: "Liste aktualisieren",
     refreshTitle: "Liste aktualisieren (prüft den Ordner-Bestand neu)",
     refreshing: "Aktualisiere…",
@@ -1205,6 +1229,10 @@ export const de = {
       genreEnrichRunning: "Die Genre-Anreicherung läuft bereits.",
       genreEnrichBusy:
         "Anreicherung nicht möglich, während Downloads, Import oder Reparatur laufen.",
+      usdbQualityRunning:
+        "Die USDB-Qualitätsdaten werden gerade aktualisiert. Bitte danach erneut versuchen.",
+      usdbQualityBusy:
+        "Aktualisieren nicht möglich, während Downloads, Import, Genre-Anreicherung oder das Laden der Bibliothek laufen.",
       lastfmKeyMissing:
         "Last.fm benötigt einen API-Key (Einstellungen → Genre-Quelle).",
       envSetupRunning: "Eine Einrichtung läuft bereits.",

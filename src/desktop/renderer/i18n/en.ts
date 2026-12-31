@@ -170,6 +170,30 @@ export const en: Katalog = {
     sortArtist: "Artist A–Z",
     sortTitle: "Title A–Z",
     sortYear: "Year ascending",
+    sortRating: "Best rating",
+    sortViews: "Most views",
+    ratingAny: "Rating: any",
+    ratingMin: (stars: string) => `★ ${stars} and up`,
+    colRating: "USDB",
+    songcheckMark: "Songcheck: checked by the USDB team",
+    goldenMark: "Has golden notes",
+    viewsTitle: (views: string) => `${views} views on USDB`,
+    qualityRefresh: "Refresh USDB quality data",
+    qualityRefreshing: "Reading USDB lists…",
+    qualityHint:
+      "USDB quality data: reads rating, views, golden notes and songcheck for all songs from the USDB lists (a few minutes).",
+    qualityLast: (date: string) => ` Last refreshed: ${date}.`,
+    qualitySongcheckList: (done: string, total: string) =>
+      `Reading the songcheck list… (page ${done}/${total})`,
+    qualityRatingList: (done: string, total: string) =>
+      `Reading ratings… (page ${done}/${total})`,
+    qualitySaving: "Saving USDB quality data…",
+    qualityPaused: (minutes: number) =>
+      ` · USDB asked for a pause, continuing in about ${minutes} min`,
+    qualityResult: (updated: string, pages: string) =>
+      `USDB quality data saved for ${updated} songs (${pages} pages read)`,
+    qualitySongcheckOpen:
+      " · songcheck list incomplete: no song was marked as “not checked”",
     refreshLabel: "Refresh list",
     refreshTitle: "Refresh list (re-checks what is on disk)",
     refreshing: "Refreshing…",
@@ -1162,6 +1186,10 @@ export const en: Katalog = {
       genreEnrichRunning: "Genre enrichment is already running.",
       genreEnrichBusy:
         "Enrichment is not possible while downloads, an import or a repair are running.",
+      usdbQualityRunning:
+        "The USDB quality data is being refreshed. Please try again afterwards.",
+      usdbQualityBusy:
+        "Refreshing is not possible while downloads, an import, genre enrichment or the library load are running.",
       lastfmKeyMissing:
         "Last.fm needs an API key (Settings → Genre source).",
       envSetupRunning: "A setup is already running.",
