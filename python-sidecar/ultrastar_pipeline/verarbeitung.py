@@ -25,7 +25,7 @@ from .contract import baue_song_data
 from .notes import build_notes, export_bpm, NoteTimingError, STAGE_VERSION as NOTES_STAGE_VERSION
 from .pitch import STAGE_VERSION as PITCH_STAGE_VERSION, track_pitch
 from .progress import emit_error, emit_progress
-from .errors import AudioDecodeError
+from .errors import AudioDecodeError, ModelLoadFailed
 from .separate import STAGE_VERSION as SEPARATE_STAGE_VERSION, separate_stems
 from .syllables import has_dictionary
 from .tempo import korrigiere_tempo
@@ -296,6 +296,9 @@ def verarbeite_auftrag(auftrag: Auftrag) -> int:
         return 1
     except LanguageUnsupported as exc:
         emit_error("language_unsupported", language=exc.language, stufe=exc.stufe)
+        return 1
+    except ModelLoadFailed as exc:
+        emit_error("model_load_failed", stufe=exc.stufe, detail=exc.detail)
         return 1
     except (AlignmentFailed, NoteTimingError) as exc:
         emit_error("alignment_failed", detail=str(exc))

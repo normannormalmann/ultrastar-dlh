@@ -7,7 +7,7 @@ import pytest
 
 import ultrastar_pipeline.__main__ as haupt
 from ultrastar_pipeline import syllables as silben_modul
-from ultrastar_pipeline.progress import PROGRESS_PREFIX
+from ultrastar_pipeline.progress import ERROR_PREFIX, PROGRESS_PREFIX
 
 
 def _stub_module(name: str, **attrs) -> types.ModuleType:
@@ -96,14 +96,83 @@ def test_preload_fehlende_sprache_meldet_language_unsupported(tmp_path, monkeypa
     _installiere_modell_stubs(monkeypatch, geladen)
 
     def kein_align(**k):
-        raise RuntimeError("kein Alignment-Modell")
+        raise ValueError(f"No default align-model for language: {k['language_code']}")
 
     sys.modules["ultrastar_pipeline.modelBackend"].load_align_model = kein_align
 
     rc = haupt.main(["--preload", "--language", "xx", "--device", "cpu",
                      "--out", str(tmp_path / "p.json")])
     assert rc == 1
-    assert "language_unsupported" in capsys.readouterr().out
+    assert _fehler(capsys) == {"kind": "language_unsupported", "language": "xx", "stufe": "align"}
+
+
+def _fehler(capsys) -> dict:
+    """The single @@ERROR line of a run, parsed."""
+    zeilen = [z for z in capsys.readouterr().out.splitlines() if z.startswith(ERROR_PREFIX)]
+    assert len(zeilen) == 1
+    return json.loads(zeilen[0][len(ERROR_PREFIX):])
+
+
+def test_preload_unreachable_model_host_reports_model_load_failed(tmp_path, monkeypatch, capsys):
+    """thirdParty/alignment.py hides every HuggingFace failure behind a
+    "could not be found" ValueError; the real cause must survive."""
+    geladen: list[str] = []
+    _installiere_modell_stubs(monkeypatch, geladen)
+
+    def kein_netz(**k):
+        try:
+            raise ConnectionError("HTTPSConnectionPool(host='huggingface.co', port=443): Read timed out.")
+        except Exception:
+            raise ValueError(
+                'The chosen align_model "x/y" could not be found in huggingface '
+                "(https://huggingface.co/models) or torchaudio"
+            )
+
+    sys.modules["ultrastar_pipeline.modelBackend"].load_align_model = kein_netz
+
+    rc = haupt.main(["--preload", "--language", "de", "--device", "cpu",
+                     "--out", str(tmp_path / "p.json")])
+    assert rc == 1
+    fehler = _fehler(capsys)
+    assert fehler["kind"] == "model_load_failed"
+    assert fehler["stufe"] == "align"
+    assert "could not be found in huggingface" in fehler["detail"]
+    assert "ConnectionError" in fehler["detail"]
+    assert "timed out" in fehler["detail"]
+    assert not (tmp_path / "p.json").exists()
+
+
+def test_preload_missing_dll_reports_model_load_failed(tmp_path, monkeypatch, capsys):
+    geladen: list[str] = []
+    _installiere_modell_stubs(monkeypatch, geladen)
+
+    def keine_dll(*a, **k):
+        raise OSError("DLL load failed while importing _ext: Das angegebene Modul wurde nicht gefunden.")
+
+    sys.modules["ultrastar_pipeline.modelBackend"].load_model = keine_dll
+
+    rc = haupt.main(["--preload", "--language", "de", "--device", "cpu",
+                     "--out", str(tmp_path / "p.json")])
+    assert rc == 1
+    fehler = _fehler(capsys)
+    assert fehler["kind"] == "model_load_failed"
+    assert fehler["stufe"] == "transcribe"
+    assert "OSError: DLL load failed while importing _ext" in fehler["detail"]
+
+
+def test_preload_out_of_memory_stays_a_device_error(tmp_path, monkeypatch, capsys):
+    geladen: list[str] = []
+    _installiere_modell_stubs(monkeypatch, geladen)
+
+    def voll(*a, **k):
+        raise RuntimeError("CUDA out of memory")
+
+    sys.modules["ultrastar_pipeline.modelBackend"].load_model = voll
+
+    rc = haupt.main(["--preload", "--language", "de", "--device", "cpu",
+                     "--out", str(tmp_path / "p.json")])
+    assert rc == 1
+    assert _fehler(capsys)["kind"] == "device_error"
 
 
 def test_ohne_preload_bleiben_audio_und_lyrics_pflicht(tmp_path, capsys):

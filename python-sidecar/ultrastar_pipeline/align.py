@@ -18,7 +18,7 @@ from . import modelle, modellwahl, separate
 from .anchors import GemessenesWort, QUELLE_INTERPOLIERT, QUELLE_REALIGN, normalisiere
 from .alignmentTiming import select_anchors, validate_window
 from .cache import atomic_write_bytes, stage_path
-from .errors import LanguageUnsupported
+from .errors import LanguageUnsupported, ladefehler
 from .notes import AlignedWord
 from .numerals import erweitere_zahlwort
 from .progress import emit_progress
@@ -499,7 +499,7 @@ def align(
             # GPU-Speicher voll ist keine Sprachfrage - der generische
             # Handler in __main__ gibt dafuer den richtigen Rat.
             raise
-        raise LanguageUnsupported(language) from exc  # kein Alignment-Modell fuer diese Sprache
+        raise ladefehler(exc, language, "align") from exc
 
     audio = backend.load_audio(str(vocals))
     audio_dauer = float(len(audio)) / 16000.0

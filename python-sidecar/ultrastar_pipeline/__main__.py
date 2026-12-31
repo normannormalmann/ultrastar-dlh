@@ -18,6 +18,7 @@ from pathlib import Path
 
 from . import preload as preload_modul
 from .align import LanguageUnsupported
+from .errors import ModelLoadFailed
 from .progress import emit_error
 from .verarbeitung import (
     Auftrag,
@@ -77,6 +78,9 @@ def main(argv: list[str] | None = None) -> int:
             preload_modul.preload(args.language, device, args.out)
         except LanguageUnsupported as exc:
             emit_error("language_unsupported", language=exc.language, stufe=exc.stufe)
+            return 1
+        except ModelLoadFailed as exc:
+            emit_error("model_load_failed", stufe=exc.stufe, detail=exc.detail)
             return 1
         except ModuleNotFoundError as exc:
             emit_error("env_missing", module=exc.name)

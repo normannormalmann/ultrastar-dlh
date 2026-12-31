@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import modelle, modellwahl, separate, transcribe
 from .cache import atomic_write_bytes
-from .errors import LanguageUnsupported
+from .errors import ladefehler
 from .progress import emit_progress
 
 
@@ -31,7 +31,7 @@ def preload(sprache: str, device: str, out: Path) -> None:
     except Exception as exc:
         if "out of memory" in str(exc).lower():
             raise
-        raise LanguageUnsupported(sprache, stufe="transcribe") from exc
+        raise ladefehler(exc, sprache, "transcribe") from exc
     emit_progress("preload:asr", 1.0)
 
     emit_progress("preload:align", 0.0)
@@ -42,7 +42,7 @@ def preload(sprache: str, device: str, out: Path) -> None:
     except Exception as exc:
         if "out of memory" in str(exc).lower():
             raise
-        raise LanguageUnsupported(sprache) from exc
+        raise ladefehler(exc, sprache, "align") from exc
     emit_progress("preload:align", 1.0)
 
     emit_progress("preload:pitch", 0.0)

@@ -7,7 +7,7 @@ import pytest
 
 from ultrastar_pipeline import modellwahl, separate, transcribe
 from ultrastar_pipeline.cache import atomic_write_bytes, stage_path
-from ultrastar_pipeline.errors import LanguageUnsupported
+from ultrastar_pipeline.errors import LanguageUnsupported, ModelLoadFailed
 from ultrastar_pipeline.transcribe import TranskriptWort
 
 
@@ -66,7 +66,7 @@ def test_separate_versionswechsel_invalidiert_den_transcribe_cache(tmp_path, mon
     assert zugriffe == []
 
     monkeypatch.setattr(separate, "STAGE_VERSION", "999")
-    with pytest.raises(LanguageUnsupported):
+    with pytest.raises(ModelLoadFailed):
         transcribe.transcribe(Path("egal.wav"), "de", tmp_path, "hashB", "cpu")
     assert zugriffe == ["load_model"]
 
@@ -76,7 +76,8 @@ def test_fehlende_asr_sprache_nennt_die_stufe(tmp_path, monkeypatch):
     Ohne die Stufe im Detail ist der Fehler fuer den Nutzer nicht zu deuten."""
 
     def load_model(*args, **kwargs):
-        raise RuntimeError("kein Modell fuer diese Sprache")
+        # The wording faster-whisper's Tokenizer uses for an unknown code.
+        raise ValueError("'xx' is not a valid language code (accepted language codes: af, am)")
 
     modul = types.ModuleType("ultrastar_pipeline.modelBackend")
     modul.load_model = load_model
@@ -86,6 +87,22 @@ def test_fehlende_asr_sprache_nennt_die_stufe(tmp_path, monkeypatch):
         transcribe.transcribe(Path("egal.wav"), "xx", tmp_path, "hashC", "cpu")
     assert fehler.value.language == "xx"
     assert fehler.value.stufe == "transcribe"
+
+
+def test_asr_load_failure_is_not_a_language_problem(tmp_path, monkeypatch):
+    """A missing runtime DLL used to surface as "language de unsupported"."""
+
+    def load_model(*args, **kwargs):
+        raise OSError("DLL load failed while importing _ext: Das angegebene Modul wurde nicht gefunden.")
+
+    modul = types.ModuleType("ultrastar_pipeline.modelBackend")
+    modul.load_model = load_model
+    monkeypatch.setitem(sys.modules, "ultrastar_pipeline.modelBackend", modul)
+
+    with pytest.raises(ModelLoadFailed) as fehler:
+        transcribe.transcribe(Path("egal.wav"), "de", tmp_path, "hashDLL", "cpu")
+    assert fehler.value.stufe == "transcribe"
+    assert "OSError: DLL load failed while importing _ext" in fehler.value.detail
 
 
 def test_gpu_speicher_voll_wird_nicht_zu_language_unsupported(tmp_path, monkeypatch):
@@ -169,7 +186,7 @@ def test_fehlendes_alignment_modell_nennt_die_stufe_transcribe(tmp_path, monkeyp
     modul.load_model = lambda *a, **k: _Modell()
 
     def load_align_model(**k):
-        raise RuntimeError("kein Alignment-Modell")
+        raise ValueError(f"No default align-model for language: {k['language_code']}")
 
     modul.load_align_model = load_align_model
     monkeypatch.setitem(sys.modules, "ultrastar_pipeline.modelBackend", modul)
@@ -177,6 +194,15 @@ def test_fehlendes_alignment_modell_nennt_die_stufe_transcribe(tmp_path, monkeyp
     with pytest.raises(LanguageUnsupported) as fehler:
         transcribe.transcribe(Path("egal.wav"), "xy", tmp_path, "hashF", "cpu")
     assert fehler.value.stufe == "transcribe"
+
+    def nicht_erreichbar(**k):
+        raise RuntimeError("kein Alignment-Modell")
+
+    modul.load_align_model = nicht_erreichbar
+    with pytest.raises(ModelLoadFailed) as ladefehler:
+        transcribe.transcribe(Path("egal.wav"), "xy", tmp_path, "hashF", "cpu")
+    assert ladefehler.value.stufe == "transcribe"
+    assert "RuntimeError: kein Alignment-Modell" in ladefehler.value.detail
 
 
 def test_anderer_aligner_invalidiert_den_transcribe_cache(tmp_path, monkeypatch):
@@ -191,7 +217,7 @@ def test_anderer_aligner_invalidiert_den_transcribe_cache(tmp_path, monkeypatch)
     assert zugriffe == []
 
     monkeypatch.setattr(modellwahl, "ALIGNER", "ein-anderer-aligner")
-    with pytest.raises(LanguageUnsupported):
+    with pytest.raises(ModelLoadFailed):
         transcribe.transcribe(Path("egal.wav"), "de", tmp_path, "hashC", "cpu")
     assert zugriffe == ["load_model"]
 
