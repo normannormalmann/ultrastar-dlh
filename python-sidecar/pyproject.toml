@@ -21,7 +21,7 @@ dependencies = ["num2words>=0.5.14", "pyphen>=0.19.0"]
 models = [
   "demucs",
   "faster-whisper>=1.2.1,<2",
-  "transformers>=5.19,<6",
+  "transformers>=5.27.1,<6",
   "pandas>=3,<4",
   "swift-f0==0.1.2",
   "librosa",
