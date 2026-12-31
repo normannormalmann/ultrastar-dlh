@@ -13,7 +13,7 @@ import pytest
 torch = pytest.importorskip("torch")
 pytest.importorskip("demucs")
 
-from ultrastar_pipeline import modelle, separate as sep
+from ultrastar_pipeline import modelBackend, modelle, separate as sep
 from ultrastar_pipeline.cache import stage_path
 
 SOURCES = ["drums", "bass", "other", "vocals"]
@@ -44,12 +44,9 @@ def fake(monkeypatch):
         state["models"].append(name)
         return FakeModel()
 
-    class FakeAudioFile:
-        def __init__(self, path):
-            pass
-
-        def read(self, **kwargs):
-            return WAV.clone()
+    def fake_load(path, sample_rate, channels):
+        assert (sample_rate, channels) == (44100, 2)
+        return WAV.numpy().copy()
 
     def fake_apply(model, mix, device=None, progress=False, **kwargs):
         state["apply_kwargs"].append(kwargs)
@@ -61,7 +58,7 @@ def fake(monkeypatch):
         Path(path).write_bytes(b"RIFF")
 
     monkeypatch.setattr(modelle, "hole_demucs", hole)
-    monkeypatch.setattr("demucs.audio.AudioFile", FakeAudioFile)
+    monkeypatch.setattr(modelBackend, "load_audio_channels", fake_load)
     monkeypatch.setattr("demucs.apply.apply_model", fake_apply)
     monkeypatch.setattr("demucs.audio.save_audio", fake_save)
     return state

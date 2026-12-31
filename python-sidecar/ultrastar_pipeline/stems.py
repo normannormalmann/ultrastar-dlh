@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 from .cache import audio_fingerprint
+from .errors import AudioDecodeError
 from .progress import emit_error, emit_progress
 from .separate import separate_stems
 from .verarbeitung import _waehle_device
@@ -108,7 +109,7 @@ def export_stems(
                 created.append(final)
             os.replace(tmp, final)
         return 0
-    except StemEncodeError as exc:
+    except (AudioDecodeError, StemEncodeError) as exc:
         emit_error("audio_unreadable", path=str(audio), detail=str(exc))
     except MemoryError:
         emit_error("device_error", detail="Speicher voll. Mit --device cpu erneut versuchen.")
