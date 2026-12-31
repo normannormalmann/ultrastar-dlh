@@ -36,6 +36,7 @@ describe("decideFolderChoice", () => {
         config: { downloadDir: "J:\\songs", libraryRoots: [{ id: "a", path: "J:\\songs" }] },
         installDir: INSTALL,
         suggested: MUSIC,
+        platform: "win32",
       }),
     ).toBeNull();
   });
@@ -46,6 +47,7 @@ describe("decideFolderChoice", () => {
         config: { downloadDir: "", libraryChoicePending: true },
         installDir: INSTALL,
         suggested: MUSIC,
+        platform: "win32",
       }),
     ).toEqual({ reason: "firstStart", suggested: MUSIC, current: null });
   });
@@ -63,6 +65,7 @@ describe("decideFolderChoice", () => {
         },
         installDir: INSTALL,
         suggested: MUSIC,
+        platform: "win32",
       }),
     ).toEqual({ reason: "insideInstall", suggested: MUSIC, current: songs });
   });
@@ -74,6 +77,7 @@ describe("decideFolderChoice", () => {
         config: { downloadDir: songs },
         installDir: INSTALL,
         suggested: MUSIC,
+        platform: "win32",
       })?.reason,
     ).toBe("insideInstall");
   });
@@ -84,13 +88,19 @@ describe("decideFolderChoice", () => {
         config: { downloadDir: `${INSTALL}\\songs` },
         installDir: null,
         suggested: MUSIC,
+        platform: "win32",
       }),
     ).toBeNull();
   });
 
   test("no config and nothing pending: nothing to ask", () => {
     expect(
-      decideFolderChoice({ config: null, installDir: INSTALL, suggested: MUSIC }),
+      decideFolderChoice({
+        config: null,
+        installDir: INSTALL,
+        suggested: MUSIC,
+        platform: "win32",
+      }),
     ).toBeNull();
   });
 });

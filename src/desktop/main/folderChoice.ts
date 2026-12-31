@@ -2,7 +2,7 @@
 // app's install folder: the installer replaces that folder on every update,
 // songs included. Electron-free, so it is testable.
 import { cp, mkdir, readdir, rename, rm } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { join, posix, win32 } from "node:path";
 import type { AppConfig } from "../../core/storage/config.ts";
 import { CodedError } from "../shared/appErrors.ts";
 import type { FolderChoice } from "../shared/ipcContract.ts";
@@ -13,10 +13,13 @@ export const isInsideDir = (
   child: string,
   platform: NodeJS.Platform = process.platform,
 ): boolean => {
+  // The path rules of the platform asked about, not of the one running:
+  // the tests judge Windows paths on Linux too.
+  const path = platform === "win32" ? win32 : posix;
   const fold = (p: string): string =>
-    platform === "win32" ? resolve(p).toLowerCase() : resolve(p);
-  const rel = relative(fold(parent), fold(child));
-  return rel === "" || (!rel.startsWith("..") && !/^([a-z]:|[\\/])/i.test(rel));
+    platform === "win32" ? path.resolve(p).toLowerCase() : path.resolve(p);
+  const rel = path.relative(fold(parent), fold(child));
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 };
 
 /**
@@ -33,8 +36,9 @@ export const decideFolderChoice = (input: {
   > | null;
   installDir: string | null;
   suggested: string;
+  platform?: NodeJS.Platform;
 }): FolderChoice => {
-  const { config, installDir, suggested } = input;
+  const { config, installDir, suggested, platform } = input;
   const paths =
     (config?.libraryRoots?.length ?? 0) > 0
       ? (config?.libraryRoots ?? []).map((r) => r.path)
@@ -44,7 +48,7 @@ export const decideFolderChoice = (input: {
   const inside =
     installDir === null
       ? undefined
-      : paths.find((p) => isInsideDir(installDir, p));
+      : paths.find((p) => isInsideDir(installDir, p, platform));
   if (inside !== undefined)
     return { reason: "insideInstall", suggested, current: inside };
   if (config?.libraryChoicePending)
