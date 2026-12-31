@@ -63,6 +63,7 @@ def test_every_lever_is_off_by_default():
     assert modellwahl.SILBEN == "gleich"
     assert modellwahl.PITCH_RUECKFALL == "0"
     assert modellwahl.NOTENENDE == "wort"
+    assert modellwahl.ONSET == "fest"
 
 
 def _build_notes_vor_den_schaltern(words, pitch, bpm, language):
@@ -127,7 +128,8 @@ def test_the_default_reproduces_the_builder_from_before_the_levers():
 
 @pytest.mark.parametrize(
     "name,wert",
-    [("SILBEN", "ctx"), ("PITCH_RUECKFALL", "ja"), ("NOTENENDE", "stimmen")],
+    [("SILBEN", "ctx"), ("PITCH_RUECKFALL", "ja"), ("NOTENENDE", "stimmen"),
+     ("ONSET", "1")],
 )
 def test_an_unknown_lever_value_fails_instead_of_running_the_default(monkeypatch, name, wert):
     schalter(monkeypatch, **{name: wert})
@@ -371,4 +373,109 @@ def test_cutting_never_extends_a_note_and_never_moves_an_onset(monkeypatch):
         if b.length < a.length:
             assert b.length * TICK >= notes.ENDE_MINDEST_SEC - 1e-9
     assert kuerzer > 0
+
+
+# --- USC_ONSET --------------------------------------------------------------
+
+
+def test_the_first_word_moves_to_where_the_voice_sets_in(monkeypatch):
+    pitch = spur((1.05, 3.0, 60))
+    _, _, gap_fest, _ = build_notes([w("ah", 1.0, 2.0)], pitch, BPM, "de")
+    schalter(monkeypatch, ONSET="stimme")
+    noten, _, gap, _ = build_notes([w("ah", 1.0, 2.0)], pitch, BPM, "de")
+    assert (gap_fest, gap) == (1000, 1050)
+    assert noten[0].beat == 0
+    # The end stays where it was: the note is shorter by what the onset moved.
+    assert noten[0].length == round(0.95 * BPS)
+
+
+def test_the_onset_can_move_earlier_too(monkeypatch):
+    schalter(monkeypatch, ONSET="stimme")
+    _, _, gap, _ = build_notes([w("ah", 1.0, 2.0)], spur((0.94, 3.0, 60)), BPM, "de")
+    assert gap == 940
+
+
+def test_the_constant_lead_is_applied_after_the_snap(monkeypatch):
+    schalter(monkeypatch, ONSET="stimme", ONSET_KORREKTUR_MS=60)
+    _, _, gap, _ = build_notes([w("ah", 1.0, 2.0)], spur((1.05, 3.0, 60)), BPM, "de")
+    assert gap == 990
+
+
+def test_only_a_word_after_a_pause_is_moved(monkeypatch):
+    schalter(monkeypatch, ONSET="stimme")
+    # Voice sets in at 1.00, 2.04 and 3.04. The second word follows a pause
+    # of 100 ms, the third one of 200 ms.
+    pitch = spur((1.0, 1.9, 60), (2.04, 2.8, 60), (3.04, 3.5, 60))
+    words = [w("eins", 1.0, 1.9), w("zwei", 2.0, 2.8), w("drei", 3.0, 3.5)]
+    noten, _, gap, _ = build_notes(words, pitch, BPM, "de")
+    assert zeit(noten[1], gap) == pytest.approx(2.0, abs=TICK / 2)
+    assert zeit(noten[2], gap) == pytest.approx(3.04, abs=TICK / 2)
+
+
+def test_no_voice_onset_in_range_leaves_the_word_alone(monkeypatch):
+    schalter(monkeypatch, ONSET="stimme")
+    for pitch in (spur((1.09, 3.0, 60)), spur((0.91, 3.0, 60)), spur()):
+        _, _, gap, _ = build_notes([w("ah", 1.0, 2.0)], pitch, BPM, "de")
+        assert gap == 1000
+
+
+def test_a_short_dropout_is_not_a_voice_onset(monkeypatch):
+    schalter(monkeypatch, ONSET="stimme")
+    # Voiced until 0.96, again from 1.00: 40 ms without a voiced frame.
+    _, _, gap, _ = build_notes([w("ah", 1.0, 2.0)], spur((0.5, 0.965, 60), (1.0, 3.0, 60)), BPM, "de")
+    assert gap == 1000 and notes._Verlauf(spur((0.5, 0.965, 60), (1.0, 3.0, 60))).einsaetze == [0.5]
+    # 50 ms without one: an onset.
+    _, _, gap, _ = build_notes([w("ah", 1.04, 2.0)], spur((0.5, 0.955, 60), (1.0, 3.0, 60)), BPM, "de")
+    assert gap == 1000
+
+
+def test_the_nearest_of_two_onsets_is_taken(monkeypatch):
+    schalter(monkeypatch, ONSET="stimme")
+    pitch = spur((0.93, 0.95, 60), (1.03, 3.0, 60))
+    _, _, gap, _ = build_notes([w("ah", 1.0, 2.0)], pitch, BPM, "de")
+    assert gap == 1030
+
+
+def test_only_the_first_syllable_of_the_word_moves(monkeypatch):
+    pitch = spur((1.05, 3.0, 60))
+    fest, _, gap_fest, _ = build_notes([w("Hallo", 1.0, 2.0)], pitch, BPM, "de")
+    schalter(monkeypatch, ONSET="stimme")
+    noten, _, gap, _ = build_notes([w("Hallo", 1.0, 2.0)], pitch, BPM, "de")
+    assert zeit(noten[0], gap) == pytest.approx(1.05)
+    assert zeit(noten[1], gap) == pytest.approx(zeit(fest[1], gap_fest), abs=TICK)
+    assert noten[0].beat + noten[0].length <= noten[1].beat
+
+
+def test_a_snap_that_would_leave_almost_nothing_of_the_syllable_is_skipped(monkeypatch):
+    schalter(monkeypatch, ONSET="stimme")
+    # A 50 ms word and a voice onset 40 ms into it.
+    _, _, gap, _ = build_notes([w("ah", 1.0, 1.05)], spur((1.04, 3.0, 60)), BPM, "de")
+    assert gap == 1000
+
+
+def test_snapped_notes_stay_ordered_and_apart(monkeypatch):
+    schalter(monkeypatch, ONSET="stimme")
+    zufall = random.Random(5)
+    words, t = [], 0.5
+    for _ in range(150):
+        dauer = zufall.uniform(0.05, 0.6)
+        words.append(w(zufall.choice(["Hallo", "ich", "Banane"]), t, t + dauer))
+        t += dauer + zufall.choice([0.0, 0.1, 0.15, 0.16, 0.5])
+    pitch = [PitchPoint(i * 0.016, 60.0, zufall.random() < 0.6, 0.9, "x") for i in range(int(t / 0.016) + 5)]
+    noten, _, gap, zuordnung = build_notes(words, pitch, BPM, "de")
+    assert all(a.beat + a.length <= b.beat for a, b in zip(noten, noten[1:]))
+    # No onset moved further than the range, none but a word's first syllable.
+    for wort, erste in zip(words, zuordnung):
+        assert abs(zeit(noten[erste], gap) - wort.start) <= notes.ONSET_BEREICH_SEC + TICK
+
+
+def test_a_snapped_onset_is_the_measured_onset_for_the_conflict_check(monkeypatch):
+    """The 20 ms rule guards the onsets the notes are built from. A snap of
+    70 ms is not a "correction" it has to reject."""
+    schalter(monkeypatch, ONSET="stimme")
+    noten, _, gap, _ = build_notes(
+        [w("eins", 1.0, 1.5), w("zwei", 2.0, 2.5)],
+        spur((1.0, 1.5, 60), (2.07, 2.5, 60)), BPM, "de",
+    )
+    assert zeit(noten[1], gap) == pytest.approx(2.07, abs=TICK / 2)
 

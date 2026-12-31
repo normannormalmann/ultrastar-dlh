@@ -102,6 +102,13 @@ GESCHAETZT_NACHBAR_KONFIDENZ_MAX = 0.2
 ENDE_STILLE_AB_SEC = 0.080
 ENDE_MINDEST_SEC = 0.060
 
+# USC_ONSET=stimme: a word follows a pause if the word before it ended this
+# long ago; the voice sets in where a voiced frame follows this much time
+# without one (three SwiftF0 hops); the onset moves at most this far.
+ONSET_PAUSE_SEC = 0.150
+ONSET_STILLE_SEC = 0.048
+ONSET_BEREICH_SEC = 0.080
+
 _EPS = 1e-9
 
 
@@ -112,6 +119,7 @@ def pruefe_schalter() -> None:
         ("USC_SILBEN", modellwahl.SILBEN, modellwahl.SILBEN_WERTE),
         ("USC_PITCH_RUECKFALL", modellwahl.PITCH_RUECKFALL, modellwahl.AN_AUS_WERTE),
         ("USC_NOTENENDE", modellwahl.NOTENENDE, modellwahl.NOTENENDE_WERTE),
+        ("USC_ONSET", modellwahl.ONSET, modellwahl.ONSET_WERTE),
     ):
         if wert not in bekannt:
             raise ValueError(
@@ -143,6 +151,13 @@ class _Verlauf:
         abstaende = [b - a for a, b in zip(self.zeiten, self.zeiten[1:]) if b > a]
         # Distance between two frames; None if the track is too short to say.
         self.hop = median(abstaende) if abstaende else None
+        # Where the voice sets in: a voiced frame after ONSET_STILLE_SEC
+        # without one (or the first voiced frame of the recording).
+        self.einsaetze = [
+            t
+            for i, t in enumerate(self.stimmzeiten)
+            if i == 0 or t - self.stimmzeiten[i - 1] > ONSET_STILLE_SEC + 1e-6
+        ]
 
     def letzte_stimme(self, von: float, bis: float) -> float | None:
         """Time of the last voiced frame in [von, bis)."""
@@ -150,6 +165,16 @@ class _Verlauf:
         if i < 0 or self.stimmzeiten[i] < von:
             return None
         return self.stimmzeiten[i]
+
+    def naechster_einsatz(self, t: float) -> float | None:
+        """The voice onset nearest to t within ONSET_BEREICH_SEC; of two at
+        the same distance the earlier one."""
+        lo = bisect_left(self.einsaetze, t - ONSET_BEREICH_SEC - _EPS)
+        hi = bisect_right(self.einsaetze, t + ONSET_BEREICH_SEC + _EPS)
+        kandidaten = self.einsaetze[lo:hi]
+        if not kandidaten:
+            return None
+        return min(kandidaten, key=lambda e: (abs(e - t), e))
 
 
 def silbenanfaenge_ctc(
@@ -220,6 +245,29 @@ def _silbenfenster(
         von = wort.start + i * pro_silbe
         fenster.append((von, von + pro_silbe, pro_silbe))
     return fenster
+
+
+def einsatz_an_stimme(
+    verlauf: _Verlauf,
+    start: float,
+    ende: float,
+    vorheriges_ende: float | None,
+    tick: float,
+) -> float:
+    """USC_ONSET=stimme: the onset of a syllable that begins a word after a
+    pause (`vorheriges_ende`: where the word before it ended, None for the
+    first word), moved to the nearest onset of the voice. Unchanged if the
+    word follows no pause, if no onset is in range, or if moving would reach
+    into the word before or leave the syllable less than ENDE_MINDEST_SEC
+    (less than it had, if it was shorter; never less than a tick)."""
+    if vorheriges_ende is not None and start - vorheriges_ende < ONSET_PAUSE_SEC - _EPS:
+        return start
+    neu = verlauf.naechster_einsatz(start)
+    if neu is None or neu < 0 or (vorheriges_ende is not None and neu < vorheriges_ende):
+        return start
+    if ende - neu < max(tick, min(ENDE_MINDEST_SEC, ende - start)) - _EPS:
+        return start
+    return neu
 
 
 def ende_an_stimme(verlauf: _Verlauf, von: float, bis: float, tick: float) -> float:
@@ -310,9 +358,25 @@ def build_notes(
     tick = 1.0 / bps
     rueckfall = modellwahl.PITCH_RUECKFALL == "1"
     ende_stimme = modellwahl.NOTENENDE == "stimme"
-    verlauf = _Verlauf(pitch) if rueckfall or ende_stimme else None
+    onset_stimme = modellwahl.ONSET == "stimme"
+    verlauf = _Verlauf(pitch) if rueckfall or ende_stimme or onset_stimme else None
 
-    gap_sekunden = words[0].start
+    # Syllables in time first, notes afterwards: the song's zero point is the
+    # onset of the first word, and USC_ONSET may move exactly that one.
+    plan: list[tuple[list[str], list[tuple[float, float, float]]]] = []
+    for nummer, wort in enumerate(words):
+        silben = split_syllables(wort.text, language)
+        fenster = _silbenfenster(wort, silben, tick) if silben else []
+        if fenster and onset_stimme:
+            von, bis, _ = fenster[0]
+            neu = einsatz_an_stimme(
+                verlauf, von, bis, words[nummer - 1].end if nummer else None, tick
+            )
+            if neu != von:
+                fenster[0] = (neu, bis, bis - neu)
+        plan.append((silben, fenster))
+
+    gap_sekunden = plan[0][1][0][0] if plan[0][1] else words[0].start
     gap_ms = int(round(gap_sekunden * 1000))
 
     noten: list[Note] = []
@@ -321,7 +385,7 @@ def build_notes(
     wort_zu_note: list[int] = []
     letzte_zeile = words[0].line_index
 
-    for wort in words:
+    for wort, (silben, fenster) in zip(words, plan):
         # Vor dem Silben-Splitting festhalten: der erste Notenindex dieses
         # Wortes ist der aktuelle Notenstand. Ergibt das Wort keine Silben,
         # bleibt dieser Wert unveraendert und der naechste Eintrag ist gleich
@@ -332,7 +396,6 @@ def build_notes(
         # erzeugt keine Note. Wuerde die Zeile trotzdem verbucht, entstuende
         # beim naechsten echten Zeilenwechsel ein zweiter Umbruch mit
         # demselben after_note_index.
-        silben = split_syllables(wort.text, language)
         if not silben:
             continue
 
@@ -343,12 +406,11 @@ def build_notes(
                 umbrueche.append(
                     LineBreak(
                         after_note_index=len(noten) - 1,
-                        beat=int(round((wort.start - gap_sekunden) * bps)),
+                        beat=int(round((fenster[0][0] - gap_sekunden) * bps)),
                     )
                 )
             letzte_zeile = wort.line_index
 
-        fenster = _silbenfenster(wort, silben, tick)
         for i, (silbe, (silbe_von, silbe_bis, silbe_dauer)) in enumerate(zip(silben, fenster)):
             # Worttrennung im UltraStar-Format: die letzte Silbe eines Wortes
             # traegt ein trailing space als Trennzeichen zum naechsten Wort.

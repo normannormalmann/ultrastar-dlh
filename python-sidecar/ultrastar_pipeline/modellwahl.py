@@ -56,3 +56,8 @@ AN_AUS_WERTE = ("0", "1")
 # cut back to where the voice stops, if that is clearly earlier.
 NOTENENDE = os.environ.get("USC_NOTENENDE", "wort")
 NOTENENDE_WERTE = ("wort", "stimme")
+
+# Where a word after a pause begins. "fest": where the aligner puts it.
+# "stimme": at the nearest onset of the voice, if one is close.
+ONSET = os.environ.get("USC_ONSET", "fest")
+ONSET_WERTE = ("fest", "stimme")

@@ -231,6 +231,7 @@ SCHALTER = [
     ("silben", "SILBEN", "gleich", "ctc"),
     ("pitch_rueckfall", "PITCH_RUECKFALL", "0", "1"),
     ("notenende", "NOTENENDE", "wort", "stimme"),
+    ("onset", "ONSET", "fest", "stimme"),
 ]
 
 

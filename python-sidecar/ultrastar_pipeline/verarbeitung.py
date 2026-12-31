@@ -121,6 +121,7 @@ def _stage_versions() -> dict[str, str]:
         "silben": modellwahl.SILBEN,
         "pitch_rueckfall": modellwahl.PITCH_RUECKFALL,
         "notenende": modellwahl.NOTENENDE,
+        "onset": modellwahl.ONSET,
     }
 
 
