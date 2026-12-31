@@ -17,10 +17,13 @@ import {
 import { join } from "node:path";
 import { Effect } from "effect";
 import { extractZipSafely } from "../archive.ts";
+import { ensureVcRuntime, missingVcRuntimeDlls } from "./vcRuntime.ts";
+import { baueDetail } from "./pipeline.ts";
 
 export type EnvironmentState = "missing" | "broken" | "outdated" | "ready";
 export type InstallStep =
   | "uv"
+  | "vcRuntime"
   | "venv"
   | "gpu"
   | "torch"
@@ -217,6 +220,8 @@ export type InstallRunner = {
   ) => Promise<CommandResult>;
   /** null = unknown (statfs unsupported); the check then simply passes. */
   freeDiskBytes: (dir: string) => Promise<number | null>;
+  /** The Visual C++ runtime DLLs Windows lacks; empty when all are there. */
+  missingVcRuntime: () => Promise<string[]>;
   platform: NodeJS.Platform;
 };
 
@@ -300,6 +305,7 @@ export const defaultRunner = (signal?: AbortSignal): InstallRunner => ({
       return null;
     }
   },
+  missingVcRuntime: () => missingVcRuntimeDlls(),
   platform: process.platform,
 });
 
@@ -356,6 +362,15 @@ export const installEnvironment = (
               : undefined,
         });
         const uv = await ensureUv(opts.binDir, runner, melde);
+
+        // The C++ runtime torch and ctranslate2 load. Before anything big
+        // is downloaded: Windows asks for administrator rights here, and a
+        // "no" should not come after 8 GB.
+        if (runner.platform === "win32") {
+          schritt = "vcRuntime";
+          pruefeAbbruch();
+          await ensureVcRuntime(opts.binDir, runner, melde);
+        }
 
         // Use the Python version covered by the CPU/CUDA dependency locks.
         schritt = "venv";
@@ -449,8 +464,10 @@ export const installEnvironment = (
         pruefeAbbruch();
         melde({ schritt, prozent: null });
         const preloadOut = join(opts.envDir, "preload.json");
-        await mussGelingen(
-          runner.runCommand(
+        // The probe's own structured error says more than the last lines of
+        // its output: it names the stage and the root cause.
+        let probeFehler: string | null = null;
+        const probe = await runner.runCommand(
             python,
             [
               "-m",
@@ -462,6 +479,16 @@ export const installEnvironment = (
               preloadOut,
             ],
             (line) => {
+              if (line.startsWith("@@ERROR ")) {
+                try {
+                  probeFehler = baueDetail(
+                    JSON.parse(line.slice("@@ERROR ".length)),
+                  );
+                } catch {
+                  // not JSON: the output tail below still tells something
+                }
+                return;
+              }
               if (!line.startsWith("@@PROGRESS ")) return;
               try {
                 const p = JSON.parse(line.slice("@@PROGRESS ".length));
@@ -474,9 +501,9 @@ export const installEnvironment = (
                 // a garbled progress line is not a reason to abort
               }
             },
-          ),
-          schritt,
         );
+        if (probe.code !== 0)
+          throw { schritt, detail: probeFehler ?? stderrTail(probe) };
         const preload = JSON.parse(await readFile(preloadOut, "utf8"));
 
         await writeManifest(opts.envDir, {
