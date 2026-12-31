@@ -47,7 +47,7 @@ nvidia-cuda-cccl==13.3.5.0.6
 nvidia-cuda-cupti==13.2.86
 nvidia-cuda-nvrtc==13.2.86
 nvidia-cuda-nvrtc-cu12==12.9.86
-nvidia-cuda-runtime==13.2.86
+nvidia-cuda-runtime==13.5.76
 nvidia-cuda-runtime-cu12==12.9.79
 nvidia-cudnn-cu12==9.27.0.42
 nvidia-cudnn-cu13==9.26.0.51
