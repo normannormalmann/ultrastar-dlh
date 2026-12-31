@@ -1,6 +1,7 @@
 import type { FC } from "react";
 import { useEffect, useState } from "react";
 import {
+  Bug,
   Check,
   Coffee,
   Download,
@@ -16,6 +17,7 @@ import type {
   EnvironmentStatus,
   UpdateState,
 } from "../../shared/ipcContract.ts";
+import { bugReportUrl } from "../bugReport.ts";
 import { LibraryRoots } from "../components/LibraryRoots.tsx";
 import { MelodyManiaSection } from "../components/MelodyManiaSection.tsx";
 import { thrownErrorText } from "../errorText.ts";
@@ -167,6 +169,9 @@ export const SettingsView: FC<{
 
   const binariesProgress = useIpcEvent("event:binariesProgress", null);
   const envProgress = useIpcEvent("event:environmentProgress", null);
+  // An install started elsewhere (the create view, or before this view was
+  // opened) is known here only through its progress events.
+  const envBusy = envInstalling || envProgress !== null;
 
   const save = async (): Promise<void> => {
     await window.ultrastar.settingsSave({
@@ -446,10 +451,10 @@ export const SettingsView: FC<{
               <button
                 className="btn primary"
                 type="button"
-                disabled={envInstalling}
+                disabled={envBusy}
                 onClick={() => void envInstall(false)}
               >
-                {envInstalling ? (
+                {envBusy ? (
                   t.settings.settingUp
                 ) : (
                   <>
@@ -467,14 +472,14 @@ export const SettingsView: FC<{
               <button
                 className="btn"
                 type="button"
-                disabled={envInstalling}
+                disabled={envBusy}
                 onClick={() => void envInstall(true)}
               >
                 <RefreshCw size={14} aria-hidden />
                 {t.settings.reinstall}
               </button>
             )}
-            {envInstalling && (
+            {envBusy && (
               <button
                 className="btn"
                 type="button"
@@ -529,6 +534,9 @@ export const SettingsView: FC<{
       <h3 style={{ marginTop: 28 }}>{t.settings.language}</h3>
       <div className="row">
         <select
+          className="input"
+          style={{ width: 240 }}
+          aria-label={t.settings.language}
           value={sprache}
           onChange={(e) => onSprache(aufloesenSprache(e.target.value))}
         >
@@ -610,6 +618,21 @@ export const SettingsView: FC<{
           </button>
         )}
         {unsaved && <span className="muted">{t.tour.saveFirst}</span>}
+      </div>
+      <div className="row" style={{ marginTop: 8 }}>
+        <a
+          className="btn"
+          href={bugReportUrl({
+            version,
+            userAgent: navigator.userAgent,
+            uiLanguage: t.locale,
+            binaries,
+            env,
+          })}
+        >
+          <Bug size={16} /> {t.settings.reportBug}
+        </a>
+        <span className="muted">{t.settings.reportBugHint}</span>
       </div>
 
       <h3 style={{ marginTop: 28 }}>{t.settings.supportProject}</h3>

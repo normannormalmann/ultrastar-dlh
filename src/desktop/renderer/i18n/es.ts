@@ -224,7 +224,7 @@ export const es: Katalog = {
     colError: "Error",
     retry: "Reintentar",
     creations: "Creaciones",
-    createN: (n: number) => `Crear ${n} canciones`,
+    createN: (n: number) => `Crear ${n} ${n === 1 ? "canción" : "canciones"}`,
     cancelCurrent: "Cancelar la canción en curso",
     removeWaiting: "Quitar las que esperan",
     noCreations: "Todavía no hay creaciones. El asistente está en “Crear”.",
@@ -428,6 +428,9 @@ export const es: Katalog = {
     app: "Aplicación",
     appVersion: (v: string) => `UltraStar Desktop v${v}`,
     checkUpdates: "Buscar actualizaciones",
+    reportBug: "Informar de un error",
+    reportBugHint:
+      "Abre un formulario rellenado en GitHub (hace falta una cuenta). La versión y el estado de las herramientas ya están incluidos.",
     downloadVersion: (v: string) => `Descargar la versión ${v}`,
     restartAndInstall: "Reiniciar e instalar",
     updateDisabled: "Las actualizaciones solo existen en la app instalada.",

@@ -246,7 +246,7 @@ export const de = {
     colError: "Fehler",
     retry: "Erneut",
     creations: "Erstellungen",
-    createN: (n: number) => `${n} Songs erstellen`,
+    createN: (n: number) => `${n} ${n === 1 ? "Song" : "Songs"} erstellen`,
     cancelCurrent: "Laufenden Song abbrechen",
     removeWaiting: "Wartende entfernen",
     noCreations: "Noch keine Erstellungen. Der Assistent liegt unter „Erstellen“.",
@@ -449,6 +449,9 @@ export const de = {
     app: "App",
     appVersion: (v: string) => `UltraStar Desktop v${v}`,
     checkUpdates: "Auf Updates prüfen",
+    reportBug: "Fehler melden",
+    reportBugHint:
+      "Öffnet ein vorausgefülltes Formular auf GitHub (Konto nötig). Version und Tool-Status stehen schon drin.",
     downloadVersion: (v: string) => `Version ${v} herunterladen`,
     restartAndInstall: "Neu starten und installieren",
     updateDisabled: "Updates gibt es nur in der installierten App.",

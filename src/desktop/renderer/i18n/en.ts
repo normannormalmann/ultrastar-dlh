@@ -223,7 +223,7 @@ export const en: Katalog = {
     colError: "Error",
     retry: "Retry",
     creations: "Creations",
-    createN: (n: number) => `Create ${n} songs`,
+    createN: (n: number) => `Create ${n} ${n === 1 ? "song" : "songs"}`,
     cancelCurrent: "Cancel the running song",
     removeWaiting: "Remove the waiting ones",
     noCreations: "No creations yet. The wizard lives under “Create”.",
@@ -425,6 +425,9 @@ export const en: Katalog = {
     app: "App",
     appVersion: (v: string) => `UltraStar Desktop v${v}`,
     checkUpdates: "Check for updates",
+    reportBug: "Report a bug",
+    reportBugHint:
+      "Opens a prefilled form on GitHub (account needed). Version and tool status are already filled in.",
     downloadVersion: (v: string) => `Download version ${v}`,
     restartAndInstall: "Restart and install",
     updateDisabled: "Updates are only available in the installed app.",
