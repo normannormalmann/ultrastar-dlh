@@ -14,3 +14,7 @@ class LanguageUnsupported(Exception):
         super().__init__(f"{stufe}: {language}")
         self.language = language
         self.stufe = stufe
+
+
+class AudioDecodeError(Exception):
+    """The source audio could not be decoded."""

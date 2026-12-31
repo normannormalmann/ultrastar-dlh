@@ -7,7 +7,7 @@ wird.
 
 from pathlib import Path
 
-from . import modelle
+from . import modelBackend, modelle
 from .cache import atomic_write_bytes, stage_path
 from . import modellwahl
 from .progress import emit_progress
@@ -42,14 +42,18 @@ def separate_stems(
     emit_progress("separate", 0.0)
     import torch
     from demucs.apply import apply_model
-    from demucs.audio import AudioFile, save_audio
+    from demucs.audio import save_audio
 
     modell = modelle.hole_demucs(model)
     modell.to(device)
     modell.eval()
 
-    wav = AudioFile(audio).read(
-        streams=0, samplerate=modell.samplerate, channels=modell.audio_channels
+    # Not demucs.audio.AudioFile: that calls ffprobe, which the app does not
+    # install (issue #61).
+    wav = torch.from_numpy(
+        modelBackend.load_audio_channels(
+            str(audio), modell.samplerate, modell.audio_channels
+        )
     )
     referenz = wav.mean(0)
     wav = (wav - referenz.mean()) / referenz.std()
