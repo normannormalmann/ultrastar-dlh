@@ -167,7 +167,13 @@ class AppState {
   }
 
   get downloadDir(): string {
-    return this.config?.downloadDir || join(process.cwd(), "songs");
+    if (this.config?.downloadDir) return this.config.downloadDir;
+    // The installed app starts in its install folder, and the installer
+    // replaces that folder on every update - songs in it would be gone.
+    // So the default of a packaged build is the user's music folder.
+    return app.isPackaged
+      ? join(app.getPath("music"), "UltraStar")
+      : join(process.cwd(), "songs");
   }
   get browser(): string {
     return this.config?.browser ?? "edge";
