@@ -145,6 +145,8 @@ Debajo de las descargas está el apartado **Creaciones** para las canciones que 
 - La lista carga más a medida que bajas («Mostrando X de Y»).
 - **«Editar»** en cada fila abre la canción en el [editor de corrección](#10-corregir-notas-el-editor-de-corrección), **«Carpeta»** la abre en el explorador.
 - **«Actualizar»** concilia la lista con lo que hay realmente en el disco (p. ej. tras borrar algo a mano).
+- **Datos de calidad de USDB:** la columna **USDB** muestra la valoración de USDB (★ 4,5; las visitas aparecen en el tooltip), una insignia de verificación para las canciones con **songcheck** (revisadas por el equipo de USDB) y un icono de destellos para las **golden notes**. Además puedes ordenar por **Mejor valoración** y **Más visitas**, y filtrar con **desde ★ 3 / 4 / 4,5**, **Solo songcheck** y **Solo golden notes**. Las canciones sin datos siguen visibles mientras ninguno de estos filtros esté activo.
+- **«Actualizar datos de calidad de USDB»** obtiene estos datos para toda la colección: la app recorre las listas de USDB por páginas (100 canciones por petición, como máximo una petición por segundo — unos minutos en una colección grande) en lugar de consultar cada canción. Debes haber iniciado sesión en USDB; mientras tanto no se pueden iniciar descargas. Puedes cancelar en cualquier momento: lo leído hasta entonces queda guardado y ninguna canción se marca por error como «no revisada». Las descargas nuevas traen la valoración, las visitas y las golden notes directamente de la búsqueda.
 
 ## 7. Completar géneros automáticamente
 
