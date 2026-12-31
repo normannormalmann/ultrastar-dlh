@@ -14,7 +14,7 @@ import unicodedata
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from . import modelle, modellwahl, separate
+from . import globalAlign, modelle, modellwahl, separate
 from .anchors import GemessenesWort, QUELLE_INTERPOLIERT, QUELLE_REALIGN, normalisiere
 from .alignmentTiming import select_anchors, validate_window
 from .cache import atomic_write_bytes, stage_path
@@ -505,18 +505,26 @@ def align(
     audio_dauer = float(len(audio)) / 16000.0
 
     neue_warnungen: list[str] = []
+    if modellwahl.ALIGNER == globalAlign.NAME:
+        # No anchors, no windows: the whole text in one pass over the song.
+        gemessen_global = globalAlign.richte_global_aus(
+            [_ctc_tokens(w, language) for w in flach], modell, metadaten, audio, device,
+        )
+        zeiten_global = interpoliere(gemessen_global, flach, language, audio_dauer)
+    else:
+        zeiten_global = None
     geprueft = select_anchors(anker, [silbengewicht(w, language) for w in flach], audio_dauer)
     verworfen = sum(a is not None and b is None for a, b in zip(anker, geprueft))
-    if verworfen:
+    if verworfen and zeiten_global is None:
         neue_warnungen.append(
             f"{verworfen} zeitlich unplausible Wortanker verworfen; betroffene Abschnitte werden neu ausgerichtet."
         )
-    zeiten = None
+    zeiten = zeiten_global
     anzahl_anker = sum(a is not None for a in geprueft)
     # Sparse ASR can bind a repeated phrase to the wrong verse even when its
     # timestamps are individually valid. Try the complete known text once,
     # within the same resource limits, before trusting these hard boundaries.
-    if (0 < anzahl_anker / len(flach) < MIN_ANCHOR_COVERAGE
+    if (zeiten is None and 0 < anzahl_anker / len(flach) < MIN_ANCHOR_COVERAGE
             and audio_dauer <= MAX_WINDOW_SECONDS and len(flach) <= MAX_WINDOW_WORDS):
         kandidat = interpoliere([None] * len(flach), flach, language, audio_dauer)
         versuch_warnungen: list[str] = []
