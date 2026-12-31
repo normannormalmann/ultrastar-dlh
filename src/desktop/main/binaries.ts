@@ -9,26 +9,37 @@ import { promisify } from "node:util";
 import { Effect } from "effect";
 import { app } from "electron";
 import {
+  checkDenoAvailable,
   checkFfmpegAvailable,
   checkYtDlpAvailable,
 } from "../../core/api/youtube/check.ts";
 import { extractZipSafely } from "../../core/archive.ts";
-import type { BinariesStatus, BinarySource } from "../shared/ipcContract.ts";
+import type {
+  BinariesProgress,
+  BinariesStatus,
+  BinarySource,
+} from "../shared/ipcContract.ts";
 import { broadcast, state } from "./state.ts";
 
 const execFileAsync = promisify(execFile);
 
 type ArchiveType = "zip" | "tar.xz";
 
+type BinaryName = NonNullable<BinariesProgress>["name"];
+
+type ArchivedBinary = {
+  url: string;
+  exeName: string;
+  archiveType: ArchiveType;
+  archiveExt: string;
+  pathInArchive: string;
+};
+
 type PlatformBinaryConfig = {
   ytDlp: { url: string; exeName: string };
-  ffmpeg: {
-    url: string;
-    exeName: string;
-    archiveType: ArchiveType;
-    archiveExt: string;
-    pathInArchive: string;
-  };
+  ffmpeg: ArchivedBinary;
+  /** The JavaScript runtime yt-dlp solves YouTube's challenges with. */
+  deno: ArchivedBinary;
 };
 
 /** Known download sources per platform. Auto-install is unsupported if a platform is missing here. */
@@ -47,6 +58,13 @@ const PLATFORM_BINARIES: Partial<
       archiveExt: "zip",
       pathInArchive: "ffmpeg-master-latest-win64-gpl/bin/ffmpeg.exe",
     },
+    deno: {
+      url: "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip",
+      exeName: "deno.exe",
+      archiveType: "zip",
+      archiveExt: "zip",
+      pathInArchive: "deno.exe",
+    },
   },
   linux: {
     ytDlp: {
@@ -59,6 +77,13 @@ const PLATFORM_BINARIES: Partial<
       archiveType: "tar.xz",
       archiveExt: "tar.xz",
       pathInArchive: "ffmpeg-master-latest-linux64-gpl/bin/ffmpeg",
+    },
+    deno: {
+      url: "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip",
+      exeName: "deno",
+      archiveType: "zip",
+      archiveExt: "zip",
+      pathInArchive: "deno",
     },
   },
 };
@@ -95,22 +120,35 @@ const classify = async (
 };
 
 export const binariesStatus = async (): Promise<BinariesStatus> => {
-  const [yt, ff] = await Promise.all([
+  const [yt, ff, deno] = await Promise.all([
     Effect.runPromise(checkYtDlpAvailable),
     Effect.runPromise(checkFfmpegAvailable),
+    Effect.runPromise(checkDenoAvailable),
   ]);
   const config = resolvePlatformBinaries(process.platform);
   return {
     ytDlp: await classify(config?.ytDlp.exeName ?? "yt-dlp", yt),
     ffmpeg: await classify(config?.ffmpeg.exeName ?? "ffmpeg", ff),
+    // Unlike the other two, one that does not run (or that yt-dlp would
+    // ignore as too old) is missing even if its file exists.
+    deno: deno
+      ? await classify(config?.deno.exeName ?? "deno", true)
+      : "missing",
   };
 };
+
+/** Where each project publishes the checksum of its release asset. */
+export const checksumUrlFor = (name: BinaryName, url: string): string =>
+  name === "deno"
+    ? `${url}.sha256sum`
+    : new URL(name === "yt-dlp" ? "SHA2-256SUMS" : "checksums.sha256", url)
+        .href;
 
 /** Download with progress broadcast; only writes to the destination after success. */
 const downloadFile = async (
   url: string,
   dest: string,
-  name: "yt-dlp" | "ffmpeg",
+  name: BinaryName,
 ): Promise<void> => {
   const response = await fetch(url, {
     redirect: "follow",
@@ -144,9 +182,8 @@ const downloadFile = async (
     ),
     createWriteStream(tmp),
   );
-  const manifest = name === "yt-dlp" ? "SHA2-256SUMS" : "checksums.sha256";
   const checksum = await fetchChecksum(
-    new URL(manifest, url).href,
+    checksumUrlFor(name, url),
     new URL(url).pathname.split("/").pop() as string,
   );
   try {
@@ -176,6 +213,25 @@ const extractArchive = async (
     return;
   }
   await execFileAsync("tar", ["-xJf", archivePath, "-C", destDir]);
+};
+
+const installArchived = async (
+  name: "ffmpeg" | "deno",
+  config: ArchivedBinary,
+  bin: string,
+): Promise<void> => {
+  const archivePath = join(bin, `${name}-download.${config.archiveExt}`);
+  const extractDir = join(bin, `${name}-extract`);
+  await downloadFile(config.url, archivePath, name);
+  try {
+    await extractArchive(archivePath, extractDir, config.archiveType);
+    const finalPath = join(bin, config.exeName);
+    await rename(join(extractDir, config.pathInArchive), finalPath);
+    if (process.platform === "linux") await chmod(finalPath, 0o755);
+  } finally {
+    await rm(extractDir, { recursive: true, force: true });
+    await rm(archivePath, { force: true });
+  }
 };
 
 const versionParts = (v: string): number[] | null => {
@@ -287,7 +343,7 @@ export const installMissingBinaries = async (force = false): Promise<void> => {
   const config = resolvePlatformBinaries(process.platform);
   if (!config) {
     throw new Error(
-      "Automatic install is only supported on Windows and Linux. Please install yt-dlp and ffmpeg manually.",
+      "Automatic install is only supported on Windows and Linux. Please install yt-dlp, ffmpeg and Deno manually.",
     );
   }
   const isLinux = process.platform === "linux";
@@ -304,31 +360,23 @@ export const installMissingBinaries = async (force = false): Promise<void> => {
     }
 
     if (status.ffmpeg === "missing" || (force && status.ffmpeg === "managed")) {
-      const archivePath = join(
-        bin,
-        `ffmpeg-download.${config.ffmpeg.archiveExt}`,
-      );
-      await downloadFile(config.ffmpeg.url, archivePath, "ffmpeg");
-      const extractDir = join(bin, "ffmpeg-extract");
-      await extractArchive(archivePath, extractDir, config.ffmpeg.archiveType);
-      const finalPath = join(bin, config.ffmpeg.exeName);
-      await rename(join(extractDir, config.ffmpeg.pathInArchive), finalPath);
-      if (isLinux) await chmod(finalPath, 0o755);
-      await rm(extractDir, { recursive: true, force: true });
-      await rm(archivePath, { force: true });
+      await installArchived("ffmpeg", config.ffmpeg, bin);
     }
 
+    if (status.deno === "missing" || (force && status.deno === "managed")) {
+      await installArchived("deno", config.deno, bin);
+    }
+  } finally {
+    // Also after a failure: the tools installed before it are usable, and
+    // downloads stay blocked until the status says so.
     broadcast("event:binariesProgress", null);
-    prependManagedBinToPath();
-
-    // Re-check status and report it to the UI
     const after = await binariesStatus();
     broadcast("event:binariesStatus", after);
     state.setStatus({
       ytDlpAvailable: after.ytDlp !== "missing",
       ffmpegAvailable: after.ffmpeg !== "missing",
+      denoAvailable: after.deno !== "missing",
     });
-  } finally {
     installRunning = false;
   }
 };

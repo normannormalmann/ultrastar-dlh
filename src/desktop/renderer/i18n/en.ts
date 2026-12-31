@@ -17,6 +17,7 @@ export const en: Katalog = {
     repair: "Repair",
     settings: "Settings",
     usdbLogin: "USDB login",
+    deno: "Deno (the JavaScript runtime yt-dlp needs for YouTube)",
     aiEnv: "AI",
     aiState: {
       ready: "ready",
@@ -73,6 +74,10 @@ export const en: Katalog = {
       rate_limit: {
         label: "Too many requests",
         hint: "YouTube throttled us for a while. Scan again later — a few hours usually suffice.",
+      },
+      js_runtime: {
+        label: "JavaScript runtime missing",
+        hint: "yt-dlp needs Deno for YouTube. Install it under Settings → Tools and run the repair again.",
       },
       auth_error: {
         label: "Access denied",
@@ -1071,6 +1076,8 @@ export const en: Katalog = {
       previewLoadFailed:
         "The preview could not be loaded. Check yt-dlp and whether YouTube is reachable.",
       previewUnsupported: "YouTube did not return a supported preview.",
+      jsRuntimeMissing:
+        "YouTube downloads need the JavaScript runtime Deno, which is missing. Please choose “Install the missing tools automatically” under Settings → Tools, then try again.",
       usdbNoSong: "USDB does not return a song version.",
       usdbLocalChanged:
         "The song was edited in the meantime. Please check for updates again.",
@@ -1183,7 +1190,7 @@ export const en: Katalog = {
       },
       {
         title: "All set?",
-        text: "The dots at the bottom left show whether everything works: the USDB login, the helpers for video and sound (yt-dlp, ffmpeg) and the AI. Green means ready.",
+        text: "The dots at the bottom left show whether everything works: the USDB login, the helpers for video and sound (yt-dlp, ffmpeg, Deno) and the AI. Green means ready.",
       },
     ],
     again: "Take the tour again",

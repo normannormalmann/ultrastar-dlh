@@ -55,7 +55,7 @@ Your favourite song isn't in the database? Then **create it yourself:** the AI s
 - **Live vocals in Melody Mania:** A mod the app installs controls the original vocals during a song with F5/F6/F9: quieter, louder, sing freely ↔ sing along. On Windows a MIDI controller works too: a fader sets the vocals smoothly.
 
 ### Convenience
-- **Everything automatic:** the app sets up your USDB account, yt-dlp, and ffmpeg itself — no manual setup needed.
+- **Everything automatic:** the app sets up your USDB account, yt-dlp, ffmpeg, and Deno itself — no manual setup needed.
 - **Configurable:** folder structure for new downloads (flat, by artist, by first letter), download concurrency (1–5), maximum video quality (720p/1080p/best), YouTube cookie browser.
 - **Automatic updates:** the app reports new versions itself and installs them at the press of a button — no more manual downloading.
 - **Tour and what's new:** a short tour shows new users where everything is; after an update the app shows what is new. Both are available again at any time in the settings ("Take the tour again", "Show what's new").
@@ -68,7 +68,7 @@ Your favourite song isn't in the database? Then **create it yourself:** the AI s
 
 1. Download the latest `UltraStar-DLH-Setup-*.exe` from the [GitHub Releases](https://github.com/normannormalmann/ultrastar-dlh/releases).
 2. Run it. Windows SmartScreen warns about unsigned apps — **"More info" → "Run anyway"**.
-3. Done. On first launch, the app automatically downloads yt-dlp and ffmpeg and creates a USDB account.
+3. Done. On first launch, the app automatically downloads yt-dlp, ffmpeg, and Deno (yt-dlp needs it for YouTube) and creates a USDB account.
 
 From then on the app tells you itself when a new version is out: **Settings → App → "Check for updates"**, download, restart. Because the installer is unsigned, SmartScreen asks once more on update as well.
 
@@ -99,7 +99,7 @@ More in **[Tutorial → Library across several drives](docs/TUTORIAL.en.md#libra
 For servers, power users, and macOS/Linux, there's still a terminal interface built on the same core (search, queue, repair):
 
 ```bash
-# Requirements: yt-dlp, ffmpeg, Bun (https://bun.sh)
+# Requirements: yt-dlp, ffmpeg, Deno 2.3 or newer, Bun (https://bun.sh)
 bunx --bun github:normannormalmann/ultrastar-dlh
 ```
 
@@ -160,7 +160,7 @@ Python audits check base and model dependencies separately for Python 3.12, incl
 ## 🚨 Troubleshooting
 
 - **"Sign in to confirm you're not a bot" (YouTube bot protection):** In settings, choose the browser you're signed into YouTube with — the app uses its cookies. Close the browser before downloading (otherwise the cookie database is locked). Alternatively, place a `cookies.txt` in the songs folder.
-- **yt-dlp/ffmpeg missing:** Settings → Tools → "Automatically install missing tools". If that fails, install manually and add them to your PATH, then restart the app.
+- **yt-dlp/ffmpeg/Deno missing:** Settings → Tools → "Automatically install missing tools". If that fails, install manually and add them to your PATH, then restart the app.
 - **Songs don't show up in the library:** First run "Import archive" (picks up existing collections); click "Refresh" if folders were externally deleted/changed.
 - **Genre run stops:** Just start it again — already-enriched songs are skipped. For persistent issues, switch the source (Settings → Genre source).
 

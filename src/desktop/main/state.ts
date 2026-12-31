@@ -4,6 +4,7 @@ import { app, BrowserWindow } from "electron";
 import type { FolderLayout } from "../../core/download/naming.ts";
 import type { VideoQuality } from "../../core/api/youtube/download.ts";
 import {
+  checkDenoAvailable,
   checkFfmpegAvailable,
   checkYtDlpAvailable,
 } from "../../core/api/youtube/check.ts";
@@ -107,6 +108,7 @@ class AppState {
     loggedIn: null,
     ytDlpAvailable: null,
     ffmpegAvailable: null,
+    denoAvailable: null,
   };
   queue: Song[] = [];
   activeDownloads: ActiveDownload[] = [];
@@ -723,12 +725,17 @@ export const initializeState = async (): Promise<void> => {
   const tools = Promise.all([
     Effect.runPromise(checkYtDlpAvailable),
     Effect.runPromise(checkFfmpegAvailable),
+    Effect.runPromise(checkDenoAvailable),
   ]);
   await reloadWithProgress().catch((error) =>
     broadcast("event:error", { context: "library", message: String(error) }),
   );
 
-  const [yt, ff] = await tools;
-  state.setStatus({ ytDlpAvailable: yt, ffmpegAvailable: ff });
+  const [yt, ff, deno] = await tools;
+  state.setStatus({
+    ytDlpAvailable: yt,
+    ffmpegAvailable: ff,
+    denoAvailable: deno,
+  });
   await login;
 };

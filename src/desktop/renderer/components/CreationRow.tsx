@@ -8,6 +8,7 @@ import {
 import type { FC } from "react";
 import { useEffect, useState } from "react";
 import type { CreationEntry } from "../../shared/ipcContract.ts";
+import { thrownErrorText } from "../errorText.ts";
 import { type Katalog, useT } from "../i18n/index.tsx";
 import { useOpenEditor } from "./editor/openEditor.ts";
 
@@ -62,7 +63,7 @@ export const CreationRow: FC<{ eintrag: CreationEntry }> = ({ eintrag }) => {
           {eintrag.status === "running" && eintrag.stage
             ? ` · ${stufenText(t, eintrag.stage)}`
             : ""}
-          {eintrag.error ? ` · ${eintrag.error}` : ""}
+          {eintrag.error ? ` · ${thrownErrorText(t, eintrag.error)}` : ""}
         </td>
         <td style={{ width: 140 }}>
           {eintrag.status === "running" && (

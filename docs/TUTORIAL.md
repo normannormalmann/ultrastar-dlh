@@ -29,9 +29,9 @@ Dieses Tutorial führt dich von der Installation bis zur fertig gepflegten Karao
 2. Führe die Datei aus. Windows SmartScreen zeigt eine Warnung (die App ist nicht signiert): klicke **„Weitere Informationen" → „Trotzdem ausführen"**. Die Installation läuft ohne weitere Fragen durch und startet die App.
 3. Beim ersten Start passiert automatisch:
    - Die App legt ein anonymes **USDB-Konto** an und meldet sich an.
-   - Fehlen **yt-dlp** oder **ffmpeg**, lädt die App beide selbst herunter. Du musst nichts tun.
+   - Fehlen **yt-dlp**, **ffmpeg** oder **Deno** (damit löst yt-dlp die JavaScript-Prüfungen von YouTube), lädt die App sie selbst herunter. Du musst nichts tun.
 
-Links siehst du die Seitenleiste mit allen Bereichen, unten die **Status-Punkte**: USDB-Anmeldung, yt-dlp, ffmpeg und KI (die KI-Umgebung für das [Erstellen eigener Songs](#9-songs-selbst-erstellen)). Grün heißt startklar, gelb heißt „wird noch geprüft“. Der KI-Punkt bleibt rot, bis du die KI-Umgebung einrichtest — für Suchen und Herunterladen brauchst du sie nicht, der rote Punkt stört dabei nicht.
+Links siehst du die Seitenleiste mit allen Bereichen, unten die **Status-Punkte**: USDB-Anmeldung, yt-dlp, ffmpeg, Deno und KI (die KI-Umgebung für das [Erstellen eigener Songs](#9-songs-selbst-erstellen)). Grün heißt startklar, gelb heißt „wird noch geprüft“. Der KI-Punkt bleibt rot, bis du die KI-Umgebung einrichtest — für Suchen und Herunterladen brauchst du sie nicht, der rote Punkt stört dabei nicht.
 
 > **Updates:** Die App meldet sich selbst, wenn eine neue Version vorliegt: **Einstellungen → App → „Auf Updates prüfen"**, herunterladen, **„Neu starten und installieren"**. Weil der Installer nicht signiert ist, fragt SmartScreen auch beim Update noch einmal. Von Hand geht es weiterhin: Eine neue Version installierst du einfach über die alte — Einstellungen, Bibliothek und Queue bleiben erhalten.
 
@@ -59,7 +59,7 @@ Links siehst du die Seitenleiste mit allen Bereichen, unten die **Status-Punkte*
 
 Weiter unten stehen diese Bereiche:
 
-- **Tools:** Woher yt-dlp und ffmpeg kommen („System" = schon installiert, „App-verwaltet" = von der App geladen). Fehlt eines, holt **„Fehlende Tools automatisch installieren"** es nach. **„Cover-Cache leeren"** löscht zwischengespeicherte Vorschaubilder der Suche.
+- **Tools:** Woher yt-dlp, ffmpeg und Deno kommen („System" = schon installiert, „App-verwaltet" = von der App geladen). Fehlt eines, holt **„Fehlende Tools automatisch installieren"** es nach. **„Cover-Cache leeren"** löscht zwischengespeicherte Vorschaubilder der Suche.
 - **KI-Umgebung (Song-Erstellung):** Status und Einrichtung, siehe [Kapitel 9](#9-songs-selbst-erstellen).
 - **App:** installierte Version und **„Auf Updates prüfen"**.
 - **Sprache:** Deutsch, Englisch oder Spanisch. Die Oberfläche wechselt sofort; dauerhaft gespeichert wird die Wahl mit „Speichern" weiter oben. Ohne eigene Wahl folgt die App der Sprache deines Systems.
@@ -363,8 +363,8 @@ Wer nur die Tasten nutzen will, schaltet **MIDI-Regler nutzen** aus.
 **„YouTube bot protection blocked the download" / viele Fehlschläge hintereinander**
 YouTube blockiert anonyme Downloads. Lösung: In den Einstellungen den Browser wählen, in dem du bei YouTube **eingeloggt** bist, den Browser **schließen**, dann erneut versuchen (Fehlgeschlagene per „↻ Erneut"). Hartnäckige Fälle: eine `cookies.txt` (Browser-Erweiterung „Get cookies.txt") in den Songs-Ordner legen.
 
-**Status-Punkt yt-dlp/ffmpeg bleibt rot**
-Einstellungen → Tools → „Fehlende Tools automatisch installieren". Schlägt auch das fehl (Firmen-Proxy o.ä.): [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation) und [ffmpeg](https://www.gyan.dev/ffmpeg/builds/) manuell installieren, in den PATH aufnehmen, App neu starten.
+**Status-Punkt yt-dlp/ffmpeg/Deno bleibt rot**
+Einstellungen → Tools → „Fehlende Tools automatisch installieren". Schlägt auch das fehl (Firmen-Proxy o.ä.): [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation), [ffmpeg](https://www.gyan.dev/ffmpeg/builds/) und [Deno](https://docs.deno.com/runtime/getting_started/installation/) (ab 2.3, unter Windows `winget install DenoLand.Deno`) manuell installieren, in den PATH aufnehmen, App neu starten.
 
 **Status-Punkt KI ist rot oder gelb**
 Rot heißt: nicht eingerichtet oder defekt. Nicht eingerichtet ist normal, solange du keine Songs selbst erstellen willst ([Kapitel 9](#9-songs-selbst-erstellen)). Ist die Einrichtung an einem Schritt gescheitert, zeigt Einstellungen → KI-Umgebung den letzten Fehler; „Erneut versuchen" oder „Neu installieren" setzt sie neu auf. Gelb heißt: veraltet — nach einem App-Update braucht die Umgebung eine Aktualisierung: Einstellungen → KI-Umgebung → „Jetzt aktualisieren".

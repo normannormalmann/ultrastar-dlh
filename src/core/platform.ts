@@ -34,3 +34,14 @@ export function ytDlpInstallHint(): string {
       return "Install with your package manager or `pipx install yt-dlp`. See https://github.com/yt-dlp/yt-dlp#installation";
   }
 }
+
+export function denoInstallHint(): string {
+  switch (detectPlatform()) {
+    case "windows":
+      return "Install with `winget install DenoLand.Deno`.";
+    case "mac":
+      return "Install with `brew install deno`.";
+    default:
+      return "See https://docs.deno.com/runtime/getting_started/installation/";
+  }
+}

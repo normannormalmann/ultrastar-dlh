@@ -48,6 +48,8 @@ export type RepairErrorType =
   | "video_unavailable"
   /** YouTube wants cookies from a signed-in browser. */
   | "bot_protection"
+  /** yt-dlp has no Deno to solve YouTube's challenges with. */
+  | "js_runtime"
   | "network_error"
   | "rate_limit"
   | "auth_error"
@@ -66,6 +68,9 @@ export const categorizeRepairError = (
   const enthaelt = (...teile: string[]): boolean =>
     teile.some((teil) => m.includes(teil));
 
+  if (enthaelt("us_err:jsruntimemissing")) {
+    return { type: "js_runtime", message: error.message };
+  }
   if (
     enthaelt(
       "bot protection",

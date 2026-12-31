@@ -137,6 +137,7 @@ describe("categorizeRepairError", () => {
   it("keeps the transport failures apart", () => {
     expect(typ("getaddrinfo ENOTFOUND youtube.com")).toBe("network_error");
     expect(typ("HTTP 429 Too Many Requests")).toBe("rate_limit");
+    expect(typ("US_ERR:jsRuntimeMissing")).toBe("js_runtime");
     expect(typ("HTTP 401 Unauthorized")).toBe("auth_error");
   });
 

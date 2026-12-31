@@ -29,9 +29,9 @@ Este tutorial te lleva desde la instalación hasta una colección de karaoke bie
 2. Ejecútalo. Windows SmartScreen muestra un aviso (la aplicación no está firmada): elige **«Más información» → «Ejecutar de todas formas»**. La instalación continúa sin más preguntas e inicia la aplicación.
 3. En el primer arranque ocurre solo:
    - La aplicación crea una **cuenta de USDB** anónima e inicia sesión.
-   - Si faltan **yt-dlp** o **ffmpeg**, la aplicación descarga ambos por su cuenta. No tienes que hacer nada.
+   - Si faltan **yt-dlp**, **ffmpeg** o **Deno** (yt-dlp lo usa para resolver las comprobaciones de JavaScript de YouTube), la aplicación los descarga por su cuenta. No tienes que hacer nada.
 
-A la izquierda está la barra lateral con todas las secciones; abajo del todo, los **puntos de estado**: sesión de USDB, yt-dlp, ffmpeg e IA (el entorno de IA para [crear tus propias canciones](#9-crear-canciones-tú-mismo)). Verde significa listo, amarillo «todavía comprobando». El punto de IA sigue en rojo hasta que configures el entorno de IA; para buscar y descargar no lo necesitas, y el punto rojo no molesta.
+A la izquierda está la barra lateral con todas las secciones; abajo del todo, los **puntos de estado**: sesión de USDB, yt-dlp, ffmpeg, Deno e IA (el entorno de IA para [crear tus propias canciones](#9-crear-canciones-tú-mismo)). Verde significa listo, amarillo «todavía comprobando». El punto de IA sigue en rojo hasta que configures el entorno de IA; para buscar y descargar no lo necesitas, y el punto rojo no molesta.
 
 > **Actualizaciones:** la aplicación te avisa por sí sola cuando hay una versión nueva: **Ajustes → Aplicación → «Buscar actualizaciones»**, descargar y **«Reiniciar e instalar»**. Como el instalador no está firmado, SmartScreen vuelve a preguntar también al actualizar. A mano sigue funcionando: instala la versión nueva encima de la antigua — los ajustes, la colección y la cola se conservan.
 
@@ -59,7 +59,7 @@ Abre **Ajustes** (el engranaje de la barra lateral):
 
 Más abajo están estas secciones:
 
-- **Herramientas:** de dónde vienen yt-dlp y ffmpeg («Sistema» = ya instalado, «Gestionada por la app» = descargado por la aplicación). Si falta alguno, **«Instalar automáticamente las herramientas que faltan»** lo trae. **«Vaciar la caché de portadas»** borra las miniaturas guardadas de la búsqueda.
+- **Herramientas:** de dónde vienen yt-dlp, ffmpeg y Deno («Sistema» = ya instalado, «Gestionada por la app» = descargado por la aplicación). Si falta alguno, **«Instalar automáticamente las herramientas que faltan»** lo trae. **«Vaciar la caché de portadas»** borra las miniaturas guardadas de la búsqueda.
 - **Entorno de IA (creación de canciones):** estado y configuración, ver el [capítulo 9](#9-crear-canciones-tú-mismo).
 - **Aplicación:** la versión instalada y **«Buscar actualizaciones»**.
 - **Idioma:** alemán, inglés o español. La interfaz cambia al momento; la elección se guarda de forma permanente con «Guardar» más arriba. Si no eliges nada, la aplicación sigue el idioma de tu sistema.
@@ -363,8 +363,8 @@ Para usar solo las teclas, desactiva **MIDI-Regler nutzen** (usar controlador MI
 **«YouTube bot protection blocked the download» / muchos fallos seguidos**
 YouTube está bloqueando las descargas anónimas. La solución: en los ajustes, elige el navegador en el que hayas **iniciado sesión** en YouTube, **cierra** ese navegador y vuelve a intentarlo («↻ Reintentar» en las fallidas). Para casos tercos: coloca un `cookies.txt` (extensión de navegador «Get cookies.txt») en la carpeta de canciones.
 
-**El punto de estado de yt-dlp o ffmpeg sigue en rojo**
-Ajustes → Herramientas → «Instalar automáticamente las herramientas que faltan». Si eso también falla (proxy corporativo o similar): instala [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation) y [ffmpeg](https://www.gyan.dev/ffmpeg/builds/) a mano, añádelos al PATH y reinicia la aplicación.
+**El punto de estado de yt-dlp, ffmpeg o Deno sigue en rojo**
+Ajustes → Herramientas → «Instalar automáticamente las herramientas que faltan». Si eso también falla (proxy corporativo o similar): instala [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation), [ffmpeg](https://www.gyan.dev/ffmpeg/builds/) y [Deno](https://docs.deno.com/runtime/getting_started/installation/) (2.3 o posterior, en Windows `winget install DenoLand.Deno`) a mano, añádelos al PATH y reinicia la aplicación.
 
 **El punto de estado de IA está en rojo o en amarillo**
 Rojo significa: sin configurar o dañado. Sin configurar es normal mientras no quieras crear canciones tú mismo ([capítulo 9](#9-crear-canciones-tú-mismo)). Si la configuración falló en algún paso, Ajustes → Entorno de IA muestra el último error; «Intentar de nuevo» o «Reinstalar» lo vuelve a montar. Amarillo significa: desactualizado — tras una actualización de la aplicación, el entorno también necesita actualizarse: Ajustes → Entorno de IA → «Actualizar ahora».
