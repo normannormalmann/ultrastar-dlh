@@ -232,6 +232,7 @@ SCHALTER = [
     ("pitch_rueckfall", "PITCH_RUECKFALL", "0", "1"),
     ("notenende", "NOTENENDE", "wort", "stimme"),
     ("onset", "ONSET", "fest", "stimme"),
+    ("align_modell", "ALIGN_MODELL", "", "ein/modell"),
 ]
 
 

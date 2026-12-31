@@ -238,3 +238,19 @@ def test_invalid_and_overlapping_measurements_never_become_anchors(tmp_path, mon
     monkeypatch.setitem(sys.modules, "ultrastar_pipeline.modelBackend", stub)
     words = transcribe.transcribe(Path("x.wav"), "de", tmp_path, "invalid", "cpu")
     assert [(w.text, w.start, w.ende) for w in words] == [("valid", 1, 2), ("valid", 4, 5)]
+
+
+def test_another_align_model_invalidates_the_transcribe_cache(tmp_path, monkeypatch):
+    """USC_ALIGN_MODELL: pass 1 aligns the transcript with that model, so its
+    times are in the cached result - and the default key must stay the same."""
+    zugriffe: list[str] = []
+    monkeypatch.setitem(sys.modules, "ultrastar_pipeline.modelBackend", _platzhalter(zugriffe))
+    atomic_write_bytes(_cache_pfad(tmp_path, "hashAM"), json.dumps([]).encode("utf8"))
+
+    assert transcribe.transcribe(Path("egal.wav"), "de", tmp_path, "hashAM", "cpu") == []
+    assert zugriffe == []
+
+    monkeypatch.setattr(modellwahl, "ALIGN_MODELL", "WAV2VEC2_ASR_LARGE_LV60K_960H")
+    with pytest.raises(ModelLoadFailed):
+        transcribe.transcribe(Path("egal.wav"), "de", tmp_path, "hashAM", "cpu")
+    assert zugriffe == ["load_model"]

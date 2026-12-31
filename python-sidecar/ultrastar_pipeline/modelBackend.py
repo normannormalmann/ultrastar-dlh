@@ -113,9 +113,10 @@ def load_model(name, device, compute_type, language):
     return Asr(BatchedInferencePipeline(WhisperModel(name, device=device, compute_type=compute_type)))
 
 
-def load_align_model(language_code, device):
+def load_align_model(language_code, device, model_name=None):
+    """`model_name` None: the language's default model (USC_ALIGN_MODELL)."""
     from .thirdParty.alignment import load_align_model as load
-    return load(language_code=language_code, device=device)
+    return load(language_code=language_code, device=device, model_name=model_name)
 
 
 def align(*args, **kwargs):

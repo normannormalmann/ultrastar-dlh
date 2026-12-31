@@ -678,6 +678,30 @@ def test_the_syllable_lever_does_not_touch_the_anchor_aligners_cache(tmp_path, m
     assert align(Path("egal.wav"), lines, "de", tmp_path, "hashA", "cpu", [], anker) == []
 
 
+def test_another_align_model_invalidates_the_align_cache(tmp_path, monkeypatch):
+    lines, anker = ["eins"], [None]
+    atomic_write_bytes(
+        _cache_pfad(tmp_path, "hashM", lines, anker),
+        json.dumps({"words": [], "warnungen": []}).encode("utf8"),
+    )
+    geladen: list[dict] = []
+
+    def load_align_model(**k):
+        geladen.append(k)
+        raise ValueError('The chosen align_model "gibts-nicht" could not be found in huggingface')
+
+    platzhalter = types.ModuleType("ultrastar_pipeline.modelBackend")
+    platzhalter.load_align_model = load_align_model
+    monkeypatch.setitem(sys.modules, "ultrastar_pipeline.modelBackend", platzhalter)
+
+    assert align(Path("egal.wav"), lines, "de", tmp_path, "hashM", "cpu", [], anker) == []
+    monkeypatch.setattr(modellwahl, "ALIGN_MODELL", "gibts-nicht")
+    # An unknown name is a load failure that names it, not an unsupported language.
+    with pytest.raises(ModelLoadFailed, match="gibts-nicht"):
+        align(Path("egal.wav"), lines, "de", tmp_path, "hashM", "cpu", [], anker)
+    assert geladen == [{"language_code": "de", "device": "cpu", "model_name": "gibts-nicht"}]
+
+
 def test_an_old_cache_entry_without_character_times_still_loads(tmp_path):
     lines, anker = ["eins"], [None]
     alt = {"text": "eins", "start": 1.0, "end": 1.5, "confidence": 0.4, "line_index": 0, "quelle": "realign"}

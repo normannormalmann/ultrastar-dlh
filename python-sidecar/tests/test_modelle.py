@@ -51,3 +51,35 @@ def test_demucs_und_swiftf0_cachen(monkeypatch):
     assert modelle.hole_swiftf0() is modelle.hole_swiftf0()
     assert demucs_ladungen == ["htdemucs"]
     assert swift_ladungen == [1]
+
+
+def test_align_model_override_is_passed_on_and_cached_by_name(monkeypatch):
+    """USC_ALIGN_MODELL: the name reaches the loader, and a model loaded
+    under one name never answers for another (a worker serves many jobs)."""
+    from ultrastar_pipeline import modellwahl
+
+    ladungen: list[str] = []
+    modul = types.ModuleType("ultrastar_pipeline.modelBackend")
+    modul.load_align_model = lambda language_code, device, model_name=None: ladungen.append(
+        f"align:{language_code}:{device}:{model_name}"
+    ) or (object(), {})
+    monkeypatch.setitem(sys.modules, "ultrastar_pipeline.modelBackend", modul)
+
+    standard = modelle.hole_align("en", "cpu")
+    monkeypatch.setattr(modellwahl, "ALIGN_MODELL", "WAV2VEC2_ASR_LARGE_LV60K_960H")
+    gross = modelle.hole_align("en", "cpu")
+    assert modelle.hole_align("en", "cpu") is gross
+    monkeypatch.setattr(modellwahl, "ALIGN_MODELL", "")
+    assert modelle.hole_align("en", "cpu") is standard
+    assert gross is not standard
+    assert ladungen == ["align:en:cpu:None", "align:en:cpu:WAV2VEC2_ASR_LARGE_LV60K_960H"]
+
+
+def test_without_an_override_the_loader_is_called_as_before(monkeypatch):
+    """The default call carries no model_name at all."""
+    aufrufe: list[dict] = []
+    modul = types.ModuleType("ultrastar_pipeline.modelBackend")
+    modul.load_align_model = lambda **k: aufrufe.append(k) or (object(), {})
+    monkeypatch.setitem(sys.modules, "ultrastar_pipeline.modelBackend", modul)
+    modelle.hole_align("de", "cpu")
+    assert aufrufe == [{"language_code": "de", "device": "cpu"}]

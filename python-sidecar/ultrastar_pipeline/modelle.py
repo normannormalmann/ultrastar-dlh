@@ -11,8 +11,10 @@ nichts vom vorherigen Song), darum ist das Cachen gefahrlos.
 
 from typing import Any
 
+from . import modellwahl
+
 _asr: dict[tuple[str, str, str], Any] = {}
-_align: dict[tuple[str, str], Any] = {}
+_align: dict[tuple[str, str, str], Any] = {}
 _demucs: dict[str, Any] = {}
 _swiftf0: list[Any] = []
 
@@ -33,14 +35,22 @@ def hole_asr(modell: str, device: str, sprache: str) -> Any:
 
 
 def hole_align(sprache: str, device: str) -> Any:
-    schluessel = (sprache, device)
+    # The override is part of the key: a worker serves many jobs, and a
+    # model loaded for one name must never answer for another.
+    modell_name = modellwahl.ALIGN_MODELL
+    schluessel = (sprache, device, modell_name)
     if schluessel not in _align:
         from importlib import import_module
         backend = import_module("ultrastar_pipeline.modelBackend")
 
-        _align[schluessel] = backend.load_align_model(
-            language_code=sprache, device=device
-        )
+        if modell_name:
+            _align[schluessel] = backend.load_align_model(
+                language_code=sprache, device=device, model_name=modell_name
+            )
+        else:
+            _align[schluessel] = backend.load_align_model(
+                language_code=sprache, device=device
+            )
     return _align[schluessel]
 
 

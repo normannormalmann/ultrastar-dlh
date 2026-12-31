@@ -92,3 +92,21 @@ def test_detail_is_bounded_and_keeps_the_innermost_cause():
     detail = ladefehler(viele, "de", "align").detail
     assert len(detail) <= 600
     assert detail.endswith("OSError: No space left on device")
+
+
+def test_an_unknown_align_model_name_is_a_load_failure_not_a_language_problem():
+    """USC_ALIGN_MODELL with a name that exists nowhere: thirdParty/alignment
+    raises this ValueError. The language is fine - the name is wrong."""
+    try:
+        try:
+            raise OSError("gibts-nicht is not a local folder and is not a valid model identifier")
+        except OSError:
+            raise ValueError(
+                'The chosen align_model "gibts-nicht" could not be found in huggingface '
+                "(https://huggingface.co/models) or torchaudio "
+                "(https://pytorch.org/audio/stable/pipelines.html#id14)"
+            )
+    except ValueError as exc:
+        fehler = ladefehler(exc, "en", "align")
+    assert isinstance(fehler, ModelLoadFailed)
+    assert "gibts-nicht" in fehler.detail

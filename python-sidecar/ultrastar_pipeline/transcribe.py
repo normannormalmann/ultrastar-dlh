@@ -49,6 +49,8 @@ def transcribe(
             "aligner": modellwahl.ALIGNER,
             "separate_stage_version": separate.STAGE_VERSION,
             "separate_model": separate.MODELL,
+            # Only when set, so the key of a default run stays what it was.
+            **({"align_modell": modellwahl.ALIGN_MODELL} if modellwahl.ALIGN_MODELL else {}),
         },
         STAGE_VERSION,
         ".json",

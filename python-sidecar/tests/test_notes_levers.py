@@ -64,6 +64,7 @@ def test_every_lever_is_off_by_default():
     assert modellwahl.PITCH_RUECKFALL == "0"
     assert modellwahl.NOTENENDE == "wort"
     assert modellwahl.ONSET == "fest"
+    assert modellwahl.ALIGN_MODELL == ""
 
 
 def _build_notes_vor_den_schaltern(words, pitch, bpm, language):

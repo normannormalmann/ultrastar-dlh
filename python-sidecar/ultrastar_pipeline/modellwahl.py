@@ -61,3 +61,9 @@ NOTENENDE_WERTE = ("wort", "stimme")
 # "stimme": at the nearest onset of the voice, if one is close.
 ONSET = os.environ.get("USC_ONSET", "fest")
 ONSET_WERTE = ("fest", "stimme")
+
+# Alignment model instead of the language's default: a torchaudio pipeline
+# name (WAV2VEC2_ASR_LARGE_LV60K_960H) or a Hugging Face wav2vec2 CTC
+# repository. Empty: the default of thirdParty/alignment.py. Part of the
+# align and transcribe cache keys (pass 1 of transcribe aligns with it too).
+ALIGN_MODELL = os.environ.get("USC_ALIGN_MODELL", "").strip()

@@ -443,6 +443,8 @@ def _schalter_parameter() -> dict[str, str]:
     parameter: dict[str, str] = {}
     if modellwahl.SILBEN == "ctc" and modellwahl.ALIGNER == globalAlign.NAME:
         parameter["silben"] = "ctc"
+    if modellwahl.ALIGN_MODELL:
+        parameter["align_modell"] = modellwahl.ALIGN_MODELL
     return parameter
 
 
