@@ -104,6 +104,7 @@ def _stage_versions() -> dict[str, str]:
         "transcribe": TRANSCRIBE_STAGE_VERSION,
         "align": ALIGN_STAGE_VERSION,
         "pitch": PITCH_STAGE_VERSION,
+        "onset_korrektur_ms": str(modellwahl.ONSET_KORREKTUR_MS),
         "notes": NOTES_STAGE_VERSION,
         "separate_model": modellwahl.SEPARATOR,
         "asr_model": modellwahl.ASR,

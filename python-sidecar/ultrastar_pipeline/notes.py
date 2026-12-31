@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 import math
 from statistics import median
 
+from . import modellwahl
 from .syllables import split_syllables
 
 
@@ -221,5 +222,10 @@ def build_notes(
     # [von, bis) sich als [wort_zu_note[von], wort_zu_note[bis]) lesen laesst
     # auch dann, wenn bis das letzte Wort ist.
     wort_zu_note.append(len(noten))
+
+    # The beats above are relative to the uncorrected gap and stay as they
+    # are; only the song's zero point moves ahead. Clamped: a GAP cannot be
+    # negative.
+    gap_ms = max(0, gap_ms - modellwahl.ONSET_KORREKTUR_MS)
 
     return noten, umbrueche, gap_ms, wort_zu_note
