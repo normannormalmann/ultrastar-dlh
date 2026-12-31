@@ -81,6 +81,31 @@ export const header = (txt: string, name: string): string | null =>
 
 export const isDuet = (txt: string): boolean => /^P\s*\d/m.test(txt);
 
+/**
+ * Whether a song folder can serve as a reference: its language code, or the
+ * reason why not. A song this app created is told by its sync-hints.json;
+ * originalPitch.json and the stems do not tell, an evaluation run leaves
+ * them in every folder it measured.
+ */
+export const judgeSong = async (
+  songDir: string,
+  txt: string,
+): Promise<{ language: string } | { reason: string }> => {
+  if (isDuet(txt)) return { reason: "duet" };
+  if (await exists(join(songDir, "sync-hints.json")))
+    return { reason: "created by this app (no independent reference)" };
+  const language = languageCode(header(txt, "LANGUAGE"));
+  if (language === null)
+    return {
+      reason: `language without a model (${header(txt, "LANGUAGE") ?? "none"})`,
+    };
+  if (!header(txt, "BPM")) return { reason: "no #BPM" };
+  if (parseReferenceTxt(txt).syllables.length < MIN_SYLLABLES)
+    return { reason: "too few syllables" };
+  if (!(await findeAudio(songDir, txt))) return { reason: "no audio" };
+  return { language };
+};
+
 const exists = (path: string): Promise<boolean> =>
   access(path).then(
     () => true,
@@ -156,34 +181,12 @@ const main = async (): Promise<void> => {
       continue;
     }
     const { songDir, txt } = found[0] as { songDir: string; txt: string };
-    if (isDuet(txt)) {
-      skip("duet", p);
+    const verdict = await judgeSong(songDir, txt);
+    if ("reason" in verdict) {
+      skip(verdict.reason, p);
       continue;
     }
-    if (
-      (await exists(join(songDir, "originalPitch.json"))) ||
-      (await exists(join(songDir, "sync-hints.json")))
-    ) {
-      skip("created by this app (no independent reference)", p);
-      continue;
-    }
-    const language = languageCode(header(txt, "LANGUAGE"));
-    if (language === null) {
-      skip(`language without a model (${header(txt, "LANGUAGE") ?? "none"})`, p);
-      continue;
-    }
-    if (!header(txt, "BPM")) {
-      skip("no #BPM", p);
-      continue;
-    }
-    if (parseReferenceTxt(txt).syllables.length < MIN_SYLLABLES) {
-      skip("too few syllables", p);
-      continue;
-    }
-    if (!(await findeAudio(songDir, txt))) {
-      skip("no audio", p);
-      continue;
-    }
+    const { language } = verdict;
     songs.push({
       artist: header(txt, "ARTIST") as string,
       title: header(txt, "TITLE") as string,
