@@ -123,6 +123,7 @@ def _stage_versions() -> dict[str, str]:
         "notenende": modellwahl.NOTENENDE,
         "onset": modellwahl.ONSET,
         "align_modell": modellwahl.ALIGN_MODELL,
+        "melisma": modellwahl.MELISMA,
     }
 
 

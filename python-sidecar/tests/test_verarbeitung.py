@@ -233,6 +233,7 @@ SCHALTER = [
     ("notenende", "NOTENENDE", "wort", "stimme"),
     ("onset", "ONSET", "fest", "stimme"),
     ("align_modell", "ALIGN_MODELL", "", "ein/modell"),
+    ("melisma", "MELISMA", "0", "1"),
 ]
 
 

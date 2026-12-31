@@ -65,6 +65,7 @@ def test_every_lever_is_off_by_default():
     assert modellwahl.NOTENENDE == "wort"
     assert modellwahl.ONSET == "fest"
     assert modellwahl.ALIGN_MODELL == ""
+    assert modellwahl.MELISMA == "0"
 
 
 def _build_notes_vor_den_schaltern(words, pitch, bpm, language):
@@ -130,7 +131,7 @@ def test_the_default_reproduces_the_builder_from_before_the_levers():
 @pytest.mark.parametrize(
     "name,wert",
     [("SILBEN", "ctx"), ("PITCH_RUECKFALL", "ja"), ("NOTENENDE", "stimmen"),
-     ("ONSET", "1")],
+     ("ONSET", "1"), ("MELISMA", "an")],
 )
 def test_an_unknown_lever_value_fails_instead_of_running_the_default(monkeypatch, name, wert):
     schalter(monkeypatch, **{name: wert})
@@ -480,3 +481,138 @@ def test_a_snapped_onset_is_the_measured_onset_for_the_conflict_check(monkeypatc
     )
     assert zeit(noten[1], gap) == pytest.approx(2.07, abs=TICK / 2)
 
+
+# --- USC_MELISMA ------------------------------------------------------------
+
+
+def test_a_pitch_change_in_a_held_syllable_becomes_a_continuation_note(monkeypatch):
+    pitch = spur((1.0, 1.5, 60), (1.5, 2.0, 64))
+    ohne, *_ = build_notes([w("ah", 1.0, 2.0)], pitch, BPM, "de")
+    assert [n.syllable for n in ohne] == ["ah "]
+
+    schalter(monkeypatch, MELISMA="1")
+    noten, _, gap, zuordnung = build_notes([w("ah", 1.0, 2.0)], pitch, BPM, "de")
+    assert [n.syllable for n in noten] == ["ah", "~ "]
+    assert [n.pitch for n in noten] == [0, 4]
+    assert zeit(noten[1], gap) == pytest.approx(1.5, abs=TICK / 2)
+    assert noten[0].beat + noten[0].length == noten[1].beat
+    assert noten[1].beat + noten[1].length == round(1.0 * BPS)
+    assert zuordnung == [0, 2]
+    assert all(n.pitch_status == "measured" for n in noten)
+
+
+def test_the_word_end_stays_on_the_last_note_of_the_word(monkeypatch):
+    schalter(monkeypatch, MELISMA="1")
+    # Hal-lo over 2 s: the change is inside the first syllable ...
+    noten, *_ = build_notes([w("Hallo", 1.0, 3.0)], spur((1.0, 1.5, 60), (1.5, 3.0, 64)), BPM, "de")
+    assert [n.syllable for n in noten] == ["Hal", "~", "lo "]
+    # ... or inside the last one.
+    noten, *_ = build_notes([w("Hallo", 1.0, 3.0)], spur((1.0, 2.5, 60), (2.5, 3.0, 64)), BPM, "de")
+    assert [n.syllable for n in noten] == ["Hal", "lo", "~ "]
+
+
+def test_word_to_note_mapping_and_line_breaks_count_the_extra_notes(monkeypatch):
+    schalter(monkeypatch, MELISMA="1")
+    words = [w("ah", 1.0, 2.0, line=0), w("Hallo", 2.5, 3.5, line=1), w("du", 4.0, 4.4, line=1)]
+    pitch = spur((1.0, 1.5, 60), (1.5, 2.0, 64), (2.5, 4.4, 62))
+    noten, umbrueche, _, zuordnung = build_notes(words, pitch, BPM, "de")
+    assert [n.syllable for n in noten] == ["ah", "~ ", "Hal", "lo ", "du "]
+    assert zuordnung == [0, 2, 4, 5]
+    assert [u.after_note_index for u in umbrueche] == [1]
+    assert noten[1].beat + noten[1].length <= umbrueche[0].beat <= noten[2].beat
+
+
+@pytest.mark.parametrize(
+    "pitch",
+    [
+        spur((1.0, 1.5, 60), (1.5, 2.0, 61)),                 # one semitone
+        spur((1.0, 1.9, 60), (1.9, 2.0, 64)),                 # 100 ms is no stretch
+        spur((1.0, 2.0, 60)),
+        spur((1.0, 1.15, 60), (1.15, 1.3, 61), (1.3, 1.45, 60), (1.45, 1.6, 61), (1.6, 2.0, 60)),  # vibrato
+        spur(),
+    ],
+)
+def test_one_pitch_one_note(monkeypatch, pitch):
+    ohne = build_notes([w("ah", 1.0, 2.0)], pitch, BPM, "de")
+    schalter(monkeypatch, MELISMA="1")
+    assert build_notes([w("ah", 1.0, 2.0)], pitch, BPM, "de") == ohne
+
+
+def test_an_unstable_stretch_belongs_to_the_note_after_it(monkeypatch):
+    schalter(monkeypatch, MELISMA="1")
+    # 60 until 1.4, a glide of 60 ms, 64 from 1.46.
+    pitch = spur((1.0, 1.4, 60), (1.4, 1.42, 61), (1.42, 1.44, 62), (1.44, 1.46, 63), (1.46, 2.0, 64))
+    noten, _, gap, _ = build_notes([w("ah", 1.0, 2.0)], pitch, BPM, "de")
+    assert [n.syllable for n in noten] == ["ah", "~ "]
+    assert zeit(noten[1], gap) == pytest.approx(1.4, abs=TICK / 2)
+
+
+def test_a_continuation_begins_with_the_voice_not_in_the_silence_before_it(monkeypatch):
+    schalter(monkeypatch, MELISMA="1")
+    noten, _, gap, _ = build_notes([w("ah", 1.0, 2.0)], spur((1.0, 1.3, 60), (1.5, 2.0, 64)), BPM, "de")
+    assert zeit(noten[1], gap) == pytest.approx(1.5, abs=TICK / 2)
+
+
+def test_a_slow_drift_is_split_once_it_is_two_semitones_from_where_the_note_began(monkeypatch):
+    schalter(monkeypatch, MELISMA="1")
+    pitch = spur((1.0, 1.25, 60), (1.25, 1.5, 61), (1.5, 1.75, 62), (1.75, 2.0, 63))
+    noten, _, gap, _ = build_notes([w("ah", 1.0, 2.0)], pitch, BPM, "de")
+    assert [n.syllable for n in noten] == ["ah", "~ "]
+    assert zeit(noten[1], gap) == pytest.approx(1.5, abs=TICK / 2)
+
+
+def test_returning_to_a_pitch_is_a_new_note(monkeypatch):
+    schalter(monkeypatch, MELISMA="1")
+    pitch = spur((1.0, 1.3, 60), (1.3, 1.6, 62), (1.6, 2.0, 60))
+    noten, *_ = build_notes([w("ah", 1.0, 2.0)], pitch, BPM, "de")
+    assert [(n.syllable, n.pitch) for n in noten] == [("ah", 0), ("~", 2), ("~ ", 0)]
+
+
+def test_a_syllable_gets_at_most_four_notes(monkeypatch):
+    schalter(monkeypatch, MELISMA="1")
+    stufen = [(1.0 + 0.2 * k, 1.2 + 0.2 * k, 60 + 2 * k) for k in range(7)]
+    noten, _, gap, zuordnung = build_notes([w("ah", 1.0, 2.4)], spur(*stufen), BPM, "de")
+    assert [n.syllable for n in noten] == ["ah", "~", "~", "~ "]
+    assert zuordnung == [0, 4]
+    # The fourth note keeps everything that follows.
+    assert noten[3].beat + noten[3].length == round(1.4 * BPS)
+    assert all(a.beat + a.length <= b.beat for a, b in zip(noten, noten[1:]))
+
+
+def test_melisma_and_note_end_work_together(monkeypatch):
+    schalter(monkeypatch, MELISMA="1", NOTENENDE="stimme")
+    noten, _, gap, _ = build_notes([w("ah", 1.0, 3.0)], spur((1.0, 1.5, 60), (1.5, 2.0, 64)), BPM, "de")
+    assert [n.syllable for n in noten] == ["ah", "~ "]
+    # The last note ends one hop after the last voiced frame (1.99).
+    assert noten[1].beat + noten[1].length == round(1.0 * BPS)
+
+
+def test_all_levers_together_keep_the_notes_valid(monkeypatch):
+    schalter(monkeypatch, SILBEN="ctc", PITCH_RUECKFALL="1", NOTENENDE="stimme",
+             ONSET="stimme", MELISMA="1")
+    zufall = random.Random(23)
+    words, t = [], 0.4
+    for _ in range(200):
+        text = zufall.choice(["Hallo", "ich", "Banane", "Melodie"])
+        dauer = zufall.uniform(0.08, 1.4)
+        zeichen = sorted(zufall.uniform(0, dauer) for _ in range(len(text) - 1))
+        words.append(w(text, t, t + dauer, zeichen=[t, *(t + z for z in zeichen)]))
+        t += dauer + zufall.choice([0.0, 0.05, 0.2, 0.7])
+    pitch, ton = [], 60
+    for i in range(int(t / 0.016) + 5):
+        if zufall.random() < 0.03:
+            ton = zufall.randint(55, 70)
+        stimmhaft = zufall.random() < 0.85
+        pitch.append(PitchPoint(i * 0.016, float(ton), stimmhaft, 0.95 if stimmhaft else 0.6, "x"))
+    noten, umbrueche, gap, zuordnung = build_notes(words, pitch, BPM, "de")
+    assert gap >= 0 and noten[0].beat == 0
+    assert all(n.length >= 1 and math.isfinite(n.confidence) for n in noten)
+    assert all(a.beat + a.length <= b.beat for a, b in zip(noten, noten[1:]))
+    assert len(zuordnung) == len(words) + 1 and zuordnung[-1] == len(noten)
+    assert zuordnung == sorted(zuordnung)
+    for erste, naechste in zip(zuordnung, zuordnung[1:]):
+        texte = [n.syllable for n in noten[erste:naechste]]
+        # Exactly the last note of every word carries the word separator.
+        assert [x.endswith(" ") for x in texte] == [False] * (len(texte) - 1) + [True]
+        assert not texte[0].startswith("~")
+    assert {n.pitch_status for n in noten} <= {"measured", "estimated", "missing"}

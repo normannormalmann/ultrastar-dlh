@@ -109,6 +109,14 @@ ONSET_PAUSE_SEC = 0.150
 ONSET_STILLE_SEC = 0.048
 ONSET_BEREICH_SEC = 0.080
 
+# USC_MELISMA: a stretch of one semitone counts from this length on, a new
+# note needs this many semitones of difference, a syllable gets at most this
+# many notes.
+MELISMA_MINDEST_SEC = 0.120
+MELISMA_HALBTOENE = 2
+MELISMA_MAX_NOTEN = 4
+FORTSETZUNG = "~"
+
 _EPS = 1e-9
 
 
@@ -120,6 +128,7 @@ def pruefe_schalter() -> None:
         ("USC_PITCH_RUECKFALL", modellwahl.PITCH_RUECKFALL, modellwahl.AN_AUS_WERTE),
         ("USC_NOTENENDE", modellwahl.NOTENENDE, modellwahl.NOTENENDE_WERTE),
         ("USC_ONSET", modellwahl.ONSET, modellwahl.ONSET_WERTE),
+        ("USC_MELISMA", modellwahl.MELISMA, modellwahl.AN_AUS_WERTE),
     ):
         if wert not in bekannt:
             raise ValueError(
@@ -145,6 +154,8 @@ class _Verlauf:
     def __init__(self, pitch: list[PitchPoint]) -> None:
         punkte = sorted((p for p in pitch if math.isfinite(p.time)), key=lambda p: p.time)
         self.zeiten = [p.time for p in punkte]
+        # Rounded semitone of every frame, None where nothing is sung.
+        self.toene = [int(round(p.midi)) if _hat_ton(p) else None for p in punkte]
         stimme = [p for p in punkte if _hat_ton(p)]
         self.stimmzeiten = [p.time for p in stimme]
         self.stimm_midi = [p.midi for p in stimme]
@@ -314,6 +325,53 @@ def geschaetzte_tonhoehe(
     return None
 
 
+def melisma_anfaenge(verlauf: _Verlauf, von: float, bis: float) -> list[float] | None:
+    """USC_MELISMA: where the notes of a held syllable begin if its pitch
+    changes, or None if the syllable stays one note.
+
+    The frames of the window fall into stretches of consecutive voiced
+    frames with the same rounded semitone; a stretch counts if it lasts
+    MELISMA_MINDEST_SEC. A counted stretch begins a new note if it is
+    MELISMA_HALBTOENE or more away from the stretch the current note began
+    with (so a vibrato of one semitone, or a drift back to it, stays one
+    note). An unstable stretch between two counted ones belongs to the
+    later one: the new note begins at the first voiced frame after the last
+    counted stretch before it. Beyond MELISMA_MAX_NOTEN the rest stays with
+    the last note.
+    """
+    hop = verlauf.hop
+    if hop is None:
+        return None
+    zeiten, toene = verlauf.zeiten, verlauf.toene
+    hi = bisect_left(zeiten, bis)
+    i = bisect_left(zeiten, von)
+    gezaehlt: list[tuple[int, int, int]] = []  # first frame, last frame, semitone
+    while i < hi:
+        ton = toene[i]
+        if ton is None:
+            i += 1
+            continue
+        j = i
+        while j + 1 < hi and toene[j + 1] == ton:
+            j += 1
+        if zeiten[j] - zeiten[i] + hop >= MELISMA_MINDEST_SEC - _EPS:
+            gezaehlt.append((i, j, ton))
+        i = j + 1
+    if len(gezaehlt) < 2:
+        return None
+    anfaenge = [von]
+    bezug = gezaehlt[0][2]
+    for (_, letzter_davor, _), (_, _, ton) in zip(gezaehlt, gezaehlt[1:]):
+        if abs(ton - bezug) >= MELISMA_HALBTOENE and len(anfaenge) < MELISMA_MAX_NOTEN:
+            # Ends at the latest on the first frame of this very stretch.
+            beginn = letzter_davor + 1
+            while toene[beginn] is None:
+                beginn += 1
+            anfaenge.append(zeiten[beginn])
+            bezug = ton
+    return anfaenge if len(anfaenge) > 1 else None
+
+
 def _mittlere_tonhoehe(
     pitch: list[PitchPoint], von: float, bis: float
 ) -> int | None:
@@ -359,7 +417,8 @@ def build_notes(
     rueckfall = modellwahl.PITCH_RUECKFALL == "1"
     ende_stimme = modellwahl.NOTENENDE == "stimme"
     onset_stimme = modellwahl.ONSET == "stimme"
-    verlauf = _Verlauf(pitch) if rueckfall or ende_stimme or onset_stimme else None
+    melisma = modellwahl.MELISMA == "1"
+    verlauf = _Verlauf(pitch) if rueckfall or ende_stimme or onset_stimme or melisma else None
 
     # Syllables in time first, notes afterwards: the song's zero point is the
     # onset of the first word, and USC_ONSET may move exactly that one.
@@ -418,39 +477,56 @@ def build_notes(
             # Wort) — die Serialisierung schreibt die Silbe nur noch verbatim.
             ist_letzte_silbe = i == len(silben) - 1
 
-            # USC_NOTENENDE: only the length of the note follows the cut. Its
-            # pitch is still read up to the syllable's end: the part cut off
-            # has no voiced frame, so the result is the same.
+            # One note per syllable, unless USC_MELISMA finds a pitch change
+            # in it: then one note per pitch, the later ones as "~". The
+            # word's trailing space moves to the last of them.
+            anfaenge = melisma_anfaenge(verlauf, silbe_von, silbe_bis) if melisma else None
+            if anfaenge is None:
+                anfaenge = [silbe_von]
+            # USC_NOTENENDE: only the length of the (last) note follows the
+            # cut. Its pitch is still read up to the syllable's end: the part
+            # cut off has no voiced frame, so the result is the same.
             gekuerzt = ende_an_stimme(verlauf, silbe_von, silbe_bis, tick) if ende_stimme else silbe_bis
-            bis_stimme = gekuerzt - silbe_von if gekuerzt < silbe_bis else None
-            von, bis, dauer = silbe_von, silbe_bis, silbe_dauer
-            text = f"{silbe} " if ist_letzte_silbe else silbe
-            measured_pitch = _mittlere_tonhoehe(pitch, von, bis)
-            pitch_scores = [p.confidence for p in pitch if p.voiced and von <= p.time < bis
-                            and p.confidence is not None and math.isfinite(p.confidence)
-                            and 0 <= p.confidence <= 1 and math.isfinite(p.midi) and p.midi > 0]
-            confidence = min(wort.confidence, median(pitch_scores)) if pitch_scores else wort.confidence
-            status = "measured" if measured_pitch is not None else "missing"
-            if measured_pitch is None:
-                confidence = 0.0
-                geschaetzt = geschaetzte_tonhoehe(pitch, verlauf, von, bis) if rueckfall else None
-                if geschaetzt is not None:
-                    measured_pitch, obergrenze = geschaetzt
-                    confidence = min(wort.confidence, obergrenze)
-                    status = "estimated"
-            onsets.append(von)
-            noten.append(
-                Note(
-                    beat=int(round((von - gap_sekunden) * bps)),
-                    length=_laenge(dauer, bis_stimme, bps),
-                    # Numeric placeholder only; missing pitches export as unscored freestyle.
-                    pitch=measured_pitch if measured_pitch is not None else 0,
-                    syllable=text,
-                    confidence=confidence,
-                    pitch_status=status,
-                    timing_confidence=wort.confidence,
+            teile: list[tuple[float, float, float, float | None, str]] = []
+            for k, (von, bis) in enumerate(zip(anfaenge, anfaenge[1:] + [silbe_bis])):
+                ist_letzter_teil = k == len(anfaenge) - 1
+                # The equal split keeps the exact duration its length was
+                # always rounded from; every other part is end - start.
+                dauer = silbe_dauer if len(anfaenge) == 1 else bis - von
+                bis_stimme = gekuerzt - von if ist_letzter_teil and gekuerzt < silbe_bis else None
+                text = silbe if k == 0 else FORTSETZUNG
+                teile.append((
+                    von, bis, dauer, bis_stimme,
+                    f"{text} " if ist_letzte_silbe and ist_letzter_teil else text,
+                ))
+
+            for von, bis, dauer, bis_stimme, text in teile:
+                measured_pitch = _mittlere_tonhoehe(pitch, von, bis)
+                pitch_scores = [p.confidence for p in pitch if p.voiced and von <= p.time < bis
+                                and p.confidence is not None and math.isfinite(p.confidence)
+                                and 0 <= p.confidence <= 1 and math.isfinite(p.midi) and p.midi > 0]
+                confidence = min(wort.confidence, median(pitch_scores)) if pitch_scores else wort.confidence
+                status = "measured" if measured_pitch is not None else "missing"
+                if measured_pitch is None:
+                    confidence = 0.0
+                    geschaetzt = geschaetzte_tonhoehe(pitch, verlauf, von, bis) if rueckfall else None
+                    if geschaetzt is not None:
+                        measured_pitch, obergrenze = geschaetzt
+                        confidence = min(wort.confidence, obergrenze)
+                        status = "estimated"
+                onsets.append(von)
+                noten.append(
+                    Note(
+                        beat=int(round((von - gap_sekunden) * bps)),
+                        length=_laenge(dauer, bis_stimme, bps),
+                        # Numeric placeholder only; missing pitches export as unscored freestyle.
+                        pitch=measured_pitch if measured_pitch is not None else 0,
+                        syllable=text,
+                        confidence=confidence,
+                        pitch_status=status,
+                        timing_confidence=wort.confidence,
+                    )
                 )
-            )
 
     # Bound displacement against the original onset, never against a shifted neighbour.
     # A chain of individually small corrections must not accumulate into seconds.

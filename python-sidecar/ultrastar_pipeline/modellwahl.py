@@ -67,3 +67,6 @@ ONSET_WERTE = ("fest", "stimme")
 # repository. Empty: the default of thirdParty/alignment.py. Part of the
 # align and transcribe cache keys (pass 1 of transcribe aligns with it too).
 ALIGN_MODELL = os.environ.get("USC_ALIGN_MODELL", "").strip()
+
+# "1": a pitch change inside a held syllable becomes continuation notes ("~").
+MELISMA = os.environ.get("USC_MELISMA", "0")
