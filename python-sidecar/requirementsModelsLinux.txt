@@ -1,4 +1,4 @@
-annotated-doc==0.0.5
+annotated-doc==0.0.7
 anyio==4.16.0
 av==19.0.2
 certifi==2026.10.23
