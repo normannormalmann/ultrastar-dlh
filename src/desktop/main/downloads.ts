@@ -9,6 +9,10 @@ import {
 } from "../../core/download/repairSongs.ts";
 import { downloadSong } from "../../core/download/downloadSong.ts";
 import { appendFailedDownload } from "../../core/storage/failedDownloads.ts";
+import {
+  keepUsdbQuality,
+  qualityOfSong,
+} from "../../core/storage/downloaded.ts";
 import { broadcast, state } from "./state.ts";
 import { type AppErrorCode, errorCodeOf } from "../shared/appErrors.ts";
 import type { BulkQueueRequest } from "../shared/ipcContract.ts";
@@ -143,15 +147,23 @@ export const downloadSongItem = async (song: Song): Promise<boolean> => {
       .then((txt) => parseTxtHeaders(txt))
       .catch(() => ({}) as TxtHeaders);
 
-    const entry = {
-      apiId: song.apiId,
-      artist: song.artist,
-      title: song.title,
-      dirName: result.dirName,
-      songDir: result.songDir,
-      downloadedAt: new Date().toISOString(),
-      ...entryMetadata(headers),
-    };
+    const downloadedAt = new Date().toISOString();
+    // What the search row said about the song's quality; whatever it did
+    // not say (songcheck, or all of it for a "download again") is taken from
+    // an entry the library already has for this USDB song.
+    const entry = keepUsdbQuality(
+      {
+        apiId: song.apiId,
+        artist: song.artist,
+        title: song.title,
+        dirName: result.dirName,
+        songDir: result.songDir,
+        downloadedAt,
+        ...entryMetadata(headers),
+        ...qualityOfSong(song, downloadedAt),
+      },
+      state.downloaded.find((e) => e.apiId === song.apiId),
+    );
     await state.upsertDownloaded(entry).catch((e) => {
       const detail = e instanceof Error ? e.message : String(e);
       broadcast("event:error", {

@@ -16,6 +16,7 @@ import {
 } from "../../core/storage/config.ts";
 import {
   type DownloadedEntry,
+  keepUsdbQuality,
   loadDownloadedEntries,
   updateDownloadedEntries,
   writeDownloadedCompact,
@@ -392,12 +393,15 @@ class AppState {
   upsertDownloaded(entry: DownloadedEntry): Promise<void> {
     return this.withLibraryLock(async () => {
       const located = rootForPath(this.roots, entry.songDir);
-      const stored: DownloadedEntry = located
+      const placed: DownloadedEntry = located
         ? { ...entry, rootId: located.root.id, relDir: located.relDir }
         : entry;
-      const [resolved] = resolveEntries([stored], this.roots, this.onlineRoots);
-      if (!resolved) return;
-      const before = this.#index.entryFor(resolved.songDir);
+      const [fresh] = resolveEntries([placed], this.roots, this.onlineRoots);
+      if (!fresh) return;
+      const before = this.#index.entryFor(fresh.songDir);
+      // The same USDB song written again keeps its quality fields.
+      const stored = keepUsdbQuality(placed, before);
+      const resolved = keepUsdbQuality(fresh, before);
       this.#index.upsert(resolved);
       const after = this.#index.entryFor(resolved.songDir);
       broadcast("event:downloadedDelta", {
