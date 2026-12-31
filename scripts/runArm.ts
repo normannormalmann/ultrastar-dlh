@@ -4,9 +4,14 @@
 //
 //   bun run scripts/runArm.ts --arm global --env USC_ALIGNER=wav2vec2-global
 //       [--basis basis3] [--corpus scripts/reference-corpus.json] [--block 10]
-//       [--primaer anteilUnter100ms] [--schwelle 5]
+//       [--primaer m.anteilUnter100ms] [--schwelle 5]
 //       [--waechter anteilGepaart,notenzahlDifferenz]
+//       [--nicht-schlechter singbar.singbarGesamt:1] [--nicht-schlechter ...]
+//       [--alle-referenzen] [--eval-dir .pipeline-cache/eval]
 //       [--ausschluss scripts/ausschluss-corpus.json] [--limit 50]
+//
+// Each run keeps its per-song files under <eval-dir>/<run name>/; nothing
+// is written into the song folders (see evaluate-pipeline.ts).
 //
 // A block that already has its result file is skipped, so an interrupted
 // run (a forced Windows restart costs hours otherwise) continues where it
@@ -23,6 +28,7 @@
 import { spawn } from "node:child_process";
 import { access, readFile, writeFile } from "node:fs/promises";
 import { delimiter, join, resolve } from "node:path";
+import { parseNichtSchlechter } from "./compare-runs.ts";
 
 /** The offsets of the blocks that cover `total` songs. */
 export const blockOffsets = (total: number, size: number): number[] => {
@@ -61,6 +67,59 @@ const values = (argv: string[], flag: string): string[] => {
 const value = (argv: string[], flag: string, fallback: string): string =>
   values(argv, flag)[0] ?? fallback;
 
+/** The arguments of one block's evaluation (after `bun`). */
+export const evaluateArgs = (o: {
+  corpus: string;
+  run: string;
+  out: string;
+  offset: number;
+  limit: number;
+  evalDir?: string;
+}): string[] => [
+  "run",
+  "scripts/evaluate-pipeline.ts",
+  o.corpus,
+  "--out",
+  o.out,
+  // The run's name is also its folder in the evaluation area: baseline and
+  // arm must never write the same song_data.json.
+  "--run",
+  o.run,
+  ...(o.evalDir ? ["--eval-dir", o.evalDir] : []),
+  "--offset",
+  String(o.offset),
+  "--limit",
+  String(o.limit),
+];
+
+/** The arguments of the paired comparison (after `bun`). */
+export const compareArgs = (o: {
+  basisFiles: string[];
+  armFiles: string[];
+  exclusion?: string;
+  primaer: string;
+  schwelle: string;
+  waechter: string;
+  nichtSchlechter: string[];
+  alleReferenzen: boolean;
+}): string[] => [
+  "run",
+  "scripts/compare-runs.ts",
+  "--basis",
+  ...o.basisFiles,
+  "--arm",
+  ...o.armFiles,
+  ...(o.exclusion ? ["--ausschluss", o.exclusion] : []),
+  "--primaer",
+  o.primaer,
+  "--schwelle",
+  o.schwelle,
+  "--waechter",
+  o.waechter,
+  ...o.nichtSchlechter.flatMap((rule) => ["--nicht-schlechter", rule]),
+  ...(o.alleReferenzen ? ["--alle-referenzen"] : []),
+];
+
 const exists = (path: string): Promise<boolean> =>
   access(path).then(
     () => true,
@@ -94,8 +153,10 @@ const main = async (): Promise<void> => {
     console.error(
       "Usage: bun run scripts/runArm.ts --arm <name> --env NAME=value [--env ...]\n" +
         "       [--basis basis3] [--corpus scripts/reference-corpus.json] [--block 10]\n" +
-        "       [--primaer anteilUnter100ms] [--schwelle 5] [--limit <songs>]\n" +
-        "       [--waechter anteilGepaart,notenzahlDifferenz] [--ausschluss <list.json>]",
+        "       [--primaer m.anteilUnter100ms] [--schwelle 5] [--limit <songs>]\n" +
+        "       [--waechter anteilGepaart,notenzahlDifferenz] [--ausschluss <list.json>]\n" +
+        "       [--nicht-schlechter <metric>:<points>]... [--alle-referenzen]\n" +
+        "       [--eval-dir .pipeline-cache/eval]",
     );
     process.exit(2);
   }
@@ -113,6 +174,11 @@ const main = async (): Promise<void> => {
     Number(value(argv, "--limit", String(manifest.songs.length))),
   );
   const offsets = blockOffsets(total, block);
+  const evalDir = values(argv, "--eval-dir")[0];
+  // Checked now, not after hours of measuring: a rule the comparison would
+  // refuse must stop the run before it starts.
+  const nichtSchlechter = values(argv, "--nicht-schlechter");
+  nichtSchlechter.forEach(parseNichtSchlechter);
 
   const python =
     process.env.PIPELINE_PYTHON ??
@@ -152,17 +218,14 @@ const main = async (): Promise<void> => {
       }
       console.error(`[${name}] block ${offset} (${new Date().toISOString()})`);
       const { code } = await run(
-        [
-          "run",
-          "scripts/evaluate-pipeline.ts",
+        evaluateArgs({
           corpus,
-          "--out",
+          run: name,
           out,
-          "--offset",
-          String(offset),
-          "--limit",
-          String(Math.min(block, total - offset)),
-        ],
+          offset,
+          limit: Math.min(block, total - offset),
+          evalDir,
+        }),
         env,
         false,
       );
@@ -173,21 +236,16 @@ const main = async (): Promise<void> => {
 
   const exclusion = value(argv, "--ausschluss", "scripts/ausschluss-corpus.json");
   const report = await run(
-    [
-      "run",
-      "scripts/compare-runs.ts",
-      "--basis",
-      ...offsets.map((o) => blockFile(basis, o)),
-      "--arm",
-      ...offsets.map((o) => blockFile(arm, o)),
-      ...((await exists(exclusion)) ? ["--ausschluss", exclusion] : []),
-      "--primaer",
-      value(argv, "--primaer", "anteilUnter100ms"),
-      "--schwelle",
-      value(argv, "--schwelle", "5"),
-      "--waechter",
-      value(argv, "--waechter", "anteilGepaart,notenzahlDifferenz"),
-    ],
+    compareArgs({
+      basisFiles: offsets.map((o) => blockFile(basis, o)),
+      armFiles: offsets.map((o) => blockFile(arm, o)),
+      exclusion: (await exists(exclusion)) ? exclusion : undefined,
+      primaer: value(argv, "--primaer", "anteilUnter100ms"),
+      schwelle: value(argv, "--schwelle", "5"),
+      waechter: value(argv, "--waechter", "anteilGepaart,notenzahlDifferenz"),
+      nichtSchlechter,
+      alleReferenzen: argv.includes("--alle-referenzen"),
+    }),
     baseEnv,
     true,
   );
