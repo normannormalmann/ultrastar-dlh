@@ -28,3 +28,21 @@ PITCH = os.environ.get("USC_PITCH", "swift-f0")
 # corpus in July 2026 and applied until December 2026, when it was dropped
 # without a new measurement. 0 keeps today's behaviour; an arm sets it.
 ONSET_KORREKTUR_MS = int(os.environ.get("USC_ONSET_KORREKTUR_MS", "0"))
+
+# Recognition levers. Each default is the behaviour before the lever existed:
+# with none of them set the output is byte for byte what it was. All of them
+# are reported in meta.stageVersions; the ones that change the result of a
+# cached stage are part of that stage's cache key, but only when they are
+# set, so that existing cache entries stay valid for the default.
+#
+# Values are checked where they are used (notes.pruefe_schalter): a typing
+# mistake must fail the run, not silently measure the default under a new name.
+
+# Where the syllables of a word begin. "gleich": the word's duration is split
+# into equal parts. "ctc": at the first character of each syllable, as the
+# global aligner (USC_ALIGNER=wav2vec2-global) placed it; a word for which
+# that is not known exactly keeps the equal split. In the align cache key for
+# the global aligner: only then do the cached words carry character times,
+# and a default entry must not be read as "no character times measured".
+SILBEN = os.environ.get("USC_SILBEN", "gleich")
+SILBEN_WERTE = ("gleich", "ctc")

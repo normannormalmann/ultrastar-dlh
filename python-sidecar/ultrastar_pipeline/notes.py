@@ -10,6 +10,7 @@ import math
 from statistics import median
 
 from . import modellwahl
+from .ctcZeichen import zielzeichen
 from .syllables import split_syllables
 
 
@@ -23,6 +24,12 @@ class AlignedWord:
     # Herkunft des Zeitstempels (anchor/fuzzy/realign/lrc/interpolated).
     # Der Standardwert haelt bestehende Fixtures und Aufrufer gueltig.
     quelle: str = "anchor"
+    # Start time (seconds) of every character of the word that the aligner
+    # placed, in order (which characters: ctcZeichen.zielzeichen). None where
+    # that is not known: another aligner, an interpolated word, a number that
+    # was spelled out. Optional with a default, so align cache entries
+    # written before the field existed still load.
+    zeichen_zeiten: list[float] | None = None
 
 
 @dataclass(frozen=True)
@@ -72,8 +79,85 @@ def export_bpm(musical_bpm: float) -> float:
     return result
 
 
+# --- Recognition levers (modellwahl): all off by default -------------------
+
+_EPS = 1e-9
+
+
+def pruefe_schalter() -> None:
+    """Reject an unknown lever value. A typing mistake in an environment
+    variable must not run the default and report it under the wrong name."""
+    for name, wert, bekannt in (
+        ("USC_SILBEN", modellwahl.SILBEN, modellwahl.SILBEN_WERTE),
+    ):
+        if wert not in bekannt:
+            raise ValueError(
+                f"Unbekannter Wert {wert!r} fuer {name}; bekannt: "
+                + ", ".join(repr(b) for b in bekannt)
+            )
+
+
 def _beats_pro_sekunde(bpm: float, beats_per_bpm_unit: int) -> float:
     return bpm * beats_per_bpm_unit / 60.0
+
+
+def silbenanfaenge_ctc(
+    wort: AlignedWord, silben: list[str], tick: float
+) -> list[float] | None:
+    """USC_SILBEN=ctc: the start of every syllable of the word, taken from
+    the start of its first character as the aligner placed it. None whenever
+    that mapping is not exact - the caller then splits the word equally.
+
+    Exact means: the word has character times, strictly increasing, the
+    first one is the word's start; the syllables together have exactly as
+    many target characters as there are times (counted by the rule the
+    aligner built its targets with, with or without apostrophes - a model
+    either knows the apostrophe or drops every one); every syllable has at
+    least one such character and lasts at least one export tick."""
+    zeiten = wort.zeichen_zeiten
+    if not zeiten or not all(math.isfinite(z) for z in zeiten):
+        return None
+    if any(b <= a for a, b in zip(zeiten, zeiten[1:])):
+        return None
+    if abs(zeiten[0] - wort.start) > 1e-6 or zeiten[-1] >= wort.end:
+        return None
+    for mit_apostroph in (True, False):
+        anzahl = [len(zielzeichen(silbe, mit_apostroph)) for silbe in silben]
+        if sum(anzahl) == len(zeiten):
+            break
+    else:
+        return None
+    if any(n == 0 for n in anzahl):
+        return None
+    anfaenge = [wort.start]
+    position = 0
+    for n in anzahl[:-1]:
+        position += n
+        anfaenge.append(zeiten[position])
+    grenzen = anfaenge + [wort.end]
+    if any(b - a < tick - _EPS for a, b in zip(grenzen, grenzen[1:])):
+        return None
+    return anfaenge
+
+
+def _silbenfenster(
+    wort: AlignedWord, silben: list[str], tick: float
+) -> list[tuple[float, float, float]]:
+    """(start, end, duration) of every syllable of the word. The duration is
+    carried on its own and not recomputed as end - start: for the equal
+    split it is the exact value the note length was always rounded from."""
+    dauer = max(wort.end - wort.start, 1e-3)
+    pro_silbe = dauer / len(silben)
+    if modellwahl.SILBEN == "ctc" and len(silben) > 1:
+        anfaenge = silbenanfaenge_ctc(wort, silben, tick)
+        if anfaenge is not None:
+            grenzen = anfaenge + [wort.end]
+            return [(a, b, b - a) for a, b in zip(grenzen, grenzen[1:])]
+    fenster = []
+    for i in range(len(silben)):
+        von = wort.start + i * pro_silbe
+        fenster.append((von, von + pro_silbe, pro_silbe))
+    return fenster
 
 
 def _mittlere_tonhoehe(
@@ -107,6 +191,7 @@ def build_notes(
     Zuordnung ohne zweite, potenziell abweichende Berechnung bekannt; eine
     Nachberechnung ausserhalb waere eine zweite Quelle derselben Wahrheit.
     """
+    pruefe_schalter()
     if not words:
         return [], [], 0, [0]
 
@@ -116,6 +201,8 @@ def build_notes(
         if not all(math.isfinite(v) for v in (word.start, word.end)) or word.start < 0 or word.end <= word.start:
             raise NoteTimingError(f"Ungültiger Zeitbereich bei Wort {i + 1}. Bitte Text und Audiofassung prüfen.")
     bps = _beats_pro_sekunde(bpm, beats_per_bpm_unit)
+    tick = 1.0 / bps
+
     gap_sekunden = words[0].start
     gap_ms = int(round(gap_sekunden * 1000))
 
@@ -152,17 +239,16 @@ def build_notes(
                 )
             letzte_zeile = wort.line_index
 
-        dauer = max(wort.end - wort.start, 1e-3)
-        pro_silbe = dauer / len(silben)
-
-        for i, silbe in enumerate(silben):
-            von = wort.start + i * pro_silbe
-            bis = von + pro_silbe
+        fenster = _silbenfenster(wort, silben, tick)
+        for i, (silbe, (silbe_von, silbe_bis, silbe_dauer)) in enumerate(zip(silben, fenster)):
             # Worttrennung im UltraStar-Format: die letzte Silbe eines Wortes
             # traegt ein trailing space als Trennzeichen zum naechsten Wort.
             # Nur hier ist bekannt, wo ein Wort endet (ein AlignedWord pro
             # Wort) — die Serialisierung schreibt die Silbe nur noch verbatim.
             ist_letzte_silbe = i == len(silben) - 1
+
+            von, bis, dauer = silbe_von, silbe_bis, silbe_dauer
+            text = f"{silbe} " if ist_letzte_silbe else silbe
             measured_pitch = _mittlere_tonhoehe(pitch, von, bis)
             pitch_scores = [p.confidence for p in pitch if p.voiced and von <= p.time < bis
                             and p.confidence is not None and math.isfinite(p.confidence)
@@ -172,10 +258,10 @@ def build_notes(
             noten.append(
                 Note(
                     beat=int(round((von - gap_sekunden) * bps)),
-                    length=max(1, int(round(pro_silbe * bps))),
+                    length=max(1, int(round(dauer * bps))),
                     # Numeric placeholder only; missing pitches export as unscored freestyle.
                     pitch=measured_pitch if measured_pitch is not None else 0,
-                    syllable=f"{silbe} " if ist_letzte_silbe else silbe,
+                    syllable=text,
                     confidence=confidence if measured_pitch is not None else 0.0,
                     pitch_status="measured" if measured_pitch is not None else "missing",
                     timing_confidence=wort.confidence,

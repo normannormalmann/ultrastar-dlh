@@ -221,3 +221,71 @@ def test_model_load_failure_is_reported_with_its_cause(tmp_path, monkeypatch, ca
     assert '"stufe":"transcribe"' in ausgabe
     assert "DLL load failed while importing _ext" in ausgabe
     assert "language_unsupported" not in ausgabe
+
+
+# --- Recognition levers ------------------------------------------------------
+
+
+# Key in meta.stageVersions, constant in modellwahl, default, a set value.
+SCHALTER = [
+    ("silben", "SILBEN", "gleich", "ctc"),
+]
+
+
+def test_every_lever_is_reported_in_the_stage_versions(monkeypatch):
+    """Also at its default: a result says what it was made with."""
+    from ultrastar_pipeline import modellwahl, verarbeitung
+
+    versionen = verarbeitung._stage_versions()
+    assert {s[0]: versionen[s[0]] for s in SCHALTER} == {s[0]: s[2] for s in SCHALTER}
+    for _, name, _, wert in SCHALTER:
+        monkeypatch.setattr(modellwahl, name, wert)
+    versionen = verarbeitung._stage_versions()
+    assert {s[0]: versionen[s[0]] for s in SCHALTER} == {s[0]: s[3] for s in SCHALTER}
+
+
+def _lauf_mit_stubs(tmp_path, monkeypatch, verlauf, getrennt: list | None = None):
+    """verarbeite_auftrag with every model stage stubbed: two words, the
+    given pitch track. Returns (exit code, parsed song_data or None)."""
+    import json
+
+    audio = tmp_path / "a.wav"
+    audio.write_bytes(b"x")
+    lyrics = tmp_path / "l.txt"
+    lyrics.write_text("ah oh\n", encoding="utf8")
+    vocals = tmp_path / "vocals.wav"
+    vocals.write_bytes(b"v")
+    begleitung = tmp_path / "stub" / "i.wav"
+    begleitung.parent.mkdir()
+    begleitung.write_bytes(b"i")
+
+    def separate(*_):
+        if getrennt is not None:
+            getrennt.append(1)
+        return vocals, begleitung
+
+    basis = "ultrastar_pipeline.verarbeitung."
+    monkeypatch.setattr(basis + "audio_fingerprint", lambda _: "h")
+    monkeypatch.setattr(basis + "separate_stems", separate)
+    monkeypatch.setattr(basis + "transcribe", SimpleNamespace(transcribe=lambda *_: []))
+    monkeypatch.setattr(basis + "anchors", SimpleNamespace(berechne_anker=lambda flach, _: [None] * len(flach)))
+    monkeypatch.setattr(basis + "align", lambda *_: [
+        AlignedWord("ah", 1.0, 1.5, 0.8, 0), AlignedWord("oh", 2.0, 2.5, 0.8, 0),
+    ])
+    monkeypatch.setattr(basis + "track_pitch", lambda *_: verlauf)
+    monkeypatch.setattr(basis + "dauer_oder_rueckfall", lambda *_: 3.0)
+    out = tmp_path / "out" / "song_data.json"
+    code = verarbeite_auftrag(Auftrag(language="de", out=out, audio=audio, lyrics_file=lyrics,
+                                      bpm=120.0, device="cpu", work_dir=tmp_path / "cache"))
+    return code, json.loads(out.read_text(encoding="utf8")) if out.is_file() else None
+
+
+def test_a_mistyped_lever_fails_before_any_model_runs(tmp_path, monkeypatch, capsys):
+    from ultrastar_pipeline import modellwahl
+
+    monkeypatch.setattr(modellwahl, "SILBEN", "ctcc")
+    getrennt: list = []
+    code, daten = _lauf_mit_stubs(tmp_path, monkeypatch, [], getrennt)
+    assert code == 1 and daten is None and getrennt == []
+    meldung = capsys.readouterr().out
+    assert '"kind":"pipeline_failed"' in meldung and "USC_SILBEN" in meldung

@@ -32,6 +32,10 @@ class GemessenesWort:
     ende: float
     score: float
     quelle: str
+    # Start time of every character the aligner placed (see ctcZeichen), or
+    # None where the measurement does not know them. Only the global aligner
+    # fills this in.
+    zeichen: tuple[float, ...] | None = None
 
 
 def normalisiere(wort: str) -> str:

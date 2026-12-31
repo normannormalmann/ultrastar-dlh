@@ -111,3 +111,35 @@ def test_a_hyphen_never_becomes_the_blank():
 
 def test_an_apostrophe_the_model_does_not_know_is_dropped():
     assert baue_zielfolge([["a'b"]], {"-": 0, "a": 2, "b": 3}).tokens == [2, 3]
+
+
+def test_a_word_carries_the_start_of_each_of_its_characters():
+    ziel = baue_zielfolge([["ab"], ["c"]], D)
+    #        -  a  a  b  -  |  -  c  -
+    pfad = [0, 2, 2, 3, 0, 1, 0, 4, 0]
+    erstes, zweites = woerter_aus_pfad(pfad, [1.0] * 9, ziel, 0, 0.02)
+    assert erstes.zeichen == pytest.approx((0.02, 0.06))
+    assert zweites.zeichen == pytest.approx((0.14,))
+    # The first character is the word's start, exactly: notes.py relies on it.
+    assert erstes.zeichen[0] == erstes.start and zweites.zeichen[0] == zweites.start
+
+
+def test_the_separator_inside_a_spelled_out_number_is_not_a_character():
+    ziel = baue_zielfolge([["ab", "c"]], D)
+    assert ziel.ist_trenner == [False, False, True, False]
+    #        a  b  |  c
+    (wort,) = woerter_aus_pfad([2, 3, 1, 4], [1.0] * 4, ziel, 0, 0.02)
+    assert wort.zeichen == pytest.approx((0.0, 0.02, 0.06))
+
+
+@pytest.mark.parametrize("woerterbuch", [D, {"-": 0, "|": 1, "a": 2, "b": 3, "c": 4}])
+@pytest.mark.parametrize("wort", ["ab", "(A'b,", "a-b", "aéb", "a'b'c", "...", "a|b", "Ab1"])
+def test_targets_and_character_rule_never_drift_apart(woerterbuch, wort):
+    """notes.py counts the characters of a syllable with ctcZeichen; the
+    number of targets built here has to be that count - with apostrophes if
+    the model knows them, without if it does not."""
+    from ultrastar_pipeline.ctcZeichen import zielzeichen
+
+    ziel = baue_zielfolge([[wort]], woerterbuch)
+    assert len(ziel.tokens) == len(zielzeichen(wort, mit_apostroph="'" in woerterbuch))
+    assert not any(ziel.ist_trenner)

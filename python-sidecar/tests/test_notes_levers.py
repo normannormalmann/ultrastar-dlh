@@ -1,0 +1,238 @@
+"""The recognition levers of notes.py (USC_SILBEN, USC_PITCH_RUECKFALL,
+USC_NOTENENDE, USC_ONSET, USC_MELISMA): what each one changes, when it falls
+back, and that none of them is on by default."""
+
+import math
+import random
+from statistics import median
+
+import pytest
+
+from ultrastar_pipeline import contract, modellwahl, notes
+from ultrastar_pipeline.notes import (
+    AlignedWord,
+    Note,
+    PitchPoint,
+    build_notes,
+    export_bpm,
+    silbenanfaenge_ctc,
+)
+from ultrastar_pipeline.syllables import split_syllables
+
+BPM = export_bpm(120)  # 1920: one tick is 7.8125 ms
+BPS = BPM * 4 / 60
+TICK = 1 / BPS
+HOP = 0.01
+
+
+def w(text, start, end, line=0, conf=0.9, zeichen=None):
+    return AlignedWord(text, start, end, conf, line, zeichen_zeiten=zeichen)
+
+
+def spur(*stuecke, bis=6.0):
+    """A pitch track with a frame every 10 ms. Each piece is
+    (from, to, midi[, confidence[, voiced]]); frames outside every piece are
+    unvoiced with confidence 0.1."""
+    punkte = []
+    for i in range(int(round(bis / HOP))):
+        t = i * HOP
+        punkt = PitchPoint(t, 0.0, False, 0.1, "test")
+        for stueck in stuecke:
+            von, ende, midi = stueck[:3]
+            if von - 1e-9 <= t < ende - 1e-9:
+                konfidenz = stueck[3] if len(stueck) > 3 else 0.95
+                stimmhaft = stueck[4] if len(stueck) > 4 else True
+                punkt = PitchPoint(t, float(midi), stimmhaft, konfidenz, "test")
+        punkte.append(punkt)
+    return punkte
+
+
+def zeit(note: Note, gap_ms: int) -> float:
+    return gap_ms / 1000 + note.beat / BPS
+
+
+def schalter(monkeypatch, **werte):
+    for name, wert in werte.items():
+        monkeypatch.setattr(modellwahl, name, wert)
+
+
+# --- defaults ---------------------------------------------------------------
+
+
+def test_every_lever_is_off_by_default():
+    assert modellwahl.SILBEN == "gleich"
+
+
+def _build_notes_vor_den_schaltern(words, pitch, bpm, language):
+    """The note builder as it was before the levers existed, kept here as
+    the reference the default has to reproduce exactly."""
+    bps = bpm * 4 / 60.0
+    gap_sekunden = words[0].start
+    gap_ms = int(round(gap_sekunden * 1000))
+    noten, onsets = [], []
+    for wort in words:
+        silben = split_syllables(wort.text, language)
+        if not silben:
+            continue
+        pro_silbe = max(wort.end - wort.start, 1e-3) / len(silben)
+        for i, silbe in enumerate(silben):
+            von = wort.start + i * pro_silbe
+            bis = von + pro_silbe
+            werte = [p.midi for p in pitch if p.voiced and von <= p.time < bis and p.midi > 0]
+            scores = [p.confidence for p in pitch if p.voiced and von <= p.time < bis and p.midi > 0]
+            gemessen = int(round(median(werte))) - 60 if werte else None
+            konfidenz = min(wort.confidence, median(scores)) if scores else wort.confidence
+            onsets.append(von)
+            noten.append(Note(
+                beat=int(round((von - gap_sekunden) * bps)),
+                length=max(1, int(round(pro_silbe * bps))),
+                pitch=gemessen if gemessen is not None else 0,
+                syllable=f"{silbe} " if i == len(silben) - 1 else silbe,
+                confidence=konfidenz if gemessen is not None else 0.0,
+                pitch_status="measured" if gemessen is not None else "missing",
+                timing_confidence=wort.confidence,
+            ))
+    for i in range(1, len(noten)):
+        noten[i] = Note(**{**noten[i].__dict__, "beat": max(noten[i].beat, noten[i - 1].beat + 1)})
+    for i in range(len(noten) - 1):
+        platz = noten[i + 1].beat - noten[i].beat
+        if noten[i].length > platz:
+            noten[i] = Note(**{**noten[i].__dict__, "length": max(1, platz)})
+    return noten, gap_ms
+
+
+def test_the_default_reproduces_the_builder_from_before_the_levers():
+    zufall = random.Random(7)
+    texte = ["Hallo", "Welt", "Banane", "ich", "Melodie", "don't", "Straße", "20", "Lied"]
+    words, t = [], 0.37
+    for _ in range(120):
+        text = zufall.choice(texte)
+        dauer = zufall.uniform(0.09, 0.9)
+        # Character times are present but must be ignored by the default.
+        zeichen = [t + k * dauer / 12 for k in range(len(text))]
+        words.append(w(text, t, t + dauer, conf=zufall.uniform(0.1, 1.0), zeichen=zeichen))
+        t += dauer + zufall.choice([0.0, 0.0, 0.03, 0.2, 0.6])
+    pitch = []
+    for i in range(int(t / 0.016) + 10):
+        stimmhaft = zufall.random() < 0.7
+        pitch.append(PitchPoint(i * 0.016, zufall.uniform(48, 72), stimmhaft, zufall.uniform(0.3, 1.0), "x"))
+
+    noten, _, gap, _ = build_notes(words, pitch, BPM, "de")
+    erwartet, erwartetes_gap = _build_notes_vor_den_schaltern(words, pitch, BPM, "de")
+    assert gap == erwartetes_gap
+    assert noten == erwartet
+
+
+@pytest.mark.parametrize(
+    "name,wert",
+    [("SILBEN", "ctx")],
+)
+def test_an_unknown_lever_value_fails_instead_of_running_the_default(monkeypatch, name, wert):
+    schalter(monkeypatch, **{name: wert})
+    with pytest.raises(ValueError, match=f"USC_{name}"):
+        build_notes([w("ah", 1, 2)], spur((1, 2, 60)), BPM, "de")
+
+
+# --- USC_SILBEN -------------------------------------------------------------
+
+# "Hallo" is Hal-lo: the second syllable begins with the fourth character.
+HALLO_ZEICHEN = [1.0, 1.1, 1.2, 1.7, 1.8]
+
+
+def test_ctc_starts_a_syllable_at_its_first_character(monkeypatch):
+    schalter(monkeypatch, SILBEN="ctc")
+    noten, _, gap, _ = build_notes(
+        [w("Hallo", 1.0, 2.0, zeichen=HALLO_ZEICHEN)], spur((0, 6, 60)), BPM, "de"
+    )
+    assert [n.syllable for n in noten] == ["Hal", "lo "]
+    assert zeit(noten[0], gap) == pytest.approx(1.0)
+    assert zeit(noten[1], gap) == pytest.approx(1.7, abs=TICK / 2)
+    # The first syllable ends where the second begins, the last one at the word's end.
+    assert noten[0].length == noten[1].beat
+    assert noten[1].length == round(0.3 * BPS)
+
+
+def test_without_the_lever_character_times_change_nothing(monkeypatch):
+    mit, *_ = build_notes([w("Hallo", 1.0, 2.0, zeichen=HALLO_ZEICHEN)], spur((0, 6, 60)), BPM, "de")
+    ohne, *_ = build_notes([w("Hallo", 1.0, 2.0)], spur((0, 6, 60)), BPM, "de")
+    assert mit == ohne
+    assert mit[1].beat == round(0.5 * BPS)
+
+
+@pytest.mark.parametrize(
+    "zeichen",
+    [
+        None,                                   # anchor aligner, interpolated word
+        [],
+        [1.0, 1.1, 1.2, 1.7],                   # one character too few
+        [1.0, 1.1, 1.2, 1.7, 1.8, 1.9],         # one too many (a spelled-out number)
+        [1.0, 1.1, 1.2, 1.2, 1.8],              # not increasing
+        [1.0, 1.1, 1.7, 1.6, 1.8],              # going backwards
+        [1.05, 1.1, 1.2, 1.7, 1.8],             # the word's start was moved since
+        [1.0, 1.1, 1.2, 1.7, 2.0],              # a character at or after the word's end
+        [1.0, 1.1, 1.2, float("nan"), 1.8],
+        [1.0, 1.001, 1.002, 1.003, 1.8],        # first syllable shorter than a tick
+        [1.0, 1.1, 1.2, 1.997, 1.998],          # last syllable shorter than a tick
+    ],
+)
+def test_ctc_falls_back_to_the_equal_split_when_the_mapping_is_not_exact(monkeypatch, zeichen):
+    gleich, *_ = build_notes([w("Hallo", 1.0, 2.0)], spur((0, 6, 60)), BPM, "de")
+    schalter(monkeypatch, SILBEN="ctc")
+    assert silbenanfaenge_ctc(w("Hallo", 1.0, 2.0, zeichen=zeichen), ["Hal", "lo"], TICK) is None
+    noten, *_ = build_notes([w("Hallo", 1.0, 2.0, zeichen=zeichen)], spur((0, 6, 60)), BPM, "de")
+    assert noten == gleich
+
+
+def test_ctc_falls_back_per_word_not_per_song(monkeypatch):
+    schalter(monkeypatch, SILBEN="ctc")
+    words = [
+        w("Hallo", 1.0, 2.0, zeichen=HALLO_ZEICHEN),
+        w("Hallo", 3.0, 4.0),
+    ]
+    noten, _, gap, _ = build_notes(words, spur((0, 6, 60)), BPM, "de")
+    assert zeit(noten[1], gap) == pytest.approx(1.7, abs=TICK / 2)
+    assert zeit(noten[3], gap) == pytest.approx(3.5, abs=TICK / 2)
+
+
+def test_ctc_counts_characters_the_way_the_aligner_builds_its_targets():
+    # Punctuation is no target, case does not matter.
+    assert silbenanfaenge_ctc(
+        w("(Hal-lo!)", 1.0, 2.0, zeichen=HALLO_ZEICHEN), ["(Hal-", "lo!)"], TICK
+    ) == [1.0, 1.7]
+    # casefold turns the sharp s into two characters on both sides.
+    zeiten = [1.0, 1.1, 1.2, 1.3, 1.5, 1.6, 1.7]
+    assert silbenanfaenge_ctc(w("Straße", 1.0, 2.0, zeichen=zeiten), ["Stra", "ße"], TICK) == [1.0, 1.5]
+
+
+def test_ctc_follows_the_model_on_apostrophes():
+    silben = ["rock'n'", "roll"]
+    mit = [1.0 + 0.05 * k for k in range(11)]   # r o c k ' n ' r o l l
+    ohne = [1.0 + 0.05 * k for k in range(9)]   # r o c k n r o l l
+    wort = "rock'n'roll"
+    assert silbenanfaenge_ctc(w(wort, 1.0, 2.0, zeichen=mit), silben, TICK) == [1.0, mit[7]]
+    assert silbenanfaenge_ctc(w(wort, 1.0, 2.0, zeichen=ohne), silben, TICK) == [1.0, ohne[5]]
+    # Ten times fit neither reading.
+    assert silbenanfaenge_ctc(w(wort, 1.0, 2.0, zeichen=mit[:10]), silben, TICK) is None
+
+
+def test_ctc_needs_a_character_in_every_syllable():
+    assert silbenanfaenge_ctc(w("ab...", 1.0, 2.0, zeichen=[1.0, 1.4]), ["ab", "..."], TICK) is None
+    assert silbenanfaenge_ctc(w("...ab", 1.0, 2.0, zeichen=[1.0, 1.4]), ["...", "ab"], TICK) is None
+
+
+def test_ctc_onsets_are_strictly_increasing_and_begin_at_the_word(monkeypatch):
+    schalter(monkeypatch, SILBEN="ctc")
+    zufall = random.Random(3)
+    for _ in range(200):
+        dauer = zufall.uniform(0.02, 1.5)
+        schritte = sorted(zufall.uniform(0, dauer * 1.1) for _ in range(5))
+        wort = w("Banane", 2.0, 2.0 + dauer, zeichen=[2.0, *(2.0 + s for s in schritte)])
+        anfaenge = silbenanfaenge_ctc(wort, ["Ba", "na", "ne"], TICK)
+        if anfaenge is None:
+            continue
+        assert anfaenge[0] == wort.start
+        grenzen = anfaenge + [wort.end]
+        assert all(b - a >= TICK - 1e-9 for a, b in zip(grenzen, grenzen[1:]))
+        noten, *_ = build_notes([wort], spur((0, 6, 60)), BPM, "de")
+        assert all(a.beat + a.length <= b.beat for a, b in zip(noten, noten[1:]))
+

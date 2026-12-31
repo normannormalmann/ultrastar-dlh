@@ -17,6 +17,7 @@ verse is forced in somewhere. That is why this is a selectable aligner
 from dataclasses import dataclass
 
 from .anchors import QUELLE_REALIGN, GemessenesWort
+from .ctcZeichen import APOSTROPH, zielzeichen
 
 NAME = "wav2vec2-global"
 
@@ -33,11 +34,14 @@ SEPARATOR = "|"
 class Zielfolge:
     """The lyrics as CTC targets. `bereiche[i]` is the half-open range of
     target positions of word i (empty for a word without any character the
-    model knows); separators sit between the ranges."""
+    model knows); separators sit between the ranges, and between the parts
+    of a word that is spoken as several. `ist_trenner[k]` says whether
+    position k is such a separator and not a character."""
 
     tokens: list[int]
     bereiche: list[tuple[int, int]]
     hat_wildcard: bool
+    ist_trenner: list[bool]
 
 
 def blank_id(dictionary: dict[str, int]) -> int:
@@ -60,33 +64,39 @@ def baue_zielfolge(
     blank = blank_id(dictionary)
     sep = dictionary.get(SEPARATOR)
     tokens: list[int] = []
+    ist_trenner: list[bool] = []
     bereiche: list[tuple[int, int]] = []
     hat_wildcard = False
     for teile in wortteile:
         eigene: list[int] = []
+        eigene_trenner: list[bool] = []
         for teil in teile:
             zeichen: list[int] = []
-            for z in teil.casefold():
-                if not (z.isalnum() or z == "'"):
-                    continue
+            # Which characters count is not decided here: notes.py finds the
+            # first character of a syllable by the same rule.
+            for z in zielzeichen(teil):
                 if z in dictionary and dictionary[z] != blank:
                     zeichen.append(dictionary[z])
-                elif z != "'":
+                elif z != APOSTROPH:
                     zeichen.append(wildcard)
                     hat_wildcard = True
             if not zeichen:
                 continue
             if eigene and sep is not None:
                 eigene.append(sep)
+                eigene_trenner.append(True)
             eigene.extend(zeichen)
+            eigene_trenner.extend([False] * len(zeichen))
         if not eigene:
             bereiche.append((len(tokens), len(tokens)))
             continue
         if tokens and sep is not None:
             tokens.append(sep)
+            ist_trenner.append(True)
         bereiche.append((len(tokens), len(tokens) + len(eigene)))
         tokens.extend(eigene)
-    return Zielfolge(tokens, bereiche, hat_wildcard)
+        ist_trenner.extend(eigene_trenner)
+    return Zielfolge(tokens, bereiche, hat_wildcard, ist_trenner)
 
 
 def zielpositionen(pfad: list[int], blank: int) -> list[tuple[int, int] | None]:
@@ -117,7 +127,8 @@ def woerter_aus_pfad(
     ends where the next target begins (the separator after it, or the next
     word): the model marks a character with one short peak, and the held
     vowel after it would otherwise not belong to the word. None for a word
-    without targets."""
+    without targets. Every word also carries the start of each of its
+    characters (separators left out), for syllable onsets inside the word."""
     spannen = zielpositionen(pfad, blank)
     if len(spannen) != len(ziel.tokens):
         raise ValueError(
@@ -146,6 +157,11 @@ def woerter_aus_pfad(
                 ende=max(ende, erster + 1) * sekunden_je_frame,
                 score=sum(werte) / len(werte),
                 quelle=QUELLE_REALIGN,
+                zeichen=tuple(
+                    spannen[k][0] * sekunden_je_frame  # type: ignore[index]
+                    for k in range(von, bis)
+                    if not ziel.ist_trenner[k]
+                ),
             )
         )
     return ergebnis
