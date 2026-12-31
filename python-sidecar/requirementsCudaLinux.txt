@@ -92,7 +92,7 @@ tqdm==4.70.1
 transformers==5.27.1
 triton==3.9.0
 truststore==0.10.5
-typer==0.27.3
+typer==0.29.5
 typing-extensions==4.16.0
 tzdata==2026.6
 urllib3==2.8.0
