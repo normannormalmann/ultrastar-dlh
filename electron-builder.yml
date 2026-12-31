@@ -34,7 +34,9 @@ win:
   artifactName: UltraStar-DLH-Setup-${version}.${ext}
   target:
     - nsis
-  signAndEditExecutable: false
+  # The executable is edited (icon, product name, version) but not signed:
+  # without the edit Windows shows Electron's icon in the taskbar and on
+  # every shortcut, and "Electron" in the task manager.
   icon: resources/icon.ico
 nsis:
   oneClick: true
