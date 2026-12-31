@@ -5,7 +5,7 @@
 // references checked against their audio, 13 were shifted by more than
 // 150 ms, among them songs rated five stars.
 //
-//   bun run scripts/buildSongcheckCorpus.ts [--count 80]
+//   bun run scripts/buildSongcheckCorpus.ts [--count 80] [--skip 0]
 //       [--ids scripts/songcheck-ids-corpus.json] [--refresh]
 //       [--database <Melody Mania Database.json>]
 //       [--out scripts/songcheck-corpus.json]
@@ -16,6 +16,11 @@
 // to which USDB song comes from the app's own index (downloaded.json).
 // Songs that were played to the end in Melody Mania come first, the rest in
 // a stable order that does not follow the alphabet.
+//
+// --skip leaves out the first n VALID songs of that order before --count
+// is taken, so two sets that never share a song come from the same order:
+//   --count 150                                             (development)
+//   --skip 150 --count 150 --out scripts/songcheck-test-corpus.json  (test)
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -71,6 +76,46 @@ export const collectIds = async (
   return [...ids].sort((a, b) => a - b);
 };
 
+export type Verdict = { language: string } | { reason: string };
+
+/**
+ * Walks the fixed order and takes `count` valid songs after leaving out the
+ * first `skip` valid ones. A song that is not valid (no audio, a duet, ...)
+ * counts for neither, so `skip: n` starts exactly where `count: n` ended.
+ */
+export const selectSongs = async <T extends Candidate>(
+  ordered: readonly T[],
+  judge: (candidate: T) => Promise<Verdict>,
+  skip: number,
+  count: number,
+): Promise<{
+  songs: (T & { language: string })[];
+  /** Why songs were left out, with how many each (up to the last one taken). */
+  leftOut: Map<string, number>;
+  /** Valid songs passed over because of `skip`. */
+  skipped: number;
+}> => {
+  if (!Number.isInteger(skip) || skip < 0) throw new Error("Invalid --skip");
+  if (!Number.isInteger(count) || count < 0) throw new Error("Invalid --count");
+  const songs: (T & { language: string })[] = [];
+  const leftOut = new Map<string, number>();
+  let skipped = 0;
+  for (const c of ordered) {
+    if (songs.length >= count) break;
+    const verdict = await judge(c);
+    if ("reason" in verdict) {
+      leftOut.set(verdict.reason, (leftOut.get(verdict.reason) ?? 0) + 1);
+      continue;
+    }
+    if (skipped < skip) {
+      skipped++;
+      continue;
+    }
+    songs.push({ ...c, language: verdict.language });
+  }
+  return { songs, leftOut, skipped };
+};
+
 const arg = (name: string, fallback: string): string => {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? (process.argv[i + 1] ?? fallback) : fallback;
@@ -80,6 +125,7 @@ const main = async (): Promise<void> => {
   const idsFile = arg("ids", "scripts/songcheck-ids-corpus.json");
   const out = arg("out", "scripts/songcheck-corpus.json");
   const count = Number(arg("count", "80"));
+  const skip = Number(arg("skip", "0"));
 
   let ids: number[] | null = process.argv.includes("--refresh")
     ? null
@@ -144,25 +190,28 @@ const main = async (): Promise<void> => {
     (c) => played.get(songKey(c.artist, c.title)) ?? 0,
   );
 
-  const songs: (Candidate & { language: string })[] = [];
-  const skipped = new Map<string, number>();
-  let playedIn = 0;
-  for (const c of ordered) {
-    if (songs.length >= count) break;
-    const txt = await readFile(join(c.songDir, "song.txt"), "utf8").catch(
-      () => null,
-    );
-    const verdict =
-      txt === null
+  const {
+    songs,
+    leftOut: skipped,
+    skipped: passedOver,
+  } = await selectSongs(
+    ordered,
+    async (c) => {
+      const txt = await readFile(join(c.songDir, "song.txt"), "utf8").catch(
+        () => null,
+      );
+      return txt === null
         ? { reason: "no song.txt in the folder" }
-        : await judgeSong(c.songDir, txt);
-    if ("reason" in verdict) {
-      skipped.set(verdict.reason, (skipped.get(verdict.reason) ?? 0) + 1);
-      continue;
-    }
-    if (played.has(songKey(c.artist, c.title))) playedIn++;
-    songs.push({ ...c, language: verdict.language });
-  }
+        : judgeSong(c.songDir, txt);
+    },
+    skip,
+    count,
+  );
+  const playedIn = songs.filter((c) =>
+    played.has(songKey(c.artist, c.title)),
+  ).length;
+  if (skip > 0)
+    console.log(`${passedOver} valid songs passed over (--skip ${skip})`);
 
   await writeFile(
     out,
