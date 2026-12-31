@@ -53,10 +53,10 @@ const optionalString = (value: unknown): boolean =>
 const optionalBoolean = (value: unknown): boolean =>
   value === undefined || typeof value === "boolean";
 
-const isRating = (value: unknown): value is number =>
+export const isRating = (value: unknown): value is number =>
   typeof value === "number" && value >= 0 && value <= 5;
 
-const isViews = (value: unknown): value is number =>
+export const isViews = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) >= 0;
 
 /**

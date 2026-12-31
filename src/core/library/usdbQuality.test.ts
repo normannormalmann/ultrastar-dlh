@@ -312,6 +312,40 @@ describe("applyUsdbQuality", () => {
     expect(applied.entries[2]?.songcheck).toBe(true);
   });
 
+  test("values the reader of downloaded.json would reject are never stored", () => {
+    // What a changed page layout could produce: six stars, a negative or
+    // fractional count, text where a flag belongs.
+    const odd = new Map([
+      [1, { rating: 6, views: -3, goldenNotes: "yes" }],
+      [2, { rating: Number.NaN, views: 1.5, goldenNotes: true }],
+      [3, { rating: "5", views: Number.POSITIVE_INFINITY, goldenNotes: false }],
+    ]) as unknown as Parameters<typeof applyUsdbQuality>[1]["rows"];
+    const first = entry(1, { rating: 3, views: 10, goldenNotes: false });
+    const applied = applyUsdbQuality(
+      [first, entry(2), entry(3)],
+      { rows: odd, songchecked: new Set(), songcheckComplete: true },
+      AT,
+    );
+    // A bad value is treated as not sent: what was stored stays.
+    expect(applied.entries[0]).toEqual({
+      ...first,
+      songcheck: false,
+      usdbQualityAt: AT,
+    });
+    expect(applied.entries[1]).toEqual({
+      ...entry(2),
+      goldenNotes: true,
+      songcheck: false,
+      usdbQualityAt: AT,
+    });
+    expect(applied.entries[2]).toEqual({
+      ...entry(3),
+      goldenNotes: false,
+      songcheck: false,
+      usdbQualityAt: AT,
+    });
+  });
+
   test("a songchecked id without a rating row is still marked", () => {
     const applied = applyUsdbQuality(
       [entry(9, { rating: 4 })],

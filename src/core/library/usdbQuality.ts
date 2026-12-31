@@ -15,6 +15,8 @@ import { Effect } from "effect";
 import type { Page, SearchParams, Song } from "../api/usdb/search.ts";
 import {
   type DownloadedEntry,
+  isRating,
+  isViews,
   updateDownloadedEntries,
 } from "../storage/downloaded.ts";
 
@@ -235,10 +237,15 @@ export const applyUsdbQuality = (
     if (!row && !checked) return entry;
     const changed: DownloadedEntry = { ...entry, usdbQualityAt: at };
     if (row) {
-      if (row.rating !== undefined) changed.rating = row.rating;
-      else delete changed.rating;
-      if (row.views !== undefined) changed.views = row.views;
-      if (row.goldenNotes !== undefined) changed.goldenNotes = row.goldenNotes;
+      // What USDB sent is checked with the predicates the reader of
+      // downloaded.json uses: one value it would reject (a page layout
+      // change is enough) must not make the whole file unreadable. A value
+      // that fails is treated as not sent.
+      if (isRating(row.rating)) changed.rating = row.rating;
+      else if (row.rating === undefined) delete changed.rating;
+      if (isViews(row.views)) changed.views = row.views;
+      if (typeof row.goldenNotes === "boolean")
+        changed.goldenNotes = row.goldenNotes;
     }
     if (checked) changed.songcheck = true;
     else if (row && data.songcheckComplete) changed.songcheck = false;
