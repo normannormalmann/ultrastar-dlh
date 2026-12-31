@@ -40,6 +40,8 @@ const NEWS: Record<WhatsNewVersion, readonly Place[]> = {
     { target: "nav-trash", view: "trash" },
     { target: "auto-apply", view: "settings" },
   ],
+  // A fix release: points only, no tour.
+  "1.10.1": [],
 };
 
 const zip = (places: readonly Place[], texts: readonly TourStepText[]) =>

@@ -30,6 +30,7 @@ Dieses Tutorial führt dich von der Installation bis zur fertig gepflegten Karao
 3. Beim ersten Start passiert automatisch:
    - Die App legt ein anonymes **USDB-Konto** an und meldet sich an.
    - Fehlen **yt-dlp**, **ffmpeg** oder **Deno** (damit löst yt-dlp die JavaScript-Prüfungen von YouTube), lädt die App sie selbst herunter. Du musst nichts tun.
+   - Die App fragt als Erstes, **wo deine Songs liegen sollen**. Der Vorschlag ist `Musik\UltraStar`; über **„Anderen Ordner wählen…“** nimmst du einen eigenen. Ohne diese Antwort geht es nicht weiter. Der Installationsordner der App ist als Ziel gesperrt, weil Windows ihn bei jedem Update ersetzt. Lagen deine Songs bisher dort, bietet die App nach dem Update an, sie zu verschieben.
 
 Links siehst du die Seitenleiste mit allen Bereichen, unten die **Status-Punkte**: USDB-Anmeldung, yt-dlp, ffmpeg, Deno und KI (die KI-Umgebung für das [Erstellen eigener Songs](#9-songs-selbst-erstellen)). Grün heißt startklar, gelb heißt „wird noch geprüft“. Der KI-Punkt bleibt rot, bis du die KI-Umgebung einrichtest — für Suchen und Herunterladen brauchst du sie nicht, der rote Punkt stört dabei nicht.
 
@@ -176,7 +177,7 @@ Auch hier gilt: Steht in den USDB-Kommentaren eine VIDEOGAP-Korrektur zum Video,
 Ein Song fehlt auf USDB? Die App baut ihn dir selbst — aus einer Aufnahme und dem Liedtext. Eine KI trennt die Stimme ab, erkennt den gesungenen Text, legt ihn auf die richtigen Zeitpunkte und bestimmt die Tonhöhen. Heraus kommt ein normaler Song-Ordner mit `song.txt`, Audio und Cover.
 
 **Einmalig: die KI-Umgebung einrichten**
-1. **Einstellungen → KI-Umgebung (Song-Erstellung) → „KI-Umgebung einrichten (~8 GB)"**. Die App lädt Python, Torch und die Modelle selbst herunter und erkennt dabei, ob eine Grafikkarte genutzt werden kann. Das dauert je nach Leitung eine Weile — der Fortschritt steht daneben.
+1. **Einstellungen → KI-Umgebung (Song-Erstellung) → „KI-Umgebung einrichten (~8 GB)"**. Die App lädt Python, Torch und die Modelle selbst herunter und erkennt dabei, ob eine Grafikkarte genutzt werden kann. Das dauert je nach Leitung eine Weile — der Fortschritt steht daneben. Fehlt unter Windows die **Microsoft Visual C++ Runtime**, lädt die App sie von Microsoft und installiert sie; Windows fragt dafür einmal nach Administratorrechten.
 2. Der Punkt **„KI"** unten links in der Seitenleiste wird grün, sobald alles steht. Ohne Grafikkarte funktioniert es auch, nur deutlich langsamer.
 
 **Ein Song in fünf Schritten** — **Erstellen** in der Seitenleiste:
@@ -367,7 +368,7 @@ YouTube blockiert anonyme Downloads. Lösung: In den Einstellungen den Browser w
 Einstellungen → Tools → „Fehlende Tools automatisch installieren". Schlägt auch das fehl (Firmen-Proxy o.ä.): [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation), [ffmpeg](https://www.gyan.dev/ffmpeg/builds/) und [Deno](https://docs.deno.com/runtime/getting_started/installation/) (ab 2.3, unter Windows `winget install DenoLand.Deno`) manuell installieren, in den PATH aufnehmen, App neu starten.
 
 **Status-Punkt KI ist rot oder gelb**
-Rot heißt: nicht eingerichtet oder defekt. Nicht eingerichtet ist normal, solange du keine Songs selbst erstellen willst ([Kapitel 9](#9-songs-selbst-erstellen)). Ist die Einrichtung an einem Schritt gescheitert, zeigt Einstellungen → KI-Umgebung den letzten Fehler; „Erneut versuchen" oder „Neu installieren" setzt sie neu auf. Gelb heißt: veraltet — nach einem App-Update braucht die Umgebung eine Aktualisierung: Einstellungen → KI-Umgebung → „Jetzt aktualisieren".
+Rot heißt: nicht eingerichtet oder defekt. Nicht eingerichtet ist normal, solange du keine Songs selbst erstellen willst ([Kapitel 9](#9-songs-selbst-erstellen)). Ist die Einrichtung an einem Schritt gescheitert, zeigt Einstellungen → KI-Umgebung den letzten Fehler; „Erneut versuchen" oder „Neu installieren" setzt sie neu auf. Gelb heißt: veraltet — nach einem App-Update braucht die Umgebung eine Aktualisierung: Einstellungen → KI-Umgebung → „Jetzt aktualisieren". Unter dem Fehler steht **„Was du tun kannst“**, wenn die App die Ursache erkennt (kein Netz, Datenträger voll, fehlende Visual C++ Runtime, gesperrte Datei). Kommst du nicht weiter: **Einstellungen → App → „Fehler melden“** öffnet ein vorausgefülltes Formular auf GitHub.
 
 **Song heruntergeladen, aber Video läuft versetzt zum Text**
 Song-Ordner löschen, in der Bibliothek „Aktualisieren", Song neu herunterladen — die App übernimmt VIDEOGAP-Korrekturen aus den USDB-Kommentaren automatisch. Liegt der Versatz am Text selbst, hilft der **GAP** im [Korrektur-Editor](#10-noten-korrigieren-der-korrektur-editor).

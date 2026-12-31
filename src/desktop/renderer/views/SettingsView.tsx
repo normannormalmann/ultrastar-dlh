@@ -18,6 +18,7 @@ import type {
   UpdateState,
 } from "../../shared/ipcContract.ts";
 import { bugReportUrl } from "../bugReport.ts";
+import { FailureHint } from "../components/FailureHint.tsx";
 import { LibraryRoots } from "../components/LibraryRoots.tsx";
 import { MelodyManiaSection } from "../components/MelodyManiaSection.tsx";
 import { thrownErrorText } from "../errorText.ts";
@@ -444,7 +445,12 @@ export const SettingsView: FC<{
             {t.settings.statusLabel} <strong>{envLabel(t, env)}</strong>
           </p>
           {env.state === "broken" && env.fehler && (
-            <p className="muted">{t.settings.lastError(env.fehler.detail)}</p>
+            <>
+              <p className="muted" style={{ overflowWrap: "anywhere" }}>
+                {t.settings.lastError(env.fehler.detail)}
+              </p>
+              <FailureHint detail={env.fehler.detail} />
+            </>
           )}
           <div className="row">
             {env.state !== "ready" && (

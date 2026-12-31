@@ -419,6 +419,7 @@ export const es: Katalog = {
     cancel: "Cancelar",
     step: {
       uv: "Herramienta (uv)",
+      vcRuntime: "Visual C++ Runtime",
       venv: "Python 3.12",
       gpu: "Detección de GPU",
       torch: "Torch",
@@ -442,6 +443,41 @@ export const es: Katalog = {
     updateNotChecked: "Todavía sin comprobar.",
     language: "Idioma",
     supportProject: "Apoyar el proyecto",
+  },
+  libraryFolder: {
+    title: "¿Dónde quieres guardar tus canciones?",
+    text: "Todo lo que descargues o crees acaba en esta carpeta. Puedes cambiarla más tarde en los ajustes y añadir más carpetas.",
+    folder: "Carpeta:",
+    pick: "Elegir otra carpeta…",
+    confirm: "Usar esta carpeta",
+    saving: "Guardando…",
+    moveTitle: "Tu carpeta de canciones tiene que mudarse",
+    moveText:
+      "Tus canciones están en la carpeta de instalación de la app. Windows reemplaza esa carpeta en cada actualización y las canciones se perderían. Elige un lugar seguro; la app lo mueve todo allí.",
+    from: "Hasta ahora:",
+    to: "Nueva:",
+    moveConfirm: "Mover las canciones",
+    movingNow: "Moviendo…",
+  },
+  failureHint: {
+    label: "Qué puedes hacer:",
+    cancelled: "Has cancelado el proceso. Vuelve a iniciarlo.",
+    vcRuntime:
+      "Falta Microsoft Visual C++ Runtime. Inicia la configuración otra vez y confirma el aviso de Windows, o instálalo tú mismo desde https://aka.ms/vs/17/release/vc_redist.x64.exe y vuelve a intentarlo.",
+    diskFull:
+      "El disco está lleno. El entorno de IA necesita unos 12 GB: libera espacio y vuelve a intentarlo.",
+    gpuMemory:
+      "No hay suficiente memoria gráfica. Cierra los programas que usan la tarjeta gráfica (juegos, vídeos en el navegador) y vuelve a intentarlo.",
+    dllLoad:
+      "No se pudo cargar una biblioteca del sistema. Suele ayudar: instalar las actualizaciones de Windows, actualizar el controlador gráfico y reinstalar el entorno de IA en los ajustes.",
+    fileLocked:
+      "Un archivo estaba bloqueado, a menudo por un antivirus o por una segunda ventana de la app. Cierra las demás instancias y vuelve a intentarlo.",
+    network:
+      "La conexión se cortó o el servidor no respondió. Comprueba internet, VPN, proxy y cortafuegos y vuelve a intentarlo: lo ya descargado se conserva.",
+    gpuDriver:
+      "La tarjeta gráfica o su controlador no son compatibles así. Actualiza el controlador de NVIDIA y reinstala el entorno de IA.",
+    jsRuntime:
+      "A yt-dlp le falta el entorno de JavaScript Deno. Ajustes → Herramientas → «Actualizar ahora» lo instala.",
   },
   support: {
     title: "¿Te gusta UltraStar DLH?",
@@ -1078,6 +1114,10 @@ export const es: Katalog = {
       duplicate: "Esta carpeta ya está en la biblioteca.",
       lastRoot: "La última carpeta de la biblioteca no se puede quitar.",
       notChosen: "Elige la carpeta en el cuadro de selección.",
+      folderNotEmpty:
+        "La carpeta de destino no está vacía. Elige una carpeta vacía o nueva para que al mover no se sobrescriba nada.",
+      folderInsideInstall:
+        "Esta carpeta está dentro de la carpeta de instalación de la app, que cada actualización reemplaza. Elige otra.",
       melodyManiaMissing: "No se encontró Melody Mania. Inicia el juego una vez.",
       analysisCancelled: "Análisis cancelado.",
       analysisTimeout: "El análisis superó el límite de 30 minutos.",
@@ -1237,6 +1277,18 @@ export const es: Katalog = {
             text: "Si lo activas, la app acepta sola las correcciones pequeñas y claras. También se pueden deshacer.",
           },
         ],
+      },
+      "1.10.1": {
+        points: [
+          "Las descargas de YouTube vuelven a funcionar en equipos recién configurados: la app instala por sí misma el entorno que faltaba (Deno).",
+          "Crear canciones y separar pistas ya no necesitan un FFmpeg instalado aparte.",
+          "La configuración de IA comprueba Microsoft Visual C++ Runtime y lo descarga si hace falta.",
+          "Los mensajes de error indican la causa y qué puedes hacer.",
+          "Informar de un error: Ajustes → App abre un formulario ya rellenado.",
+          "La carpeta de canciones se elige en el primer inicio y ya nunca queda dentro de la carpeta de instalación.",
+          "Melody Mania: el Korg nanoKONTROL Studio funciona sin configurar nada. El logotipo de la app vuelve a la barra de tareas.",
+        ],
+        tour: [],
       },
     },
   },

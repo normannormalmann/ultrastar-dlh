@@ -30,6 +30,7 @@ Este tutorial te lleva desde la instalación hasta una colección de karaoke bie
 3. En el primer arranque ocurre solo:
    - La aplicación crea una **cuenta de USDB** anónima e inicia sesión.
    - Si faltan **yt-dlp**, **ffmpeg** o **Deno** (yt-dlp lo usa para resolver las comprobaciones de JavaScript de YouTube), la aplicación los descarga por su cuenta. No tienes que hacer nada.
+   - Lo primero que pregunta la aplicación es **dónde quieres guardar tus canciones**. Propone `Música\UltraStar`; con **«Elegir otra carpeta…»** eliges una propia. Sin responder no se puede continuar. La carpeta de instalación de la aplicación no se acepta, porque Windows la reemplaza en cada actualización. Si tus canciones estaban ahí, la aplicación ofrece moverlas tras la actualización.
 
 A la izquierda está la barra lateral con todas las secciones; abajo del todo, los **puntos de estado**: sesión de USDB, yt-dlp, ffmpeg, Deno e IA (el entorno de IA para [crear tus propias canciones](#9-crear-canciones-tú-mismo)). Verde significa listo, amarillo «todavía comprobando». El punto de IA sigue en rojo hasta que configures el entorno de IA; para buscar y descargar no lo necesitas, y el punto rojo no molesta.
 
@@ -176,7 +177,7 @@ Aquí vale lo mismo: si los comentarios de USDB contienen una corrección de VID
 ¿Falta una canción en USDB? La aplicación la construye por ti, a partir de una grabación y la letra. Una IA separa la voz, reconoce lo que se canta, lo coloca en el momento justo y determina los tonos. El resultado es una carpeta de canción normal con `song.txt`, audio y carátula.
 
 **Una sola vez: preparar el entorno de IA**
-1. **Ajustes → Entorno de IA (creación de canciones) → «Configurar el entorno de IA (~8 GB)»**. La aplicación descarga Python, Torch y los modelos por sí sola y comprueba si puede usar una tarjeta gráfica. Según tu conexión tarda un rato; el progreso aparece al lado.
+1. **Ajustes → Entorno de IA (creación de canciones) → «Configurar el entorno de IA (~8 GB)»**. La aplicación descarga Python, Torch y los modelos por sí sola y comprueba si puede usar una tarjeta gráfica. Según tu conexión tarda un rato; el progreso aparece al lado. Si en Windows falta **Microsoft Visual C++ Runtime**, la aplicación lo descarga de Microsoft y lo instala; Windows pide una vez permisos de administrador.
 2. El punto **«IA»** abajo a la izquierda de la barra lateral se pone verde cuando todo está listo. También funciona sin tarjeta gráfica, solo que mucho más despacio.
 
 **Una canción en cinco pasos**: **Crear** en la barra lateral:
@@ -367,7 +368,7 @@ YouTube está bloqueando las descargas anónimas. La solución: en los ajustes, 
 Ajustes → Herramientas → «Instalar automáticamente las herramientas que faltan». Si eso también falla (proxy corporativo o similar): instala [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation), [ffmpeg](https://www.gyan.dev/ffmpeg/builds/) y [Deno](https://docs.deno.com/runtime/getting_started/installation/) (2.3 o posterior, en Windows `winget install DenoLand.Deno`) a mano, añádelos al PATH y reinicia la aplicación.
 
 **El punto de estado de IA está en rojo o en amarillo**
-Rojo significa: sin configurar o dañado. Sin configurar es normal mientras no quieras crear canciones tú mismo ([capítulo 9](#9-crear-canciones-tú-mismo)). Si la configuración falló en algún paso, Ajustes → Entorno de IA muestra el último error; «Intentar de nuevo» o «Reinstalar» lo vuelve a montar. Amarillo significa: desactualizado — tras una actualización de la aplicación, el entorno también necesita actualizarse: Ajustes → Entorno de IA → «Actualizar ahora».
+Rojo significa: sin configurar o dañado. Sin configurar es normal mientras no quieras crear canciones tú mismo ([capítulo 9](#9-crear-canciones-tú-mismo)). Si la configuración falló en algún paso, Ajustes → Entorno de IA muestra el último error; «Intentar de nuevo» o «Reinstalar» lo vuelve a montar. Amarillo significa: desactualizado — tras una actualización de la aplicación, el entorno también necesita actualizarse: Ajustes → Entorno de IA → «Actualizar ahora». Debajo del error aparece **«Qué puedes hacer»** cuando la aplicación reconoce la causa (sin red, disco lleno, falta Visual C++ Runtime, archivo bloqueado). Si no avanzas: **Ajustes → App → «Informar de un error»** abre un formulario ya rellenado en GitHub.
 
 **Canción descargada, pero el vídeo va desfasado respecto a la letra**
 Borra la carpeta de la canción, pulsa «Actualizar» en la colección y vuelve a descargarla — la aplicación toma las correcciones de VIDEOGAP de los comentarios de USDB automáticamente. Si el desfase está en la propia letra, ayuda el **GAP** del [editor de corrección](#10-corregir-notas-el-editor-de-corrección).
