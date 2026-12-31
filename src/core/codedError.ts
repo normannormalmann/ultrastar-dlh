@@ -13,6 +13,7 @@ export const CORE_ERROR_CODES = [
   "previewInvalidId",
   "previewLoadFailed",
   "previewUnsupported",
+  "jsRuntimeMissing",
   "usdbNoSong",
   "usdbLocalChanged",
   "fileLocked",

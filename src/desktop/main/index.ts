@@ -165,22 +165,27 @@ if (primaryInstance)
     void stateReady.then(recoverUsdbUpdates, recoverUsdbUpdates);
     void stateReady.then(() => {
       // Spec: missing tools are installed automatically on first launch
-      const { ytDlpAvailable, ffmpegAvailable } = state.status;
+      const { ytDlpAvailable, ffmpegAvailable, denoAvailable } = state.status;
+      let install: Promise<void> = Promise.resolve();
       if (
         process.env.ULTRASTAR_OFFLINE !== "1" &&
         resolvePlatformBinaries(process.platform) !== undefined &&
-        (ytDlpAvailable === false || ffmpegAvailable === false)
+        (ytDlpAvailable === false ||
+          ffmpegAvailable === false ||
+          denoAvailable === false)
       ) {
-        void installMissingBinaries().catch((err) => {
+        install = installMissingBinaries().catch((err) => {
           broadcast("event:error", {
             context: "binaries",
             message: err instanceof Error ? err.message : String(err),
           });
         });
       }
-      // Skipped while the missing-tools install above runs: that one
-      // fetches the latest yt-dlp anyway.
-      if (process.env.ULTRASTAR_OFFLINE !== "1") scheduleYtDlpUpdates();
+      // After the install above, not beside it: the update check skips while
+      // an install runs, and one that only fetches Deno leaves an outdated
+      // yt-dlp in place.
+      if (process.env.ULTRASTAR_OFFLINE !== "1")
+        void install.then(scheduleYtDlpUpdates);
     });
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

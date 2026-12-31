@@ -47,6 +47,9 @@ export const StatusDots: FC<{ status: AppStatus }> = ({ status }) => {
       <div className="status-dot" title="ffmpeg">
         <span className={dotClass(status.ffmpegAvailable)} /> ffmpeg
       </div>
+      <div className="status-dot" title={t.nav.deno}>
+        <span className={dotClass(status.denoAvailable)} /> Deno
+      </div>
       <div className="status-dot" title={envText(t, env)}>
         <span className={envDotClass(env)} /> {t.nav.aiEnv}
       </div>

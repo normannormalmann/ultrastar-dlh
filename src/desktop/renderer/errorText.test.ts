@@ -20,3 +20,10 @@ test("other codes with a detail keep the plain text", () => {
   expect(codeText(de, "usdbSongFailed")).toBe(de.errors.code.usdbSongFailed);
   expect(codeText(de, "unknownCode")).toBe("unknownCode");
 });
+
+test("a stored download error with a code is worded, a plain one kept", () => {
+  expect(thrownErrorText(de, "US_ERR:jsRuntimeMissing")).toBe(
+    de.errors.code.jsRuntimeMissing,
+  );
+  expect(thrownErrorText(de, "Video unavailable")).toBe("Video unavailable");
+});

@@ -6,16 +6,22 @@ import type { FC } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Page, type Song, searchSongs } from "../core/api/usdb/search.ts";
 import {
+  checkDenoAvailable,
   checkFfmpegAvailable,
   checkYtDlpAvailable,
 } from "../core/api/youtube/check.ts";
+import { codedMessage } from "../core/codedError.ts";
 import { downloadSong } from "../core/download/downloadSong.ts";
 import {
   type RepairProgress,
   type RepairResult,
   scanAndRepairVideos,
 } from "../core/download/repairSongs.ts";
-import { ffmpegInstallHint, ytDlpInstallHint } from "../core/platform.ts";
+import {
+  denoInstallHint,
+  ffmpegInstallHint,
+  ytDlpInstallHint,
+} from "../core/platform.ts";
 import { ensureSession } from "../core/session.ts";
 import {
   type AppConfig,
@@ -55,6 +61,12 @@ const DISPLAY_TIMEOUT_MS = {
   SUCCESS: 100, // How long to show completed downloads before removing
 };
 
+/** Words the one coded error a download can end with; the rest is plain text. */
+const downloadErrorText = (message: string): string =>
+  message.includes(codedMessage("jsRuntimeMissing"))
+    ? `Deno is missing; yt-dlp needs it for YouTube. ${denoInstallHint()}`
+    : message;
+
 export const App: FC = () => {
   const { exit } = useApp();
 
@@ -81,6 +93,8 @@ export const App: FC = () => {
 
   const [ytAvailable, setYtAvailable] = useState<boolean | null>(null);
   const [ffmpegAvailable, setFfmpegAvailable] = useState<boolean | null>(null);
+
+  const [denoAvailable, setDenoAvailable] = useState<boolean | null>(null);
 
   const [isInitializing, setIsInitializing] = useState<boolean>(true);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -191,8 +205,13 @@ export const App: FC = () => {
   useEffect(() => {
     let canceled = false;
     (async () => {
-      const ok = await Effect.runPromise(checkFfmpegAvailable);
-      if (!canceled) setFfmpegAvailable(ok);
+      const [ffmpeg, deno] = await Promise.all([
+        Effect.runPromise(checkFfmpegAvailable),
+        Effect.runPromise(checkDenoAvailable),
+      ]);
+      if (canceled) return;
+      setFfmpegAvailable(ffmpeg);
+      setDenoAvailable(deno);
     })();
     return () => {
       canceled = true;
@@ -382,7 +401,9 @@ export const App: FC = () => {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error("Download error:", err);
-        setErrorMessage(`Failed to download "${song.title}": ${message}`);
+        setErrorMessage(
+          `Failed to download "${song.title}": ${downloadErrorText(message)}`,
+        );
         // Log to failed-downloads files
         Effect.runPromise(
           appendFailedDownload(downloadDir, song, message),
@@ -858,6 +879,23 @@ export const App: FC = () => {
             </Text>
           </Text>
         )}
+        <Text>
+          <Text color="white" bold>
+            Deno:
+          </Text>{" "}
+          {denoAvailable == null ? (
+            <Text color="yellow">Checking…</Text>
+          ) : denoAvailable ? (
+            <Text color="greenBright">Available</Text>
+          ) : (
+            <Text>
+              <Text color="red">Not installed or older than 2.3.</Text>{" "}
+              <Text dimColor>
+                yt-dlp needs it for YouTube. {denoInstallHint()}
+              </Text>
+            </Text>
+          )}
+        </Text>
       </Box>
 
       {isInitializing ? (
@@ -975,7 +1013,10 @@ export const App: FC = () => {
               />
               {failedDownloads[selectedFailedIndex] && (
                 <Text dimColor wrap="truncate-end">
-                  Error: {failedDownloads[selectedFailedIndex]?.error}
+                  Error:{" "}
+                  {downloadErrorText(
+                    failedDownloads[selectedFailedIndex]?.error ?? "",
+                  )}
                 </Text>
               )}
             </>

@@ -10,7 +10,7 @@ import {
 import { downloadSong } from "../../core/download/downloadSong.ts";
 import { appendFailedDownload } from "../../core/storage/failedDownloads.ts";
 import { broadcast, state } from "./state.ts";
-import type { AppErrorCode } from "../shared/appErrors.ts";
+import { type AppErrorCode, errorCodeOf } from "../shared/appErrors.ts";
 import type { BulkQueueRequest } from "../shared/ipcContract.ts";
 
 const COMPLETED_REMOVE_DELAY_MS = 1500;
@@ -174,8 +174,10 @@ export const downloadSongItem = async (song: Song): Promise<boolean> => {
       appendFailedDownload(state.downloadDir, song, message),
     ).catch(() => {});
     state.patchActiveDownload(song.apiId, { status: "failed", error: message });
+    const code = errorCodeOf(err);
     broadcast("event:error", {
       context: "download",
+      ...(code ? { code, detail: song.title } : {}),
       message: `"${song.title}": ${message}`,
     });
     setTimeout(

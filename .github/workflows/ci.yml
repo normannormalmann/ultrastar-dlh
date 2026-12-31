@@ -54,6 +54,33 @@ jobs:
       - name: Run tests
         run: bun run test
 
+  # Issue #58: yt-dlp needs a JavaScript runtime, and every developer machine
+  # has one. This installs the tools as the first start does, with nothing
+  # but the OS on PATH, and checks that yt-dlp finds the runtime.
+  fresh-install:
+    name: Fresh install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Install dependencies without lifecycle scripts
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install the tools without Node or Deno on PATH
+        run: bun test src/desktop/main/freshInstall.test.ts
+        env:
+          FRESH_INSTALL: '1'
+
   # The main bundle must not only build, it must load: v1.5.0 shipped a
   # bundle that threw on startup (a named ESM import of a CommonJS module
   # after electron-vite started externalizing dependencies) and no job

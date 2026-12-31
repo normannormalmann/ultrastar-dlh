@@ -2,7 +2,9 @@ import { spawn } from "node:child_process";
 import { existsSync, lstatSync } from "node:fs";
 import { basename, dirname, join, normalize, resolve } from "node:path";
 import { Effect } from "effect";
+import { codedError, codedMessage } from "../../codedError.ts";
 import { killProcessTree } from "../../create/processTree.ts";
+import { checkDenoAvailable } from "./check.ts";
 
 // Constants for download behavior
 const DOWNLOAD_TIMEOUT_MS = 300_000; // 5 minutes - timeout for yt-dlp process
@@ -335,6 +337,25 @@ export const isCookieExtractionFailure = (message: string): boolean =>
   /could not find .*cookies? database/i.test(message);
 
 /**
+ * True when yt-dlp got no usable formats because YouTube's JavaScript
+ * challenges stayed unsolved. A sign-in demand is not one of these: a
+ * runtime does not lift it, although yt-dlp warns about both together.
+ */
+export const isJsChallengeFailure = (message: string): boolean =>
+  message.includes("Requested format is not available") &&
+  /challenge solving failed|signature solving failed|No supported JavaScript runtime/i.test(
+    message,
+  );
+
+/** Names the missing runtime instead of yt-dlp's wall of warnings. */
+const explainJsRuntime = async (err: unknown): Promise<unknown> =>
+  err instanceof Error &&
+  isJsChallengeFailure(err.message) &&
+  !(await Effect.runPromise(checkDenoAvailable))
+    ? codedError("jsRuntimeMissing")
+    : err;
+
+/**
  * Download with progress updates via callback. Parses yt-dlp stdout progress lines in JSON format.
  * When the cookies could not be read, or on auth errors, falls back to cookies.txt
  * if found, then retries without cookies.
@@ -365,11 +386,19 @@ export const downloadYoutubeVideoWithProgress = (
         `{"type": "progress", "downloaded": "%(progress.downloaded_bytes)s", "total": "%(progress.total_bytes)s", "frag_index": "%(progress.fragment_index)s", "frag_count": "%(progress.fragment_count)s"}`,
       ];
 
+      const run = async (args: string[]): Promise<void> => {
+        try {
+          await runYtDlpDownload(args, onProgress, signal);
+        } catch (err) {
+          throw signal?.aborted ? err : await explainJsRuntime(err);
+        }
+      };
+
       const cookieArgs = validateCookiesBrowserParam(cookiesBrowser) ?? [];
       const fullArgs = [...baseArgs, ...cookieArgs, "--", link];
 
       try {
-        await runYtDlpDownload(fullArgs, onProgress, signal);
+        await run(fullArgs);
       } catch (err) {
         // The user cancelled - no retry chain, no second process.
         if (signal?.aborted) throw err;
@@ -386,7 +415,7 @@ export const downloadYoutubeVideoWithProgress = (
           onProgress({ percent: 0 });
           const noCookiesArgs = [...baseArgs, "--", link];
           try {
-            await runYtDlpDownload(noCookiesArgs, onProgress, signal);
+            await run(noCookiesArgs);
           } catch (fallbackErr) {
             const fallbackMsg =
               fallbackErr instanceof Error
@@ -408,6 +437,10 @@ export const downloadYoutubeVideoWithProgress = (
                 "YouTube bot protection blocked the download. Please ensure you are logged into YouTube in your selected browser, or place a valid 'cookies.txt' file in your songs directory.",
               );
             }
+            // The cookies were not the real obstacle.
+            if (fallbackMsg === codedMessage("jsRuntimeMissing")) {
+              throw fallbackErr;
+            }
             // If fallback fails for another reason, throw the original error for more context
             throw err;
           }
@@ -426,7 +459,7 @@ export const downloadYoutubeVideoWithProgress = (
               link,
             ];
             try {
-              await runYtDlpDownload(fallbackArgs, onProgress, signal);
+              await run(fallbackArgs);
               return;
             } catch (fallbackErr) {
               // A cancel killed this attempt: retrying would spawn a yt-dlp

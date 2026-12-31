@@ -209,10 +209,14 @@ export const SettingsView: FC<{
 
   const anythingMissing =
     binaries !== null &&
-    (binaries.ytDlp === "missing" || binaries.ffmpeg === "missing");
+    (binaries.ytDlp === "missing" ||
+      binaries.ffmpeg === "missing" ||
+      binaries.deno === "missing");
   const anythingManaged =
     binaries !== null &&
-    (binaries.ytDlp === "managed" || binaries.ffmpeg === "managed");
+    (binaries.ytDlp === "managed" ||
+      binaries.ffmpeg === "managed" ||
+      binaries.deno === "managed");
 
   const beispielPfad = `${downloadDir || "…"}\\${
     folderLayout === "artist"
@@ -339,7 +343,8 @@ export const SettingsView: FC<{
         <>
           <p>
             yt-dlp: <strong>{sourceLabel(t, binaries.ytDlp)}</strong> · ffmpeg:{" "}
-            <strong>{sourceLabel(t, binaries.ffmpeg)}</strong>
+            <strong>{sourceLabel(t, binaries.ffmpeg)}</strong> · Deno:{" "}
+            <strong>{sourceLabel(t, binaries.deno)}</strong>
           </p>
           <div className="row" style={{ marginBottom: 8 }}>
             <button
@@ -401,7 +406,10 @@ export const SettingsView: FC<{
             <p className="muted">
               {t.settings.manualBefore}
               <a href="https://github.com/yt-dlp/yt-dlp#installation">yt-dlp</a>{" "}
-              · <a href="https://www.gyan.dev/ffmpeg/builds/">ffmpeg</a>
+              · <a href="https://www.gyan.dev/ffmpeg/builds/">ffmpeg</a> ·{" "}
+              <a href="https://docs.deno.com/runtime/getting_started/installation/">
+                Deno
+              </a>
               {t.settings.manualAfter}
             </p>
           )}

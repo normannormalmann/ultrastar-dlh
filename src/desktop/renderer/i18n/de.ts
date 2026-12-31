@@ -39,6 +39,7 @@ export const de = {
     repair: "Reparatur",
     settings: "Einstellungen",
     usdbLogin: "USDB-Login",
+    deno: "Deno (JavaScript-Laufzeit, die yt-dlp für YouTube braucht)",
     aiEnv: "KI",
     aiState: {
       ready: "bereit",
@@ -95,6 +96,10 @@ export const de = {
       rate_limit: {
         label: "Zu viele Anfragen",
         hint: "YouTube hat vorübergehend gebremst. Später erneut scannen — meist reichen ein paar Stunden.",
+      },
+      js_runtime: {
+        label: "JavaScript-Laufzeit fehlt",
+        hint: "yt-dlp braucht Deno für YouTube. Installiere es unter Einstellungen → Tools und starte die Reparatur noch einmal.",
       },
       auth_error: {
         label: "Zugriff verweigert",
@@ -1114,6 +1119,8 @@ export const de = {
       previewLoadFailed:
         "Die Vorschau konnte nicht geladen werden. Prüfe yt-dlp und die Erreichbarkeit von YouTube.",
       previewUnsupported: "YouTube lieferte keine unterstützte Vorschau.",
+      jsRuntimeMissing:
+        "Für YouTube-Downloads fehlt die JavaScript-Laufzeit Deno. Bitte unter Einstellungen → Tools „Fehlende Tools automatisch installieren“ wählen und es danach noch einmal versuchen.",
       usdbNoSong: "USDB liefert keine Songfassung.",
       usdbLocalChanged:
         "Der Song wurde zwischenzeitlich bearbeitet. Bitte erneut nach Updates suchen.",
@@ -1227,7 +1234,7 @@ export const de = {
       },
       {
         title: "Alles bereit?",
-        text: "Die Punkte unten links zeigen, ob alles läuft: die Anmeldung bei USDB, die Helfer für Video und Ton (yt-dlp, ffmpeg) und die KI. Grün heißt bereit.",
+        text: "Die Punkte unten links zeigen, ob alles läuft: die Anmeldung bei USDB, die Helfer für Video und Ton (yt-dlp, ffmpeg, Deno) und die KI. Grün heißt bereit.",
       },
     ],
     again: "Tour noch einmal ansehen",

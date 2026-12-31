@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { Effect } from "effect";
 import { codedError } from "../../codedError.ts";
+import { checkDenoAvailable } from "./check.ts";
 
 export const isPreviewUrl = (value: string): boolean => {
   try {
@@ -39,9 +40,22 @@ export const resolveYoutubePreview = (
             `https://www.youtube.com/watch?v=${videoId}`,
           ],
           { timeout: 30_000, maxBuffer: 64 * 1024, windowsHide: true },
-          (error, stdout) => {
+          (error, stdout, stderr) => {
             if (error) {
-              reject(codedError("previewLoadFailed"));
+              // --no-warnings hides the challenge warnings; the lack of
+              // formats is what remains of them.
+              const noFormats = stderr.includes(
+                "Requested format is not available",
+              );
+              void (
+                noFormats
+                  ? Effect.runPromise(checkDenoAvailable)
+                  : Promise.resolve(true)
+              ).then((deno) =>
+                reject(
+                  codedError(deno ? "previewLoadFailed" : "jsRuntimeMissing"),
+                ),
+              );
               return;
             }
             const url = stdout.trim();

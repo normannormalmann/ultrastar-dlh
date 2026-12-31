@@ -55,7 +55,7 @@ Busca en la mayor base de datos de UltraStar (USDB), descarga carpetas de cancio
 - **Voz en directo en Melody Mania:** Un mod que instala la app regula la voz original durante la canción con F5/F6/F9: más baja, más alta, cantar libre ↔ cantar con la voz. En Windows también funciona con un controlador MIDI: un fader regula la voz de forma continua.
 
 ### Comodidad
-- **Todo automático:** la aplicación configura por sí misma tu cuenta de USDB, yt-dlp y ffmpeg — no hace falta ninguna instalación manual.
+- **Todo automático:** la aplicación configura por sí misma tu cuenta de USDB, yt-dlp, ffmpeg y Deno — no hace falta ninguna instalación manual.
 - **Configurable:** estructura de carpetas para las descargas nuevas (plana, por intérprete, por letra inicial), descargas simultáneas (1–5), calidad máxima de vídeo (720p/1080p/la mejor) y navegador para las cookies de YouTube.
 - **Actualizaciones automáticas:** la aplicación avisa por sí sola de las versiones nuevas y las instala con un botón — se acabó descargarlas a mano.
 - **Recorrido y novedades:** un recorrido corto enseña a los usuarios nuevos dónde está cada cosa; después de una actualización aparecen las novedades. Ambos se pueden ver otra vez en los ajustes («Ver el recorrido otra vez», «Ver novedades»).
@@ -68,7 +68,7 @@ Busca en la mayor base de datos de UltraStar (USDB), descarga carpetas de cancio
 
 1. Descarga el `UltraStar-DLH-Setup-*.exe` más reciente desde las [GitHub Releases](https://github.com/normannormalmann/ultrastar-dlh/releases).
 2. Ejecútalo. Windows SmartScreen advierte sobre aplicaciones sin firmar — **«Más información» → «Ejecutar de todas formas»**.
-3. Listo. En el primer arranque, la aplicación descarga yt-dlp y ffmpeg automáticamente y crea una cuenta de USDB.
+3. Listo. En el primer arranque, la aplicación descarga yt-dlp, ffmpeg y Deno (yt-dlp lo necesita para YouTube) automáticamente y crea una cuenta de USDB.
 
 A partir de ahí la aplicación te avisa cuando hay una versión nueva: **Ajustes → Aplicación → «Buscar actualizaciones»**, descargar y reiniciar. Como el instalador no está firmado, SmartScreen vuelve a preguntar también al actualizar.
 
@@ -99,7 +99,7 @@ Más en **[Tutorial → Biblioteca en varios discos](docs/TUTORIAL.es.md#bibliot
 Para servidores, usuarios avanzados y macOS/Linux sigue existiendo una interfaz de terminal construida sobre el mismo núcleo (búsqueda, cola, reparación):
 
 ```bash
-# Requisitos: yt-dlp, ffmpeg, Bun (https://bun.sh)
+# Requisitos: yt-dlp, ffmpeg, Deno 2.3 o posterior, Bun (https://bun.sh)
 bunx --bun github:normannormalmann/ultrastar-dlh
 ```
 
@@ -154,7 +154,7 @@ Arquitectura: `src/core/` (núcleo compartido: API de USDB, descargas, almacenam
 ## 🚨 Solución de problemas
 
 - **«Sign in to confirm you're not a bot» (protección antibots de YouTube):** en los ajustes, elige el navegador en el que hayas iniciado sesión en YouTube — la aplicación usa sus cookies. Cierra el navegador antes de descargar (si no, la base de datos de cookies queda bloqueada). Como alternativa, coloca un `cookies.txt` en la carpeta de canciones.
-- **Faltan yt-dlp o ffmpeg:** Ajustes → Herramientas → «Instalar automáticamente las herramientas que faltan». Si falla, instálalos a mano, añádelos al PATH y reinicia la aplicación.
+- **Faltan yt-dlp, ffmpeg o Deno:** Ajustes → Herramientas → «Instalar automáticamente las herramientas que faltan». Si falla, instálalos a mano, añádelos al PATH y reinicia la aplicación.
 - **Las canciones no aparecen en la biblioteca:** ejecuta primero «Importar colección» (recoge los archivos existentes); pulsa «Actualizar» si se han borrado o cambiado carpetas desde fuera.
 - **El enriquecimiento de géneros se detiene:** vuelve a iniciarlo — las canciones ya enriquecidas se omiten. Si el problema persiste, cambia de fuente (Ajustes → Fuente de géneros).
 

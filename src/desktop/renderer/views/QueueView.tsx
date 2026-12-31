@@ -14,6 +14,7 @@ import type {
   Song,
 } from "../../shared/ipcContract.ts";
 import CreationRow from "../components/CreationRow.tsx";
+import { thrownErrorText } from "../errorText.ts";
 import { useIpcEvent } from "../hooks.ts";
 import { useT } from "../i18n/index.tsx";
 import { useQueueAdd } from "../useQueueAdd.ts";
@@ -156,7 +157,7 @@ export const QueueView: FC<{ queue: Song[]; creations: CreationEntry[] }> = ({
                     {f.artist} – {f.title}
                   </td>
                   <td className="muted" style={{ maxWidth: 420 }}>
-                    {f.error}
+                    {thrownErrorText(t, f.error)}
                   </td>
                   <td>
                     <button

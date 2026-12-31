@@ -109,6 +109,8 @@ export type AppStatus = {
   loggedIn: boolean | null; // null = checking
   ytDlpAvailable: boolean | null;
   ffmpegAvailable: boolean | null;
+  /** The JavaScript runtime yt-dlp needs for YouTube. */
+  denoAvailable: boolean | null;
 };
 
 export type InitialState = {
@@ -136,9 +138,13 @@ export type StartScreen =
 export type OnboardingStep = "welcome" | "whatsNew" | "tour";
 
 export type BinarySource = "system" | "managed" | "missing";
-export type BinariesStatus = { ytDlp: BinarySource; ffmpeg: BinarySource };
+export type BinariesStatus = {
+  ytDlp: BinarySource;
+  ffmpeg: BinarySource;
+  deno: BinarySource;
+};
 export type BinariesProgress = {
-  name: "yt-dlp" | "ffmpeg";
+  name: "yt-dlp" | "ffmpeg" | "deno";
   percent: number; // 0..1
 } | null;
 

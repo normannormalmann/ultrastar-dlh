@@ -17,6 +17,7 @@ export const es: Katalog = {
     repair: "Reparación",
     settings: "Ajustes",
     usdbLogin: "Sesión en USDB",
+    deno: "Deno (el entorno de JavaScript que yt-dlp necesita para YouTube)",
     aiEnv: "IA",
     aiState: {
       ready: "listo",
@@ -73,6 +74,10 @@ export const es: Katalog = {
       rate_limit: {
         label: "Demasiadas peticiones",
         hint: "YouTube nos ha frenado temporalmente. Vuelve a analizar más tarde — normalmente bastan unas horas.",
+      },
+      js_runtime: {
+        label: "Falta el entorno de JavaScript",
+        hint: "yt-dlp necesita Deno para YouTube. Instálalo en Ajustes → Herramientas y vuelve a iniciar la reparación.",
       },
       auth_error: {
         label: "Acceso denegado",
@@ -1081,6 +1086,8 @@ export const es: Katalog = {
       previewLoadFailed:
         "No se pudo cargar la vista previa. Comprueba yt-dlp y la conexión con YouTube.",
       previewUnsupported: "YouTube no devolvió una vista previa compatible.",
+      jsRuntimeMissing:
+        "Falta Deno, el entorno de JavaScript necesario para descargar de YouTube. Elige «Instalar automáticamente las herramientas que faltan» en Ajustes → Herramientas y vuelve a intentarlo.",
       usdbNoSong: "USDB no devuelve ninguna versión de la canción.",
       usdbLocalChanged:
         "La canción se editó entretanto. Vuelve a buscar actualizaciones.",
@@ -1193,7 +1200,7 @@ export const es: Katalog = {
       },
       {
         title: "¿Todo listo?",
-        text: "Los puntos de abajo a la izquierda muestran si todo funciona: la sesión en USDB, los ayudantes para vídeo y sonido (yt-dlp, ffmpeg) y la IA. Verde significa listo.",
+        text: "Los puntos de abajo a la izquierda muestran si todo funciona: la sesión en USDB, los ayudantes para vídeo y sonido (yt-dlp, ffmpeg, Deno) y la IA. Verde significa listo.",
       },
     ],
     again: "Ver el recorrido otra vez",

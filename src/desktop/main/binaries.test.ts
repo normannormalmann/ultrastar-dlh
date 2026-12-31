@@ -10,7 +10,7 @@ mock.module("electron", () => ({
   BrowserWindow: { getAllWindows: () => [] },
 }));
 
-const { resolvePlatformBinaries } = await import("./binaries.ts");
+const { checksumUrlFor, resolvePlatformBinaries } = await import("./binaries.ts");
 
 test("win32 config is unchanged (regression guard)", () => {
   const config = resolvePlatformBinaries("win32");
@@ -57,4 +57,28 @@ test("yt-dlp update: missing binary updates, unknown latest never does", () => {
   expect(needsYtDlpUpdate(null, "2026.12.15")).toBe(true);
   expect(needsYtDlpUpdate("2025.01.15", null)).toBe(false);
   expect(needsYtDlpUpdate("kaputt", "2026.12.15")).toBe(true);
+});
+
+test("Deno is installed next to yt-dlp on both platforms (issue #58)", () => {
+  const win = resolvePlatformBinaries("win32")?.deno;
+  expect(win?.exeName).toBe("deno.exe");
+  expect(win?.pathInArchive).toBe("deno.exe");
+  expect(win?.url).toEndWith("/deno-x86_64-pc-windows-msvc.zip");
+  const linux = resolvePlatformBinaries("linux")?.deno;
+  expect(linux?.exeName).toBe("deno");
+  expect(linux?.archiveType).toBe("zip");
+  expect(linux?.url).toEndWith("/deno-x86_64-unknown-linux-gnu.zip");
+});
+
+test("each project's checksum is looked up where it is published", () => {
+  const base = "https://github.com/o/r/releases/latest/download";
+  expect(checksumUrlFor("yt-dlp", `${base}/yt-dlp.exe`)).toBe(
+    `${base}/SHA2-256SUMS`,
+  );
+  expect(checksumUrlFor("ffmpeg", `${base}/ffmpeg.zip`)).toBe(
+    `${base}/checksums.sha256`,
+  );
+  expect(checksumUrlFor("deno", `${base}/deno.zip`)).toBe(
+    `${base}/deno.zip.sha256sum`,
+  );
 });
