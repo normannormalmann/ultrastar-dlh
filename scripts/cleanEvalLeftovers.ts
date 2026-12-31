@@ -13,6 +13,12 @@
 // remove, with counts and bytes. Only the folders named in the manifests
 // are looked at, and only their top level.
 //
+// Before --delete: let the current evaluate-pipeline.ts run over the corpus
+// once. It copies a song's .eval-audio.wav into its shared area instead of
+// extracting the audio again, and the pipeline's stage cache is keyed by
+// the audio's bytes - only the copy is certain to hit what earlier runs
+// cached. And never while an evaluation of the old kind is still running.
+//
 // What is never touched: synced-lyrics.lrc (the evaluation still reads it,
 // and the app may use it), song.txt, covers, videos, audio, and anything
 // this list does not name.
@@ -139,7 +145,11 @@ const main = async (): Promise<void> => {
     for (const song of manifest.songs) folders.add(song.songDir);
   }
 
-  const perName = new Map<string, { count: number; bytes: number }>();
+  // Keyed without regard to case, shown in the first spelling met.
+  const perName = new Map<
+    string,
+    { name: string; count: number; bytes: number }
+  >();
   let totalFiles = 0;
   let totalBytes = 0;
   let affected = 0;
@@ -190,8 +200,13 @@ const main = async (): Promise<void> => {
         }
       }
       folderBytes += bytes;
-      const sum = perName.get(name.toLowerCase()) ?? { count: 0, bytes: 0 };
+      const sum = perName.get(name.toLowerCase()) ?? {
+        name,
+        count: 0,
+        bytes: 0,
+      };
       perName.set(name.toLowerCase(), {
+        name: sum.name,
         count: sum.count + 1,
         bytes: sum.bytes + bytes,
       });
@@ -202,8 +217,8 @@ const main = async (): Promise<void> => {
   }
 
   console.log("");
-  for (const [name, sum] of [...perName].sort((a, b) => b[1].bytes - a[1].bytes))
-    console.log(`${name}: ${sum.count} files, ${megabytes(sum.bytes)}`);
+  for (const sum of [...perName.values()].sort((a, b) => b.bytes - a.bytes))
+    console.log(`${sum.name}: ${sum.count} files, ${megabytes(sum.bytes)}`);
   console.log(
     `${doDelete ? "Deleted" : "Would delete"}: ${totalFiles - failed} files, ${megabytes(totalBytes)} (${totalBytes} bytes) in ${affected} of ${folders.size} folders`,
   );
