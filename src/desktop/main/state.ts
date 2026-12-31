@@ -1,9 +1,10 @@
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Effect } from "effect";
 import { app, BrowserWindow } from "electron";
 import type { FolderLayout } from "../../core/download/naming.ts";
 import type { VideoQuality } from "../../core/api/youtube/download.ts";
 import {
+  checkDenoAvailable,
   checkFfmpegAvailable,
   checkYtDlpAvailable,
 } from "../../core/api/youtube/check.ts";
@@ -28,6 +29,7 @@ import {
   realAppVersion,
   profileExistedIn,
 } from "./startScreen.ts";
+import { decideFolderChoice } from "./folderChoice.ts";
 import {
   type LibraryRoot,
   normalizeLibraryConfig,
@@ -58,6 +60,7 @@ import type {
   QueueAddResult,
   RedownloadResult,
   StartScreen,
+  FolderChoice,
 } from "../shared/ipcContract.ts";
 
 export const eventState: Partial<EventPayloads> = {};
@@ -103,10 +106,13 @@ class AppState {
   shownUiLanguage: string | null = null;
   /** Decided in loadStartConfig; null once closed. */
   startScreen: StartScreen = null;
+  /** Decided in loadStartConfig; null when no folder has to be chosen. */
+  folderChoice: FolderChoice = null;
   status: AppStatus = {
     loggedIn: null,
     ytDlpAvailable: null,
     ffmpegAvailable: null,
+    denoAvailable: null,
   };
   queue: Song[] = [];
   activeDownloads: ActiveDownload[] = [];
@@ -165,7 +171,7 @@ class AppState {
   }
 
   get downloadDir(): string {
-    return this.config?.downloadDir || join(process.cwd(), "songs");
+    return this.config?.downloadDir || defaultDownloadDir();
   }
   get browser(): string {
     return this.config?.browser ?? "edge";
@@ -563,6 +569,41 @@ class AppState {
     });
   }
 
+  /**
+   * A fresh profile has to confirm its song folder; stored, so quitting
+   * before the answer asks again.
+   */
+  markLibraryChoicePending(): Promise<void> {
+    return this.#withConfigLock(async () => {
+      if (this.config?.libraryChoicePending) return;
+      this.config = await Effect.runPromise(
+        saveConfig({
+          ...(this.config ?? ({} as AppConfig)),
+          libraryChoicePending: true,
+        }),
+      );
+    });
+  }
+
+  /** The folder was confirmed: what is still to choose, usually nothing. */
+  async folderChosen(): Promise<FolderChoice> {
+    await this.#withConfigLock(async () => {
+      this.config = await Effect.runPromise(
+        saveConfig({
+          ...(this.config ?? ({} as AppConfig)),
+          libraryChoicePending: false,
+        }),
+      );
+      broadcast("event:config", this.config);
+    });
+    this.folderChoice = decideFolderChoice({
+      config: this.config,
+      installDir: installDirOfApp(),
+      suggested: defaultDownloadDir(),
+    });
+    return this.folderChoice;
+  }
+
   /** Persists a decided welcome, so quitting while it is open shows it again. */
   markWelcomePending(): Promise<void> {
     return this.#withConfigLock(async () => {
@@ -685,7 +726,33 @@ export const loadStartConfig = async (): Promise<void> => {
     await state.markWelcomePending().catch((error) =>
       console.error("Saving the pending welcome failed:", error),
     );
+  if (!profileExisted)
+    await state.markLibraryChoicePending().catch((error) =>
+      console.error("Saving the pending folder choice failed:", error),
+    );
+  state.folderChoice = decideFolderChoice({
+    config: state.config,
+    installDir: installDirOfApp(),
+    suggested: defaultDownloadDir(),
+  });
 };
+
+/**
+ * Where the packaged app is installed; null in an unpackaged run. The
+ * installer replaces this folder on every update, songs included.
+ */
+export const installDirOfApp = (): string | null =>
+  app.isPackaged ? dirname(process.execPath) : null;
+
+/**
+ * The song folder offered when none is configured. The installed app starts
+ * in its install folder, so <cwd>/songs would lie in there: a packaged
+ * build offers the user's music folder instead.
+ */
+export const defaultDownloadDir = (): string =>
+  app.isPackaged
+    ? join(app.getPath("music"), "UltraStar")
+    : join(process.cwd(), "songs");
 
 /** The app version for onboarding; null in a run without one (realAppVersion). */
 const appVersion = (): string | null =>
@@ -723,12 +790,17 @@ export const initializeState = async (): Promise<void> => {
   const tools = Promise.all([
     Effect.runPromise(checkYtDlpAvailable),
     Effect.runPromise(checkFfmpegAvailable),
+    Effect.runPromise(checkDenoAvailable),
   ]);
   await reloadWithProgress().catch((error) =>
     broadcast("event:error", { context: "library", message: String(error) }),
   );
 
-  const [yt, ff] = await tools;
-  state.setStatus({ ytDlpAvailable: yt, ffmpegAvailable: ff });
+  const [yt, ff, deno] = await tools;
+  state.setStatus({
+    ytDlpAvailable: yt,
+    ffmpegAvailable: ff,
+    denoAvailable: deno,
+  });
   await login;
 };

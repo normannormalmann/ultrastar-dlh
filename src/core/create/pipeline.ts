@@ -56,6 +56,9 @@ export const FEHLER_ABBILDUNG: Record<string, PipelineErrorKind> = {
   lyrics_empty: "PipelineFailed",
   lyrics_unresolved: "PipelineFailed",
   pipeline_failed: "PipelineFailed",
+  // A model could not be loaded (network, missing DLL, full disk): the
+  // detail names the cause.
+  model_load_failed: "PipelineFailed",
 };
 
 /** Strukturierter Fehler des Sidecars, wie er ueber @@ERROR ankommt. */

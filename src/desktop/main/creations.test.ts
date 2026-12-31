@@ -2,7 +2,11 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import type { WorkerJob } from "../../core/create/worker.ts";
-import { createCreations, type CreationsDeps } from "./creations.ts";
+import {
+  createCreations,
+  type CreationsDeps,
+  fehlerText,
+} from "./creations.ts";
 import { createGpuLock } from "./gpuLock.ts";
 
 type FakeVerhalten = "ok" | "fail" | "crash";
@@ -915,5 +919,30 @@ describe("creation queue and the GPU lock", () => {
     await running;
     await hooks[0]?.();
     expect(shutdowns).toBe(1);
+  });
+});
+
+describe("fehlerText", () => {
+  it("words a typed failure by its detail, else by its kind", () => {
+    expect(fehlerText({ kind: "DownloadFailed", detail: "no network" })).toBe(
+      "no network",
+    );
+    expect(fehlerText({ kind: "Cancelled" })).toBe("Cancelled");
+  });
+
+  it("unpacks a typed failure that arrives as JSON in an Error message", () => {
+    const wrapped = new Error(
+      JSON.stringify({ kind: "DownloadFailed", detail: "Invalid browser" }),
+    );
+    expect(fehlerText(wrapped)).toBe("Invalid browser");
+    expect(fehlerText(new Error(JSON.stringify({ kind: "Cancelled" })))).toBe(
+      "Cancelled",
+    );
+  });
+
+  it("leaves an ordinary message as it is, JSON-looking or not", () => {
+    expect(fehlerText(new Error("disk full"))).toBe("disk full");
+    expect(fehlerText(new Error('{"a":1}'))).toBe('{"a":1}');
+    expect(fehlerText("plain")).toBe("plain");
   });
 });

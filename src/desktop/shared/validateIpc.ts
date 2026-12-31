@@ -119,6 +119,7 @@ export const validateIpcPayload = (
       break;
     case "library:forgetEntry":
     case "library:addRoot":
+    case "library:confirmFolder":
     case "library:setDownloadRoot":
     case "library:removeRoot":
       valid = string(value) && value !== "";

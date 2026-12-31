@@ -5,6 +5,7 @@ import type {
   DownloadedEntry,
   EnvironmentStatus,
 } from "../../shared/ipcContract.ts";
+import { useIpcEvent } from "../hooks.ts";
 import StepCover from "../components/create/StepCover.tsx";
 import StepLyrics from "../components/create/StepLyrics.tsx";
 import StepReview from "../components/create/StepReview.tsx";
@@ -47,7 +48,11 @@ export const CreateView: FC<{
   const t = useT();
   const [schritt, setSchritt] = useState<Schritt>(1);
   const [env, setEnv] = useState<EnvironmentStatus | null>(null);
-  const [installiert, setInstalliert] = useState(false);
+  const [klick, setKlick] = useState(false);
+  // Also true for an install started in the settings, or before this view
+  // was opened: only its progress events tell.
+  const fortschritt = useIpcEvent("event:environmentProgress", null);
+  const installiert = klick || fortschritt !== null;
 
   useEffect(() => {
     void window.ultrastar.environmentStatus().then(setEnv);
@@ -60,11 +65,11 @@ export const CreateView: FC<{
   const warnung = env === null ? undefined : umgebungText(t, env.state);
 
   const installiere = async (): Promise<void> => {
-    setInstalliert(true);
+    setKlick(true);
     try {
       setEnv(await window.ultrastar.environmentInstall(false));
     } finally {
-      setInstalliert(false);
+      setKlick(false);
     }
   };
 

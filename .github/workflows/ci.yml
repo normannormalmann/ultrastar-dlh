@@ -54,6 +54,33 @@ jobs:
       - name: Run tests
         run: bun run test
 
+  # Issue #58: yt-dlp needs a JavaScript runtime, and every developer machine
+  # has one. This installs the tools as the first start does, with nothing
+  # but the OS on PATH, and checks that yt-dlp finds the runtime.
+  fresh-install:
+    name: Fresh install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Install dependencies without lifecycle scripts
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install the tools without Node or Deno on PATH
+        run: bun test src/desktop/main/freshInstall.test.ts
+        env:
+          FRESH_INSTALL: '1'
+
   # The main bundle must not only build, it must load: v1.5.0 shipped a
   # bundle that threw on startup (a named ESM import of a CommonJS module
   # after electron-vite started externalizing dependencies) and no job
@@ -108,6 +135,21 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      # The app installs ffmpeg but no ffprobe (issue #61), so that is what
+      # the tests get: on Windows the very build the app downloads.
+      - name: Provide ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Provide ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $name = 'ffmpeg-master-latest-win64-gpl'
+          curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP/ffmpeg.zip" "https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/$name.zip"
+          Expand-Archive "$env:RUNNER_TEMP/ffmpeg.zip" "$env:RUNNER_TEMP/ffmpeg"
+          New-Item -ItemType Directory "$env:RUNNER_TEMP/tools" | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/ffmpeg/$name/bin/ffmpeg.exe" "$env:RUNNER_TEMP/tools"
+          "$env:RUNNER_TEMP/tools" >> $env:GITHUB_PATH
       # The fast suite stubs the models; numpy is the only model-side
       # package it imports. Tests marked slow (real models) stay deselected.
       - name: Install sidecar without model dependencies

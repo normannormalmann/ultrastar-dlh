@@ -56,6 +56,8 @@ export const APP_ERROR_CODES = [
   "duplicate",
   "lastRoot",
   "notChosen",
+  "folderNotEmpty",
+  "folderInsideInstall",
   // Thrown by core/ itself, see core/codedError.ts.
   ...CORE_ERROR_CODES,
 ] as const;

@@ -17,6 +17,7 @@ export const es: Katalog = {
     repair: "Reparación",
     settings: "Ajustes",
     usdbLogin: "Sesión en USDB",
+    deno: "Deno (el entorno de JavaScript que yt-dlp necesita para YouTube)",
     aiEnv: "IA",
     aiState: {
       ready: "listo",
@@ -73,6 +74,10 @@ export const es: Katalog = {
       rate_limit: {
         label: "Demasiadas peticiones",
         hint: "YouTube nos ha frenado temporalmente. Vuelve a analizar más tarde — normalmente bastan unas horas.",
+      },
+      js_runtime: {
+        label: "Falta el entorno de JavaScript",
+        hint: "yt-dlp necesita Deno para YouTube. Instálalo en Ajustes → Herramientas y vuelve a iniciar la reparación.",
       },
       auth_error: {
         label: "Acceso denegado",
@@ -219,7 +224,7 @@ export const es: Katalog = {
     colError: "Error",
     retry: "Reintentar",
     creations: "Creaciones",
-    createN: (n: number) => `Crear ${n} canciones`,
+    createN: (n: number) => `Crear ${n} ${n === 1 ? "canción" : "canciones"}`,
     cancelCurrent: "Cancelar la canción en curso",
     removeWaiting: "Quitar las que esperan",
     noCreations: "Todavía no hay creaciones. El asistente está en “Crear”.",
@@ -414,6 +419,7 @@ export const es: Katalog = {
     cancel: "Cancelar",
     step: {
       uv: "Herramienta (uv)",
+      vcRuntime: "Visual C++ Runtime",
       venv: "Python 3.12",
       gpu: "Detección de GPU",
       torch: "Torch",
@@ -423,6 +429,9 @@ export const es: Katalog = {
     app: "Aplicación",
     appVersion: (v: string) => `UltraStar Desktop v${v}`,
     checkUpdates: "Buscar actualizaciones",
+    reportBug: "Informar de un error",
+    reportBugHint:
+      "Abre un formulario rellenado en GitHub (hace falta una cuenta). La versión y el estado de las herramientas ya están incluidos.",
     downloadVersion: (v: string) => `Descargar la versión ${v}`,
     restartAndInstall: "Reiniciar e instalar",
     updateDisabled: "Las actualizaciones solo existen en la app instalada.",
@@ -434,6 +443,41 @@ export const es: Katalog = {
     updateNotChecked: "Todavía sin comprobar.",
     language: "Idioma",
     supportProject: "Apoyar el proyecto",
+  },
+  libraryFolder: {
+    title: "¿Dónde quieres guardar tus canciones?",
+    text: "Todo lo que descargues o crees acaba en esta carpeta. Puedes cambiarla más tarde en los ajustes y añadir más carpetas.",
+    folder: "Carpeta:",
+    pick: "Elegir otra carpeta…",
+    confirm: "Usar esta carpeta",
+    saving: "Guardando…",
+    moveTitle: "Tu carpeta de canciones tiene que mudarse",
+    moveText:
+      "Tus canciones están en la carpeta de instalación de la app. Windows reemplaza esa carpeta en cada actualización y las canciones se perderían. Elige un lugar seguro; la app lo mueve todo allí.",
+    from: "Hasta ahora:",
+    to: "Nueva:",
+    moveConfirm: "Mover las canciones",
+    movingNow: "Moviendo…",
+  },
+  failureHint: {
+    label: "Qué puedes hacer:",
+    cancelled: "Has cancelado el proceso. Vuelve a iniciarlo.",
+    vcRuntime:
+      "Falta Microsoft Visual C++ Runtime. Inicia la configuración otra vez y confirma el aviso de Windows, o instálalo tú mismo desde https://aka.ms/vs/17/release/vc_redist.x64.exe y vuelve a intentarlo.",
+    diskFull:
+      "El disco está lleno. El entorno de IA necesita unos 12 GB: libera espacio y vuelve a intentarlo.",
+    gpuMemory:
+      "No hay suficiente memoria gráfica. Cierra los programas que usan la tarjeta gráfica (juegos, vídeos en el navegador) y vuelve a intentarlo.",
+    dllLoad:
+      "No se pudo cargar una biblioteca del sistema. Suele ayudar: instalar las actualizaciones de Windows, actualizar el controlador gráfico y reinstalar el entorno de IA en los ajustes.",
+    fileLocked:
+      "Un archivo estaba bloqueado, a menudo por un antivirus o por una segunda ventana de la app. Cierra las demás instancias y vuelve a intentarlo.",
+    network:
+      "La conexión se cortó o el servidor no respondió. Comprueba internet, VPN, proxy y cortafuegos y vuelve a intentarlo: lo ya descargado se conserva.",
+    gpuDriver:
+      "La tarjeta gráfica o su controlador no son compatibles así. Actualiza el controlador de NVIDIA y reinstala el entorno de IA.",
+    jsRuntime:
+      "A yt-dlp le falta el entorno de JavaScript Deno. Ajustes → Herramientas → «Actualizar ahora» lo instala.",
   },
   support: {
     title: "¿Te gusta UltraStar DLH?",
@@ -1070,6 +1114,10 @@ export const es: Katalog = {
       duplicate: "Esta carpeta ya está en la biblioteca.",
       lastRoot: "La última carpeta de la biblioteca no se puede quitar.",
       notChosen: "Elige la carpeta en el cuadro de selección.",
+      folderNotEmpty:
+        "La carpeta de destino no está vacía. Elige una carpeta vacía o nueva para que al mover no se sobrescriba nada.",
+      folderInsideInstall:
+        "Esta carpeta está dentro de la carpeta de instalación de la app, que cada actualización reemplaza. Elige otra.",
       melodyManiaMissing: "No se encontró Melody Mania. Inicia el juego una vez.",
       analysisCancelled: "Análisis cancelado.",
       analysisTimeout: "El análisis superó el límite de 30 minutos.",
@@ -1081,6 +1129,8 @@ export const es: Katalog = {
       previewLoadFailed:
         "No se pudo cargar la vista previa. Comprueba yt-dlp y la conexión con YouTube.",
       previewUnsupported: "YouTube no devolvió una vista previa compatible.",
+      jsRuntimeMissing:
+        "Falta Deno, el entorno de JavaScript necesario para descargar de YouTube. Elige «Instalar automáticamente las herramientas que faltan» en Ajustes → Herramientas y vuelve a intentarlo.",
       usdbNoSong: "USDB no devuelve ninguna versión de la canción.",
       usdbLocalChanged:
         "La canción se editó entretanto. Vuelve a buscar actualizaciones.",
@@ -1193,7 +1243,7 @@ export const es: Katalog = {
       },
       {
         title: "¿Todo listo?",
-        text: "Los puntos de abajo a la izquierda muestran si todo funciona: la sesión en USDB, los ayudantes para vídeo y sonido (yt-dlp, ffmpeg) y la IA. Verde significa listo.",
+        text: "Los puntos de abajo a la izquierda muestran si todo funciona: la sesión en USDB, los ayudantes para vídeo y sonido (yt-dlp, ffmpeg, Deno) y la IA. Verde significa listo.",
       },
     ],
     again: "Ver el recorrido otra vez",
@@ -1227,6 +1277,18 @@ export const es: Katalog = {
             text: "Si lo activas, la app acepta sola las correcciones pequeñas y claras. También se pueden deshacer.",
           },
         ],
+      },
+      "1.10.1": {
+        points: [
+          "Las descargas de YouTube vuelven a funcionar en equipos recién configurados: la app instala por sí misma el entorno que faltaba (Deno).",
+          "Crear canciones y separar pistas ya no necesitan un FFmpeg instalado aparte.",
+          "La configuración de IA comprueba Microsoft Visual C++ Runtime y lo descarga si hace falta.",
+          "Los mensajes de error indican la causa y qué puedes hacer.",
+          "Informar de un error: Ajustes → App abre un formulario ya rellenado.",
+          "La carpeta de canciones se elige en el primer inicio y ya nunca queda dentro de la carpeta de instalación.",
+          "Melody Mania: el Korg nanoKONTROL Studio funciona sin configurar nada. El logotipo de la app vuelve a la barra de tareas.",
+        ],
+        tour: [],
       },
     },
   },

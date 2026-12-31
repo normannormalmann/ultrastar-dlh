@@ -445,6 +445,7 @@ type Attrappen = {
     loggedIn: boolean;
     ytDlpAvailable: boolean;
     ffmpegAvailable: boolean;
+    denoAvailable: boolean;
   };
   page: unknown;
   suchCover: Record<number, string>;
@@ -535,6 +536,7 @@ const attrappen = (app: ElectronApplication, daten: Attrappen) =>
     h.set("binaries:status", async () => ({
       ytDlp: "system",
       ffmpeg: "system",
+      deno: "system",
     }));
   }, daten);
 
@@ -688,7 +690,12 @@ for (const sprache of Object.keys(KATALOGE) as Sprache[]) {
     const sterne = finde("Sternenlicht");
     await attrappen(app, {
       anzeigeOrdner: String.raw`D:\UltraStar\Songs`,
-      status: { loggedIn: true, ytDlpAvailable: true, ffmpegAvailable: true },
+      status: {
+        loggedIn: true,
+        ytDlpAvailable: true,
+        ffmpegAvailable: true,
+        denoAvailable: true,
+      },
       page: { totalPages: 7, songs: TREFFER },
       suchCover,
       youtube: [

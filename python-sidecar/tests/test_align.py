@@ -16,6 +16,7 @@ from ultrastar_pipeline.align import (
     zeilen_zuordnen,
 )
 from ultrastar_pipeline.cache import atomic_write_bytes, stage_path
+from ultrastar_pipeline.errors import ModelLoadFailed
 from ultrastar_pipeline.notes import AlignedWord
 
 
@@ -132,10 +133,10 @@ def test_separate_versionswechsel_invalidiert_den_align_cache(tmp_path, monkeypa
 
     monkeypatch.setattr(separate, "STAGE_VERSION", "999")
     # Derselbe Cache-Inhalt liegt jetzt unter einem anderen Pfad -> Treffer
-    # bleibt aus, der Aligner wird angefasst. Dass daraus LanguageUnsupported
+    # bleibt aus, der Aligner wird angefasst. Dass daraus ModelLoadFailed
     # wird, ist nur die Huelle des Platzhalter-Fehlers; entscheidend ist der
     # gezaehlte Zugriff.
-    with pytest.raises(LanguageUnsupported):
+    with pytest.raises(ModelLoadFailed):
         align(Path("egal.wav"), lines, "de", tmp_path, "hashXYZ", "cpu", [], anker)
     assert zugriffe == ["de"]
 
@@ -167,9 +168,42 @@ def test_anderer_aligner_invalidiert_den_align_cache(tmp_path, monkeypatch):
     assert zugriffe == []
 
     monkeypatch.setattr(modellwahl, "ALIGNER", "ein-anderer-aligner")
-    with pytest.raises(LanguageUnsupported):
+    with pytest.raises(ModelLoadFailed):
         align(Path("egal.wav"), lines, "de", tmp_path, "hashALG", "cpu", [], anker_liste)
     assert zugriffe == ["de"]
+
+
+def _align_mit_ladefehler(tmp_path, monkeypatch, fehler: Exception, language: str = "de"):
+    def load_align_model(language_code: str, device: str):
+        raise fehler
+
+    platzhalter = types.ModuleType("ultrastar_pipeline.modelBackend")
+    platzhalter.load_align_model = load_align_model
+    monkeypatch.setitem(sys.modules, "ultrastar_pipeline.modelBackend", platzhalter)
+    return align(Path("egal.wav"), ["eins"], language, tmp_path, "hashLOAD", "cpu", [], [None])
+
+
+def test_missing_default_align_model_is_language_unsupported(tmp_path, monkeypatch):
+    with pytest.raises(LanguageUnsupported) as fehler:
+        _align_mit_ladefehler(
+            tmp_path, monkeypatch, ValueError("No default align-model for language: xx"), "xx"
+        )
+    assert fehler.value.language == "xx"
+    assert fehler.value.stufe == "align"
+
+
+def test_align_model_load_failure_names_the_cause(tmp_path, monkeypatch):
+    with pytest.raises(ModelLoadFailed) as fehler:
+        _align_mit_ladefehler(tmp_path, monkeypatch, OSError(28, "No space left on device"))
+    assert fehler.value.stufe == "align"
+    assert "No space left on device" in fehler.value.detail
+
+
+def test_align_out_of_memory_is_reraised_untouched(tmp_path, monkeypatch):
+    with pytest.raises(RuntimeError, match="out of memory"):
+        _align_mit_ladefehler(tmp_path, monkeypatch, RuntimeError("CUDA out of memory"))
+    with pytest.raises(MemoryError):
+        _align_mit_ladefehler(tmp_path, monkeypatch, MemoryError())
 
 
 def test_dauer_oder_rueckfall_liest_die_echte_wav_laenge(tmp_path):

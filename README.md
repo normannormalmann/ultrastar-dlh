@@ -54,7 +54,7 @@ Dein Lieblingslied fehlt in der Datenbank? Dann **erstelle es selbst:** Die KI t
 - **Vocals live in Melody Mania:** Eine Mod, die die App installiert, regelt die Originalstimme im Song per F5/F6/F9: leiser, lauter, frei singen ↔ mitsingen. Unter Windows geht das auch mit einem MIDI-Controller: Ein Fader regelt die Vocals stufenlos.
 
 ### Komfort
-- **Alles automatisch:** USDB-Konto, yt-dlp und ffmpeg richtet die App selbst ein — kein manuelles Setup nötig.
+- **Alles automatisch:** USDB-Konto, yt-dlp, ffmpeg und Deno richtet die App selbst ein — kein manuelles Setup nötig.
 - **Konfigurierbar:** Ordnerstruktur neuer Downloads (flach, nach Interpret, nach Anfangsbuchstabe), Download-Parallelität (1–5), maximale Video-Qualität (720p/1080p/beste), YouTube-Cookie-Browser.
 - **Automatische Updates:** Die App meldet neue Versionen selbst und installiert sie auf Knopfdruck — kein manuelles Nachladen mehr.
 - **Tour und Neuigkeiten:** Eine kurze Tour zeigt neuen Nutzern, wo alles liegt; nach einem Update erscheint, was neu ist. Beides gibt es jederzeit wieder in den Einstellungen („Tour noch einmal ansehen“, „Neuigkeiten anzeigen“).
@@ -67,7 +67,7 @@ Dein Lieblingslied fehlt in der Datenbank? Dann **erstelle es selbst:** Die KI t
 
 1. Neueste `UltraStar-DLH-Setup-*.exe` von den [GitHub Releases](https://github.com/normannormalmann/ultrastar-dlh/releases) herunterladen.
 2. Ausführen. Windows SmartScreen warnt bei unsignierten Apps — **„Weitere Informationen" → „Trotzdem ausführen"**.
-3. Fertig. Beim ersten Start lädt die App yt-dlp und ffmpeg automatisch herunter und legt ein USDB-Konto an.
+3. Fertig. Beim ersten Start lädt die App yt-dlp, ffmpeg und Deno (braucht yt-dlp für YouTube) automatisch herunter und legt ein USDB-Konto an.
 
 Ab dann meldet sich die App selbst, wenn eine neue Version vorliegt: **Einstellungen → App → „Auf Updates prüfen"**, herunterladen, neu starten. Weil der Installer nicht signiert ist, fragt SmartScreen auch beim Update noch einmal nach.
 
@@ -98,7 +98,7 @@ Mehr im **[Tutorial → Bibliothek über mehrere Festplatten](docs/TUTORIAL.md#b
 Für Server, Power-User und macOS/Linux gibt es weiterhin die Terminal-Oberfläche mit demselben Kern (Suche, Queue, Reparatur):
 
 ```bash
-# Voraussetzungen: yt-dlp, ffmpeg, Bun (https://bun.sh)
+# Voraussetzungen: yt-dlp, ffmpeg, Deno ab 2.3, Bun (https://bun.sh)
 bunx --bun github:normannormalmann/ultrastar-dlh
 ```
 
@@ -165,7 +165,7 @@ Echte Diensttests: `bun run scripts/liveServices.ts .verification/live-neu` verw
 ## 🚨 Problemlösung
 
 - **„Sign in to confirm you're not a bot" (YouTube-Bot-Schutz):** In den Einstellungen den Browser wählen, in dem du bei YouTube angemeldet bist — die App nutzt dessen Cookies. Browser vor dem Download schließen (sonst ist die Cookie-Datenbank gesperrt). Alternativ eine `cookies.txt` in den Songs-Ordner legen.
-- **yt-dlp/ffmpeg fehlen:** Einstellungen → Tools → „Fehlende Tools automatisch installieren". Bei Problemen manuell installieren und in den PATH aufnehmen, dann App neu starten.
+- **yt-dlp/ffmpeg/Deno fehlen:** Einstellungen → Tools → „Fehlende Tools automatisch installieren". Bei Problemen manuell installieren und in den PATH aufnehmen, dann App neu starten.
 - **Songs erscheinen nicht in der Bibliothek:** Erst „Archiv importieren" (übernimmt Bestände), bei extern gelöschten/geänderten Ordnern „Aktualisieren" klicken.
 - **Genre-Lauf bricht ab:** Einfach erneut starten — bereits angereicherte Songs werden übersprungen. Für hartnäckige Fälle die Quelle wechseln (Einstellungen → Genre-Quelle).
 

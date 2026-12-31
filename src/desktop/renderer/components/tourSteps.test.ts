@@ -152,7 +152,10 @@ test("a version whose entry has no mini tour offers none", () => {
     ...de,
     whatsNew: {
       ...de.whatsNew,
-      versions: { "1.10.0": { points: ["x"], tour: [] } },
+      versions: {
+        ...de.whatsNew.versions,
+        "1.10.0": { points: ["x"], tour: [] },
+      },
     },
   };
   expect(hasNewsTour(without, "1.10.0")).toBe(false);

@@ -1,5 +1,5 @@
 name: Vocals per Taste
-version: 1.1.0
+version: 1.1.1
 description: |
   Change the volume of the original vocals live while singing:
   F5 quieter, F6 louder, F9 toggles between singing freely and singing along.

@@ -25,6 +25,7 @@ from .contract import baue_song_data
 from .notes import build_notes, export_bpm, NoteTimingError, STAGE_VERSION as NOTES_STAGE_VERSION
 from .pitch import STAGE_VERSION as PITCH_STAGE_VERSION, track_pitch
 from .progress import emit_error, emit_progress
+from .errors import AudioDecodeError, ModelLoadFailed
 from .separate import STAGE_VERSION as SEPARATE_STAGE_VERSION, separate_stems
 from .syllables import has_dictionary
 from .tempo import korrigiere_tempo
@@ -53,10 +54,6 @@ def _waehle_device(wunsch: str, warnungen: list[str]) -> str:
 BPM_SAMPLE_RATE = 22050
 
 
-class AudioDecodeError(Exception):
-    """The source audio could not be decoded for analysis."""
-
-
 def _lade_analyse_audio(audio: Path):
     """Decode the source through ffmpeg instead of librosa.load.
 
@@ -65,20 +62,10 @@ def _lade_analyse_audio(audio: Path):
     yt-dlp downloads ("LibsndfileError: Format not recognised"). ffmpeg
     decodes to an in-memory pipe, so there is no temporary file to clean up.
     """
-    import subprocess
-
     from . import modelBackend
 
-    try:
+    with modelBackend.decode_errors():
         y = modelBackend.load_audio(str(audio), sample_rate=BPM_SAMPLE_RATE)
-    except FileNotFoundError as exc:
-        raise AudioDecodeError("ffmpeg wurde nicht gefunden.") from exc
-    except subprocess.TimeoutExpired as exc:
-        raise AudioDecodeError("ffmpeg hat das Audio nicht rechtzeitig dekodiert.") from exc
-    except subprocess.CalledProcessError as exc:
-        meldung = (exc.stderr or b"").decode("utf8", errors="replace").strip()
-        letzte = meldung.splitlines()[-1] if meldung else f"Exit-Code {exc.returncode}"
-        raise AudioDecodeError(f"ffmpeg konnte das Audio nicht dekodieren: {letzte}") from exc
     if y.size == 0:
         raise AudioDecodeError("ffmpeg lieferte keine Audiodaten.")
     return y
@@ -309,6 +296,9 @@ def verarbeite_auftrag(auftrag: Auftrag) -> int:
         return 1
     except LanguageUnsupported as exc:
         emit_error("language_unsupported", language=exc.language, stufe=exc.stufe)
+        return 1
+    except ModelLoadFailed as exc:
+        emit_error("model_load_failed", stufe=exc.stufe, detail=exc.detail)
         return 1
     except (AlignmentFailed, NoteTimingError) as exc:
         emit_error("alignment_failed", detail=str(exc))

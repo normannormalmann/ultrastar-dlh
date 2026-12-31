@@ -1,6 +1,27 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 
+/**
+ * Deno's Windows assets ship PowerShell `Get-FileHash | Format-List` output
+ * ("Hash : ...", "Path : C:\...\deno-....zip") instead of a sha256sum line.
+ */
+const powershellChecksum = (
+  manifest: string,
+  filename: string,
+): string | undefined => {
+  const field = (name: string): string | undefined =>
+    new RegExp(`^${name}\\s*:\\s*(.+?)\\s*$`, "im").exec(manifest)?.[1];
+  const hash = field("Hash");
+  if (
+    field("Algorithm")?.toUpperCase() !== "SHA256" ||
+    !hash ||
+    !/^[a-f0-9]{64}$/i.test(hash) ||
+    field("Path")?.split(/[\\/]/).pop() !== filename
+  )
+    return undefined;
+  return hash.toLowerCase();
+};
+
 export const checksumFor = (manifest: string, filename: string): string => {
   for (const line of manifest.trim().split(/\r?\n/)) {
     const match = /^([a-fA-F0-9]{64})(?:\s+\*?(.+))?$/.exec(line.trim());
@@ -10,6 +31,8 @@ export const checksumFor = (manifest: string, filename: string): string => {
     )
       return (match[1] as string).toLowerCase();
   }
+  const powershell = powershellChecksum(manifest, filename);
+  if (powershell) return powershell;
   throw new Error(`Missing SHA-256 checksum for ${filename}`);
 };
 

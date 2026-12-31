@@ -29,9 +29,10 @@ This tutorial takes you from installation to a well-kept karaoke library — ste
 2. Run it. Windows SmartScreen shows a warning (the app is not signed): choose **"More info" → "Run anyway"**. The installation runs through without further questions and starts the app.
 3. On the first launch, this happens by itself:
    - The app creates an anonymous **USDB account** and signs in.
-   - If **yt-dlp** or **ffmpeg** are missing, the app downloads both itself. You do not have to do anything.
+   - If **yt-dlp**, **ffmpeg** or **Deno** (yt-dlp uses it to solve YouTube's JavaScript checks) are missing, the app downloads them itself. You do not have to do anything.
+   - First of all the app asks **where your songs should go**. It suggests `Music\UltraStar`; **"Pick another folder…"** takes one of your own. There is no way past this question. The app's install folder is not accepted, because Windows replaces it on every update. If your songs were in there until now, the app offers to move them after the update.
 
-On the left is the sidebar with every section; at its bottom sit the **status dots**: USDB sign-in, yt-dlp, ffmpeg and AI (the AI environment for [creating your own songs](#9-creating-songs-yourself)). Green means ready, yellow means "still checking". The AI dot stays red until you set up the AI environment — you do not need it for searching and downloading, and the red dot does not get in the way there.
+On the left is the sidebar with every section; at its bottom sit the **status dots**: USDB sign-in, yt-dlp, ffmpeg, Deno and AI (the AI environment for [creating your own songs](#9-creating-songs-yourself)). Green means ready, yellow means "still checking". The AI dot stays red until you set up the AI environment — you do not need it for searching and downloading, and the red dot does not get in the way there.
 
 > **Updates:** the app tells you itself when a new version is out: **Settings → App → "Check for updates"**, download, **"Restart and install"**. Because the installer is unsigned, SmartScreen asks once more on update as well. Doing it by hand still works: install a new version straight over the old one — settings, library and queue are kept.
 
@@ -59,7 +60,7 @@ Open **Settings** (the cog in the sidebar):
 
 Further down are these sections:
 
-- **Tools:** where yt-dlp and ffmpeg come from ("System" = already installed, "App-managed" = fetched by the app). If one is missing, **"Install the missing tools automatically"** gets it. **"Empty the cover cache"** deletes the cached preview images of the search.
+- **Tools:** where yt-dlp, ffmpeg and Deno come from ("System" = already installed, "App-managed" = fetched by the app). If one is missing, **"Install the missing tools automatically"** gets it. **"Empty the cover cache"** deletes the cached preview images of the search.
 - **AI environment (song creation):** status and setup, see [chapter 9](#9-creating-songs-yourself).
 - **App:** the installed version and **"Check for updates"**.
 - **Language:** German, English or Spanish. The interface switches right away; the choice is stored for good with "Save" further up. With no choice of your own the app follows your system language.
@@ -176,7 +177,7 @@ The same applies here: if the USDB comments hold a VIDEOGAP correction for the v
 A song is missing from USDB? The app builds it for you — from a recording and the lyrics. An AI separates the vocals, recognises the sung words, places them at the right moments and determines the pitches. The result is an ordinary song folder with `song.txt`, audio and cover.
 
 **Once: set up the AI environment**
-1. **Settings → AI environment (song creation) → "Set up the AI environment (~8 GB)"**. The app downloads Python, Torch and the models itself and checks whether a graphics card can be used. Depending on your connection this takes a while — progress is shown next to it.
+1. **Settings → AI environment (song creation) → "Set up the AI environment (~8 GB)"**. The app downloads Python, Torch and the models itself and checks whether a graphics card can be used. Depending on your connection this takes a while — progress is shown next to it. If the **Microsoft Visual C++ runtime** is missing on Windows, the app downloads it from Microsoft and installs it; Windows asks for administrator rights once.
 2. The **"AI"** dot at the bottom left of the sidebar turns green once everything is in place. It also works without a graphics card, just much more slowly.
 
 **A song in five steps** — **Create** in the sidebar:
@@ -348,6 +349,8 @@ Under **Settings → Melody Mania**, **Install vocals keys** installs two small 
 
 A fader sets the vocals smoothly: all the way down is off, all the way up is 99 %. A button fades them out and back in like F9. Fader, button and keys can be mixed; whatever moved last wins.
 
+For the **Korg nanoKONTROL Studio** everything is already set up: fader 1 sets the vocals, and the **M** button above it fades them out and in. All settings are under “Vocals per Taste”; “Vocals per MIDI” has none of its own, it only passes the controller's signals on.
+
 To set up the controller:
 1. Plug the controller in before you start the song. It must not be in use by another program at the same time, such as a DAW or the manufacturer's software.
 2. In the game, under **Options → Mods → Vocals per Taste**, turn on **Empfangene MIDI-Regler anzeigen** (show received MIDI controllers). The mod's settings are in German.
@@ -361,11 +364,11 @@ To use the keys only, turn off **MIDI-Regler nutzen** (use MIDI controller).
 **"YouTube bot protection blocked the download" / many failures in a row**
 YouTube is blocking anonymous downloads. The fix: in the settings, pick the browser you are **signed in** to YouTube with, **close** that browser, then try again ("↻ Retry" on the failed ones). For stubborn cases: put a `cookies.txt` (browser extension "Get cookies.txt") into the songs folder.
 
-**The yt-dlp/ffmpeg status dot stays red**
-Settings → Tools → "Install the missing tools automatically". If that fails too (corporate proxy or similar): install [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation) and [ffmpeg](https://www.gyan.dev/ffmpeg/builds/) by hand, add them to your PATH, restart the app.
+**The yt-dlp/ffmpeg/Deno status dot stays red**
+Settings → Tools → "Install the missing tools automatically". If that fails too (corporate proxy or similar): install [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation), [ffmpeg](https://www.gyan.dev/ffmpeg/builds/) and [Deno](https://docs.deno.com/runtime/getting_started/installation/) (2.3 or newer, on Windows `winget install DenoLand.Deno`) by hand, add them to your PATH, restart the app.
 
 **The AI status dot is red or yellow**
-Red means: not set up, or broken. Not set up is normal as long as you do not want to create songs yourself ([chapter 9](#9-creating-songs-yourself)). If the setup failed at some step, Settings → AI environment shows the last error; "Try again" or "Reinstall" sets it up afresh. Yellow means: outdated — after an app update the environment needs an update too: Settings → AI environment → "Update now".
+Red means: not set up, or broken. Not set up is normal as long as you do not want to create songs yourself ([chapter 9](#9-creating-songs-yourself)). If the setup failed at some step, Settings → AI environment shows the last error; "Try again" or "Reinstall" sets it up afresh. Yellow means: outdated — after an app update the environment needs an update too: Settings → AI environment → "Update now". Below the error you find **"What you can do"** when the app recognizes the cause (no network, full disk, missing Visual C++ runtime, locked file). If you are stuck: **Settings → App → "Report a bug"** opens a prefilled form on GitHub.
 
 **Song downloaded, but the video runs out of sync with the lyrics**
 Delete the song folder, click "Refresh" in the library, download the song again — the app carries VIDEOGAP corrections over from the USDB comments automatically. If the offset is in the lyrics themselves, the **GAP** in the [correction editor](#10-fixing-notes-the-correction-editor) helps.

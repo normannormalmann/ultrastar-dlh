@@ -92,12 +92,32 @@ const toWorkerJob = (
   workDir,
 });
 
-const fehlerText = (fehler: unknown): string => {
+/**
+ * What a failed job shows. A typed failure of core/ ({ kind, detail }) is
+ * worded by its detail. Effect.runPromise rejects with an Error whose
+ * message is that object as JSON: unpacked here, or the user would read
+ * {"kind":"DownloadFailed","detail":"..."}.
+ */
+export const fehlerText = (fehler: unknown): string => {
   if (typeof fehler === "object" && fehler !== null && "kind" in fehler) {
     const f = fehler as { kind: string; detail?: string };
     return f.detail ?? f.kind;
   }
-  return fehler instanceof Error ? fehler.message : String(fehler);
+  if (!(fehler instanceof Error)) return String(fehler);
+  try {
+    const inner: unknown = JSON.parse(fehler.message);
+    if (
+      typeof inner === "object" &&
+      inner !== null &&
+      typeof (inner as { kind?: unknown }).kind === "string"
+    ) {
+      const f = inner as { kind: string; detail?: unknown };
+      return typeof f.detail === "string" ? f.detail : f.kind;
+    }
+  } catch {
+    // an ordinary message
+  }
+  return fehler.message;
 };
 
 /** A cancel is a user decision, not a worker fault - it must not brake the queue. */

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import modelle, separate
 from .cache import atomic_write_bytes, stage_path
-from .errors import LanguageUnsupported
+from .errors import ladefehler
 from . import modellwahl
 from .progress import emit_progress
 
@@ -75,7 +75,7 @@ def transcribe(
             # GPU-Speicher voll ist keine Sprachfrage - der generische
             # Handler in __main__ gibt dafuer den richtigen Rat.
             raise
-        raise LanguageUnsupported(sprache, stufe="transcribe") from exc  # kein ASR-Modell fuer diese Sprache
+        raise ladefehler(exc, sprache, "transcribe") from exc
     ergebnis = modell.transcribe(str(vocals), language=sprache)
 
     # Pass 1 des Vierpass-Modells: das Transkript selbst wird ausgerichtet.
@@ -91,7 +91,7 @@ def transcribe(
             # GPU-Speicher voll ist keine Sprachfrage - der generische
             # Handler in __main__ gibt dafuer den richtigen Rat.
             raise
-        raise LanguageUnsupported(sprache, stufe="transcribe") from exc  # kein Alignment-Modell fuer diese Sprache
+        raise ladefehler(exc, sprache, "transcribe") from exc
     ausgerichtet = backend.align(
         ergebnis.get("segments", []),
         align_modell,

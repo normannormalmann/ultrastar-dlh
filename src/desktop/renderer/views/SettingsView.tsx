@@ -1,6 +1,7 @@
 import type { FC } from "react";
 import { useEffect, useState } from "react";
 import {
+  Bug,
   Check,
   Coffee,
   Download,
@@ -16,6 +17,8 @@ import type {
   EnvironmentStatus,
   UpdateState,
 } from "../../shared/ipcContract.ts";
+import { bugReportUrl } from "../bugReport.ts";
+import { FailureHint } from "../components/FailureHint.tsx";
 import { LibraryRoots } from "../components/LibraryRoots.tsx";
 import { MelodyManiaSection } from "../components/MelodyManiaSection.tsx";
 import { thrownErrorText } from "../errorText.ts";
@@ -167,6 +170,9 @@ export const SettingsView: FC<{
 
   const binariesProgress = useIpcEvent("event:binariesProgress", null);
   const envProgress = useIpcEvent("event:environmentProgress", null);
+  // An install started elsewhere (the create view, or before this view was
+  // opened) is known here only through its progress events.
+  const envBusy = envInstalling || envProgress !== null;
 
   const save = async (): Promise<void> => {
     await window.ultrastar.settingsSave({
@@ -209,10 +215,14 @@ export const SettingsView: FC<{
 
   const anythingMissing =
     binaries !== null &&
-    (binaries.ytDlp === "missing" || binaries.ffmpeg === "missing");
+    (binaries.ytDlp === "missing" ||
+      binaries.ffmpeg === "missing" ||
+      binaries.deno === "missing");
   const anythingManaged =
     binaries !== null &&
-    (binaries.ytDlp === "managed" || binaries.ffmpeg === "managed");
+    (binaries.ytDlp === "managed" ||
+      binaries.ffmpeg === "managed" ||
+      binaries.deno === "managed");
 
   const beispielPfad = `${downloadDir || "…"}\\${
     folderLayout === "artist"
@@ -339,7 +349,8 @@ export const SettingsView: FC<{
         <>
           <p>
             yt-dlp: <strong>{sourceLabel(t, binaries.ytDlp)}</strong> · ffmpeg:{" "}
-            <strong>{sourceLabel(t, binaries.ffmpeg)}</strong>
+            <strong>{sourceLabel(t, binaries.ffmpeg)}</strong> · Deno:{" "}
+            <strong>{sourceLabel(t, binaries.deno)}</strong>
           </p>
           <div className="row" style={{ marginBottom: 8 }}>
             <button
@@ -401,7 +412,10 @@ export const SettingsView: FC<{
             <p className="muted">
               {t.settings.manualBefore}
               <a href="https://github.com/yt-dlp/yt-dlp#installation">yt-dlp</a>{" "}
-              · <a href="https://www.gyan.dev/ffmpeg/builds/">ffmpeg</a>
+              · <a href="https://www.gyan.dev/ffmpeg/builds/">ffmpeg</a> ·{" "}
+              <a href="https://docs.deno.com/runtime/getting_started/installation/">
+                Deno
+              </a>
               {t.settings.manualAfter}
             </p>
           )}
@@ -431,17 +445,22 @@ export const SettingsView: FC<{
             {t.settings.statusLabel} <strong>{envLabel(t, env)}</strong>
           </p>
           {env.state === "broken" && env.fehler && (
-            <p className="muted">{t.settings.lastError(env.fehler.detail)}</p>
+            <>
+              <p className="muted" style={{ overflowWrap: "anywhere" }}>
+                {t.settings.lastError(env.fehler.detail)}
+              </p>
+              <FailureHint detail={env.fehler.detail} />
+            </>
           )}
           <div className="row">
             {env.state !== "ready" && (
               <button
                 className="btn primary"
                 type="button"
-                disabled={envInstalling}
+                disabled={envBusy}
                 onClick={() => void envInstall(false)}
               >
-                {envInstalling ? (
+                {envBusy ? (
                   t.settings.settingUp
                 ) : (
                   <>
@@ -459,14 +478,14 @@ export const SettingsView: FC<{
               <button
                 className="btn"
                 type="button"
-                disabled={envInstalling}
+                disabled={envBusy}
                 onClick={() => void envInstall(true)}
               >
                 <RefreshCw size={14} aria-hidden />
                 {t.settings.reinstall}
               </button>
             )}
-            {envInstalling && (
+            {envBusy && (
               <button
                 className="btn"
                 type="button"
@@ -521,6 +540,9 @@ export const SettingsView: FC<{
       <h3 style={{ marginTop: 28 }}>{t.settings.language}</h3>
       <div className="row">
         <select
+          className="input"
+          style={{ width: 240 }}
+          aria-label={t.settings.language}
           value={sprache}
           onChange={(e) => onSprache(aufloesenSprache(e.target.value))}
         >
@@ -602,6 +624,21 @@ export const SettingsView: FC<{
           </button>
         )}
         {unsaved && <span className="muted">{t.tour.saveFirst}</span>}
+      </div>
+      <div className="row" style={{ marginTop: 8 }}>
+        <a
+          className="btn"
+          href={bugReportUrl({
+            version,
+            userAgent: navigator.userAgent,
+            uiLanguage: t.locale,
+            binaries,
+            env,
+          })}
+        >
+          <Bug size={16} /> {t.settings.reportBug}
+        </a>
+        <span className="muted">{t.settings.reportBugHint}</span>
       </div>
 
       <h3 style={{ marginTop: 28 }}>{t.settings.supportProject}</h3>

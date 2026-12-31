@@ -196,3 +196,28 @@ def test_fehlendes_ffmpeg_wird_verstaendlich_gemeldet(tmp_path, monkeypatch, cap
     ausgabe = capsys.readouterr().out
     assert '"kind":"audio_unreadable"' in ausgabe
     assert "ffmpeg" in ausgabe
+
+
+def test_model_load_failure_is_reported_with_its_cause(tmp_path, monkeypatch, capsys):
+    """A model that cannot be loaded is not an unsupported language."""
+    from ultrastar_pipeline.errors import ModelLoadFailed
+
+    def kein_modell(*_):
+        raise ModelLoadFailed("transcribe", "OSError: DLL load failed while importing _ext")
+
+    vocals = tmp_path / "vocals.wav"
+    vocals.write_bytes(b"vocal")
+    monkeypatch.setattr("ultrastar_pipeline.verarbeitung._erkenne_bpm", lambda _: 120.0)
+    monkeypatch.setattr("ultrastar_pipeline.verarbeitung.audio_fingerprint", lambda _: "hashX")
+    monkeypatch.setattr("ultrastar_pipeline.verarbeitung.separate_stems", lambda *_: (vocals, vocals))
+    monkeypatch.setattr(
+        "ultrastar_pipeline.verarbeitung.transcribe", SimpleNamespace(transcribe=kein_modell)
+    )
+
+    assert verarbeite_auftrag(_auftrag_ohne_bpm(tmp_path)) == 1
+
+    ausgabe = capsys.readouterr().out
+    assert '"kind":"model_load_failed"' in ausgabe
+    assert '"stufe":"transcribe"' in ausgabe
+    assert "DLL load failed while importing _ext" in ausgabe
+    assert "language_unsupported" not in ausgabe

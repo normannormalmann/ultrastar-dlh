@@ -17,6 +17,7 @@ export const en: Katalog = {
     repair: "Repair",
     settings: "Settings",
     usdbLogin: "USDB login",
+    deno: "Deno (the JavaScript runtime yt-dlp needs for YouTube)",
     aiEnv: "AI",
     aiState: {
       ready: "ready",
@@ -73,6 +74,10 @@ export const en: Katalog = {
       rate_limit: {
         label: "Too many requests",
         hint: "YouTube throttled us for a while. Scan again later — a few hours usually suffice.",
+      },
+      js_runtime: {
+        label: "JavaScript runtime missing",
+        hint: "yt-dlp needs Deno for YouTube. Install it under Settings → Tools and run the repair again.",
       },
       auth_error: {
         label: "Access denied",
@@ -218,7 +223,7 @@ export const en: Katalog = {
     colError: "Error",
     retry: "Retry",
     creations: "Creations",
-    createN: (n: number) => `Create ${n} songs`,
+    createN: (n: number) => `Create ${n} ${n === 1 ? "song" : "songs"}`,
     cancelCurrent: "Cancel the running song",
     removeWaiting: "Remove the waiting ones",
     noCreations: "No creations yet. The wizard lives under “Create”.",
@@ -411,6 +416,7 @@ export const en: Katalog = {
     cancel: "Cancel",
     step: {
       uv: "Tool (uv)",
+      vcRuntime: "Visual C++ runtime",
       venv: "Python 3.12",
       gpu: "GPU detection",
       torch: "Torch",
@@ -420,6 +426,9 @@ export const en: Katalog = {
     app: "App",
     appVersion: (v: string) => `UltraStar Desktop v${v}`,
     checkUpdates: "Check for updates",
+    reportBug: "Report a bug",
+    reportBugHint:
+      "Opens a prefilled form on GitHub (account needed). Version and tool status are already filled in.",
     downloadVersion: (v: string) => `Download version ${v}`,
     restartAndInstall: "Restart and install",
     updateDisabled: "Updates are only available in the installed app.",
@@ -431,6 +440,41 @@ export const en: Katalog = {
     updateNotChecked: "Not checked yet.",
     language: "Language",
     supportProject: "Support the project",
+  },
+  libraryFolder: {
+    title: "Where should your songs go?",
+    text: "Everything you download or create ends up in this folder. You can change it later in the settings and add more folders.",
+    folder: "Folder:",
+    pick: "Pick another folder…",
+    confirm: "Use this folder",
+    saving: "Saving…",
+    moveTitle: "Your song folder has to move",
+    moveText:
+      "Your songs lie in the app's install folder. Windows replaces that folder on every update – the songs would be gone. Pick a safe place; the app moves everything there.",
+    from: "Until now:",
+    to: "New:",
+    moveConfirm: "Move the songs",
+    movingNow: "Moving…",
+  },
+  failureHint: {
+    label: "What you can do:",
+    cancelled: "You cancelled this. Just start it again.",
+    vcRuntime:
+      "The Microsoft Visual C++ runtime is missing. Start the setup again and confirm the Windows prompt – or install it yourself from https://aka.ms/vs/17/release/vc_redist.x64.exe and try again.",
+    diskFull:
+      "The disk is full. The AI environment needs about 12 GB – free up space and try again.",
+    gpuMemory:
+      "The graphics memory is not enough. Close programs that use the graphics card (games, videos in the browser) and try again.",
+    dllLoad:
+      "A system library could not be loaded. What usually helps: install Windows updates, update the graphics driver and reinstall the AI environment in the settings.",
+    fileLocked:
+      "A file was locked – often by a virus scanner or a second window of the app. Close other instances and try again.",
+    network:
+      "The connection dropped or the server did not answer. Check internet, VPN, proxy and firewall and try again – what was downloaded already is kept.",
+    gpuDriver:
+      "The graphics card or its driver is not supported this way. Update the NVIDIA driver and reinstall the AI environment.",
+    jsRuntime:
+      "yt-dlp lacks the JavaScript runtime Deno. Settings → Tools → \"Update now\" installs it.",
   },
   support: {
     title: "Enjoying UltraStar DLH?",
@@ -1060,6 +1104,10 @@ export const en: Katalog = {
       duplicate: "This folder is already in the library.",
       lastRoot: "The last library folder cannot be removed.",
       notChosen: "Please pick the folder in the folder dialog.",
+      folderNotEmpty:
+        "The target folder is not empty. Pick an empty or new folder, so that moving overwrites nothing.",
+      folderInsideInstall:
+        "This folder lies in the app's install folder, which every update replaces – please pick another one.",
       melodyManiaMissing: "Melody Mania was not found. Please start the game once.",
       analysisCancelled: "Analysis cancelled.",
       analysisTimeout: "The analysis exceeded the time limit of 30 minutes.",
@@ -1071,6 +1119,8 @@ export const en: Katalog = {
       previewLoadFailed:
         "The preview could not be loaded. Check yt-dlp and whether YouTube is reachable.",
       previewUnsupported: "YouTube did not return a supported preview.",
+      jsRuntimeMissing:
+        "YouTube downloads need the JavaScript runtime Deno, which is missing. Please choose “Install the missing tools automatically” under Settings → Tools, then try again.",
       usdbNoSong: "USDB does not return a song version.",
       usdbLocalChanged:
         "The song was edited in the meantime. Please check for updates again.",
@@ -1183,7 +1233,7 @@ export const en: Katalog = {
       },
       {
         title: "All set?",
-        text: "The dots at the bottom left show whether everything works: the USDB login, the helpers for video and sound (yt-dlp, ffmpeg) and the AI. Green means ready.",
+        text: "The dots at the bottom left show whether everything works: the USDB login, the helpers for video and sound (yt-dlp, ffmpeg, Deno) and the AI. Green means ready.",
       },
     ],
     again: "Take the tour again",
@@ -1217,6 +1267,18 @@ export const en: Katalog = {
             text: "Switch this on and the app applies small, clear corrections by itself. Those can be undone as well.",
           },
         ],
+      },
+      "1.10.1": {
+        points: [
+          "YouTube downloads work again on freshly set-up computers: the app installs the missing runtime (Deno) itself.",
+          "Creating songs and separating tracks no longer need an FFmpeg installed on the side.",
+          "The AI setup checks for the Microsoft Visual C++ runtime and downloads it when needed.",
+          "Error messages name the cause and what you can do.",
+          "Report a bug: Settings → App opens a prefilled form.",
+          "The song folder is chosen at the first start and never lies in the install folder again.",
+          "Melody Mania: the Korg nanoKONTROL Studio works without setup. The app logo is back in the taskbar.",
+        ],
+        tour: [],
       },
     },
   },

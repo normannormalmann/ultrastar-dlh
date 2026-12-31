@@ -125,7 +125,10 @@ import {
   reloadWithProgress,
   state,
   eventState,
+  installDirOfApp,
 } from "./state.ts";
+import { isInsideDir, moveFolderContents } from "./folderChoice.ts";
+import { validateNewRoot } from "../../core/library/libraryRoots.ts";
 import { throttleProgress } from "./progressThrottle.ts";
 import {
   checkForUpdate,
@@ -160,6 +163,13 @@ const useChosenDir = (path: string): string => {
   if (chosen === undefined) throw new CodedError("notChosen");
   chosenDirs.delete(key);
   return chosen;
+};
+/** Refuses a library folder in the install folder: an update replaces it. */
+const outsideInstallDir = (path: string): string => {
+  const installDir = installDirOfApp();
+  if (installDir !== null && isInsideDir(installDir, path))
+    throw new CodedError("folderInsideInstall");
+  return path;
 };
 let previewPending: Promise<string> | null = null;
 
@@ -532,10 +542,14 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       state.forgetEntry(songDir),
     "library:roots": async () => listRoots(state),
     "library:addRoot": async (path: string) => {
-      await addRoot(state, useChosenDir(path));
+      await addRoot(state, outsideInstallDir(useChosenDir(path)));
     },
     "library:setRootPath": async (request: { id: string; path: string }) => {
-      await setRootPath(state, request.id, useChosenDir(request.path));
+      await setRootPath(
+        state,
+        request.id,
+        outsideInstallDir(useChosenDir(request.path)),
+      );
     },
     "library:setDownloadRoot": async (id: string) =>
       setDownloadRoot(state, id),
@@ -580,6 +594,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       // subscribes, so the current state travels with the initial payload.
       update: getUpdateState(),
       startScreen: state.startScreen,
+      folderChoice: state.folderChoice,
     }),
 
     "usdb:search": async (req: SearchRequest) => {
@@ -1032,6 +1047,37 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
       state.shownUiLanguage = typeof language === "string" ? language : null;
     },
     "onboarding:seen": (what: OnboardingStep) => state.onboardingSeen(what),
+    "library:confirmFolder": async (path: string) => {
+      const choice = state.folderChoice;
+      if (!choice) return null;
+      // The suggestion is main's own; anything else must come from the dialog.
+      const target =
+        pathKey(path) === pathKey(choice.suggested)
+          ? choice.suggested
+          : // biome-ignore lint/correctness/useHookAtTopLevel: not a React hook, it only shares the "use" prefix
+            useChosenDir(path);
+      outsideInstallDir(target);
+      // A fresh profile may answer before the start-up seeded its root.
+      await state.normalizeConfig();
+      const from = choice.current ?? state.downloadDir;
+      const root = state.roots.find((r) => pathKey(r.path) === pathKey(from));
+      if (!root) throw new Error("Unknown library folder");
+      const same = pathKey(root.path) === pathKey(target);
+      if (!same) {
+        // Before anything is moved: a refusal afterwards would leave the
+        // songs in a folder the library does not know.
+        const verdict = validateNewRoot(
+          state.roots.filter((r) => r.id !== root.id),
+          target,
+        );
+        if (verdict !== "ok") throw new CodedError(verdict);
+      }
+      if (choice.reason === "insideInstall")
+        await moveFolderContents(from, target);
+      else await mkdir(target, { recursive: true });
+      if (!same) await setRootPath(state, root.id, target);
+      return state.folderChosen();
+    },
     "trash:list": async (request: { rootId: string }) =>
       trash.list(request.rootId),
     // Not before the journal recovery: it may still move files in or out.

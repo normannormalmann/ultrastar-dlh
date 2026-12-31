@@ -39,6 +39,7 @@ export const de = {
     repair: "Reparatur",
     settings: "Einstellungen",
     usdbLogin: "USDB-Login",
+    deno: "Deno (JavaScript-Laufzeit, die yt-dlp für YouTube braucht)",
     aiEnv: "KI",
     aiState: {
       ready: "bereit",
@@ -95,6 +96,10 @@ export const de = {
       rate_limit: {
         label: "Zu viele Anfragen",
         hint: "YouTube hat vorübergehend gebremst. Später erneut scannen — meist reichen ein paar Stunden.",
+      },
+      js_runtime: {
+        label: "JavaScript-Laufzeit fehlt",
+        hint: "yt-dlp braucht Deno für YouTube. Installiere es unter Einstellungen → Tools und starte die Reparatur noch einmal.",
       },
       auth_error: {
         label: "Zugriff verweigert",
@@ -241,7 +246,7 @@ export const de = {
     colError: "Fehler",
     retry: "Erneut",
     creations: "Erstellungen",
-    createN: (n: number) => `${n} Songs erstellen`,
+    createN: (n: number) => `${n} ${n === 1 ? "Song" : "Songs"} erstellen`,
     cancelCurrent: "Laufenden Song abbrechen",
     removeWaiting: "Wartende entfernen",
     noCreations: "Noch keine Erstellungen. Der Assistent liegt unter „Erstellen“.",
@@ -435,6 +440,7 @@ export const de = {
     cancel: "Abbrechen",
     step: {
       uv: "Werkzeug (uv)",
+      vcRuntime: "Visual C++ Runtime",
       venv: "Python 3.12",
       gpu: "GPU-Erkennung",
       torch: "Torch",
@@ -444,6 +450,9 @@ export const de = {
     app: "App",
     appVersion: (v: string) => `UltraStar Desktop v${v}`,
     checkUpdates: "Auf Updates prüfen",
+    reportBug: "Fehler melden",
+    reportBugHint:
+      "Öffnet ein vorausgefülltes Formular auf GitHub (Konto nötig). Version und Tool-Status stehen schon drin.",
     downloadVersion: (v: string) => `Version ${v} herunterladen`,
     restartAndInstall: "Neu starten und installieren",
     updateDisabled: "Updates gibt es nur in der installierten App.",
@@ -455,6 +464,41 @@ export const de = {
     updateNotChecked: "Noch nicht geprüft.",
     language: "Sprache",
     supportProject: "Projekt unterstützen",
+  },
+  libraryFolder: {
+    title: "Wo sollen deine Songs liegen?",
+    text: "Alles, was du herunterlädst oder erstellst, landet in diesem Ordner. Du kannst ihn später in den Einstellungen ändern und weitere Ordner hinzufügen.",
+    folder: "Ordner:",
+    pick: "Anderen Ordner wählen…",
+    confirm: "Diesen Ordner verwenden",
+    saving: "Speichere…",
+    moveTitle: "Dein Songordner muss umziehen",
+    moveText:
+      "Deine Songs liegen im Installationsordner der App. Windows ersetzt diesen Ordner bei jedem Update – die Songs wären dann weg. Wähle einen sicheren Ort; die App verschiebt alles dorthin.",
+    from: "Bisher:",
+    to: "Neu:",
+    moveConfirm: "Songs verschieben",
+    movingNow: "Verschiebe…",
+  },
+  failureHint: {
+    label: "Was du tun kannst:",
+    cancelled: "Du hast den Vorgang abgebrochen. Starte ihn einfach noch einmal.",
+    vcRuntime:
+      "Die Microsoft Visual C++ Runtime fehlt. Starte die Einrichtung noch einmal und bestätige die Windows-Abfrage – oder installiere sie selbst von https://aka.ms/vs/17/release/vc_redist.x64.exe und versuche es dann erneut.",
+    diskFull:
+      "Der Datenträger ist voll. Die KI-Umgebung braucht rund 12 GB – gib Speicherplatz frei und versuche es erneut.",
+    gpuMemory:
+      "Der Grafikspeicher reicht nicht. Schließe Programme, die die Grafikkarte nutzen (Spiele, Videos im Browser), und versuche es erneut.",
+    dllLoad:
+      "Eine Systembibliothek ließ sich nicht laden. Meist hilft: Windows-Updates einspielen, den Grafiktreiber aktualisieren und die KI-Umgebung in den Einstellungen neu installieren.",
+    fileLocked:
+      "Eine Datei war gesperrt – oft durch einen Virenscanner oder ein zweites Fenster der App. Schließe andere Instanzen und versuche es erneut.",
+    network:
+      "Die Verbindung brach ab oder der Server antwortete nicht. Prüfe Internet, VPN, Proxy und Firewall und versuche es erneut – bereits Geladenes bleibt erhalten.",
+    gpuDriver:
+      "Die Grafikkarte oder ihr Treiber wird so nicht unterstützt. Aktualisiere den NVIDIA-Treiber und installiere die KI-Umgebung neu.",
+    jsRuntime:
+      "yt-dlp fehlt die JavaScript-Laufzeit Deno. Einstellungen → Tools → „Jetzt aktualisieren“ installiert sie.",
   },
   support: {
     title: "Gefällt dir UltraStar DLH?",
@@ -1102,6 +1146,10 @@ export const de = {
       duplicate: "Dieser Ordner ist schon in der Bibliothek.",
       lastRoot: "Der letzte Bibliotheksordner lässt sich nicht entfernen.",
       notChosen: "Bitte den Ordner über den Auswahldialog wählen.",
+      folderNotEmpty:
+        "Der Zielordner ist nicht leer. Wähle einen leeren oder neuen Ordner, damit beim Verschieben nichts überschrieben wird.",
+      folderInsideInstall:
+        "Dieser Ordner liegt im Installationsordner der App. Der wird bei jedem Update ersetzt – bitte wähle einen anderen.",
       melodyManiaMissing: "Melody Mania wurde nicht gefunden. Bitte das Spiel einmal starten.",
       analysisCancelled: "Analyse abgebrochen.",
       analysisTimeout:
@@ -1114,6 +1162,8 @@ export const de = {
       previewLoadFailed:
         "Die Vorschau konnte nicht geladen werden. Prüfe yt-dlp und die Erreichbarkeit von YouTube.",
       previewUnsupported: "YouTube lieferte keine unterstützte Vorschau.",
+      jsRuntimeMissing:
+        "Für YouTube-Downloads fehlt die JavaScript-Laufzeit Deno. Bitte unter Einstellungen → Tools „Fehlende Tools automatisch installieren“ wählen und es danach noch einmal versuchen.",
       usdbNoSong: "USDB liefert keine Songfassung.",
       usdbLocalChanged:
         "Der Song wurde zwischenzeitlich bearbeitet. Bitte erneut nach Updates suchen.",
@@ -1227,7 +1277,7 @@ export const de = {
       },
       {
         title: "Alles bereit?",
-        text: "Die Punkte unten links zeigen, ob alles läuft: die Anmeldung bei USDB, die Helfer für Video und Ton (yt-dlp, ffmpeg) und die KI. Grün heißt bereit.",
+        text: "Die Punkte unten links zeigen, ob alles läuft: die Anmeldung bei USDB, die Helfer für Video und Ton (yt-dlp, ffmpeg, Deno) und die KI. Grün heißt bereit.",
       },
     ],
     again: "Tour noch einmal ansehen",
@@ -1261,6 +1311,18 @@ export const de = {
             text: "Schaltest du das ein, übernimmt die App kleine, eindeutige Korrekturen selbst. Auch die lassen sich rückgängig machen.",
           },
         ],
+      },
+      "1.10.1": {
+        points: [
+          "YouTube-Downloads laufen wieder auf frisch eingerichteten Rechnern: die App installiert die fehlende Laufzeit (Deno) selbst.",
+          "Song-Erstellung und Spurtrennung brauchen kein zusätzlich installiertes FFmpeg mehr.",
+          "Die KI-Einrichtung prüft die Microsoft Visual C++ Runtime und lädt sie bei Bedarf nach.",
+          "Fehlermeldungen nennen die Ursache und was du tun kannst.",
+          "Fehler melden: Einstellungen → App öffnet ein vorausgefülltes Formular.",
+          "Der Songordner wird beim ersten Start gewählt und liegt nie mehr im Installationsordner.",
+          "Melody Mania: Korg nanoKONTROL Studio funktioniert ohne Einstellen. Das App-Logo ist zurück in der Taskleiste.",
+        ],
+        tour: [],
       },
     } satisfies Record<WhatsNewVersion, VersionNews>,
   },

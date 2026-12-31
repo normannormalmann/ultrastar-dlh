@@ -1,5 +1,6 @@
 import { Check, X } from "lucide-react";
 import type { FC } from "react";
+import { thrownErrorText } from "../errorText.ts";
 import { useIpcEvent } from "../hooks.ts";
 import { useT } from "../i18n/index.tsx";
 
@@ -17,7 +18,9 @@ export const DownloadBar: FC = () => {
         >
           <span className="name">
             {d.artist} – {d.title}
-            {d.status === "failed" && d.error ? ` — ${d.error}` : ""}
+            {d.status === "failed" && d.error 
+              ? ` — ${thrownErrorText(t, d.error)}`
+              : ""}
           </span>
           {d.status === "downloading" && (
             <>
