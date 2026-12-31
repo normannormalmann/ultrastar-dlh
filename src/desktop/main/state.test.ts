@@ -277,6 +277,60 @@ test("archive import and genre runs are refused while a library load runs", asyn
   expect(state.libraryLoading).toBe(false);
 });
 
+test("writing a song's entry again keeps its USDB quality fields", async () => {
+  const at = "2026-12-31T12:00:00.000Z";
+  await state.upsertDownloaded({
+    ...fresh(),
+    rating: 4.5,
+    views: 77,
+    goldenNotes: true,
+    songcheck: true,
+    usdbQualityAt: at,
+  });
+  // What an applied USDB update or a repair writes: no quality fields.
+  await state.upsertDownloaded({ ...fresh(), title: "Bohemian Rhapsody" });
+  const quality = {
+    rating: 4.5,
+    views: 77,
+    goldenNotes: true,
+    songcheck: true,
+    usdbQualityAt: at,
+  };
+  expect((await readEntries())[0]).toMatchObject({
+    title: "Bohemian Rhapsody",
+    ...quality,
+  });
+  expect(state.downloaded[0]).toMatchObject(quality);
+  // The read-modify-write fallback keeps them as well.
+  await state.withDirectWriter(() => state.upsertDownloaded(fresh()));
+  expect((await readEntries())[0]).toMatchObject({ title: "Bohemian", ...quality });
+  // Another USDB song in the same folder starts without them.
+  await state.upsertDownloaded({ ...fresh(), apiId: 4 });
+  expect((await readEntries())[0]?.rating).toBeUndefined();
+});
+
+test("the USDB quality refresh needs a login and no running library load", async () => {
+  const cookie = state.cookie;
+  try {
+    state.cookie = "";
+    await expect(handlers["usdbQuality:refresh"]()).rejects.toMatchObject({
+      code: "usdbLoginRequired",
+    });
+    state.cookie = "PHPSESSID=test";
+    await firstStart();
+    const gated = gatedFs();
+    const loading = reloadDownloadedEntries(undefined, { migrateFs: gated.fs });
+    await gated.reached;
+    await expect(handlers["usdbQuality:refresh"]()).rejects.toMatchObject({
+      code: "usdbQualityBusy",
+    });
+    gated.open();
+    await loading;
+  } finally {
+    state.cookie = cookie;
+  }
+});
+
 test("forgetEntry leaves a folder's only entry alone", async () => {
   const dir = join(root, "Abba_-_Tiger");
   const path = await dataFile("downloaded.json");

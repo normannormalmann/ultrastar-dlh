@@ -15,6 +15,12 @@ export type Song = {
   rating?: number; // 0–5, halbe Sterne
   views?: number;
   /**
+   * Checked by the USDB team. USDB's list has no column for it, so it is
+   * only known (and then true) for rows of a search with the songcheck
+   * filter on; absent means unknown, not "no".
+   */
+  songcheck?: true;
+  /**
    * Desktop queue only: download again although the library has the song.
    * The download claims a free "(n)" folder; nothing is overwritten.
    */
@@ -23,6 +29,8 @@ export type Song = {
 
 export type Page = {
   totalPages: number;
+  /** USDB's own count of the search's results; absent when it names none. */
+  totalSongs?: number;
   songs: Song[];
 };
 
@@ -138,10 +146,11 @@ export const parseSongFromTable = (html: string | undefined): Song | null => {
  * @returns Page object with totalPages and songs fields
  */
 export const parseSongsFromSearch = (html: string): Page => {
-  const totalPages = Number.parseInt(
-    html.match(/<br>There are\s+\d+\s+results? on\s+(\d+)\s+page/)?.[1] ?? "0",
-    10,
+  const counts = html.match(
+    /<br>There are\s+(\d+)\s+results? on\s+(\d+)\s+page/,
   );
+  const totalPages = Number.parseInt(counts?.[2] ?? "0", 10);
+  const totalSongs = counts ? Number.parseInt(counts[1] ?? "", 10) : Number.NaN;
 
   const songsHtml = [
     ...html.matchAll(/<tr class="list_tr[12].*?>\s*([\s\S]*?)\s*<\/tr>/gm),
@@ -157,9 +166,20 @@ export const parseSongsFromSearch = (html: string): Page => {
 
   return {
     totalPages,
+    ...(Number.isNaN(totalSongs) ? {} : { totalSongs }),
     songs,
   };
 };
+
+/**
+ * Where the search's filter and its rows meet: every row of a search with
+ * the songcheck filter on is a songchecked song. Any other search says
+ * nothing about it, so its rows stay unmarked.
+ */
+export const markSongcheck = (page: Page, params: SearchParams): Page =>
+  params.songcheck === true
+    ? { ...page, songs: page.songs.map((s) => ({ ...s, songcheck: true })) }
+    : page;
 
 const clampLimit = (limit: number | undefined): number => {
   if (limit == null || Number.isNaN(limit)) return 100;
@@ -233,5 +253,5 @@ export const searchSongs = (
         e instanceof Error ? e : new Error("Failed to read response body"),
     });
 
-    return parseSongsFromSearch(html);
+    return markSongcheck(parseSongsFromSearch(html), params);
   });

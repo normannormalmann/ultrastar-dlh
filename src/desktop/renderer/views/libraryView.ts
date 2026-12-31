@@ -6,7 +6,13 @@
 import type { ResolvedEntry } from "../../../core/library/migrateEntries.ts";
 import type { EventPayloads, UltrastarApi } from "../../shared/ipcContract.ts";
 
-export type SortKey = "newest" | "artist" | "title" | "year";
+export type SortKey =
+  | "newest"
+  | "artist"
+  | "title"
+  | "year"
+  | "rating"
+  | "views";
 
 export type LibraryQuery = {
   text: string;
@@ -16,6 +22,14 @@ export type LibraryQuery = {
   yearFrom: string;
   yearTo: string;
   sortBy: SortKey;
+  /**
+   * USDB quality filters. Each needs the data it asks for: an entry that
+   * has none is hidden while (and only while) such a filter is on.
+   */
+  songcheckOnly?: boolean;
+  goldenOnly?: boolean;
+  /** Least USDB rating in stars; 0 or absent for no bound. */
+  minRating?: number;
   /** Facet label of entries without a language or genre. */
   unknownLabel: string;
 };
@@ -80,6 +94,10 @@ const comparators = (
   title: (a, b) => collator.compare(a.title, b.title),
   year: (a, b) =>
     (a.year ?? Number.MAX_SAFE_INTEGER) - (b.year ?? Number.MAX_SAFE_INTEGER),
+  // Highest first, entries without the value last; equal ratings by views.
+  rating: (a, b) =>
+    (b.rating ?? -1) - (a.rating ?? -1) || (b.views ?? -1) - (a.views ?? -1),
+  views: (a, b) => (b.views ?? -1) - (a.views ?? -1),
 });
 
 /**
@@ -94,6 +112,7 @@ export const buildLibraryView = (
   const text = q.text.trim().toLowerCase();
   const from = q.yearFrom ? Number.parseInt(q.yearFrom, 10) : null;
   const to = q.yearTo ? Number.parseInt(q.yearTo, 10) : null;
+  const minRating = q.minRating ?? 0;
   const unknown = [q.unknownLabel];
   const rows: ResolvedEntry[] = [];
   const languageCounts = new Map<string, number>();
@@ -104,6 +123,9 @@ export const buildLibraryView = (
     if (text && !item.searchText.includes(text)) continue;
     if (from !== null && (year === undefined || year < from)) continue;
     if (to !== null && (year === undefined || year > to)) continue;
+    if (q.songcheckOnly && item.entry.songcheck !== true) continue;
+    if (q.goldenOnly && item.entry.goldenNotes !== true) continue;
+    if (minRating > 0 && (item.entry.rating ?? 0) < minRating) continue;
     const languages = item.languages.length > 0 ? item.languages : unknown;
     const genres = item.genres.length > 0 ? item.genres : unknown;
     const languageOk = !q.language || languages.includes(q.language);

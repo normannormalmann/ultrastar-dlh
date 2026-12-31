@@ -9,6 +9,8 @@ export const APP_ERROR_CODES = [
   "repairBusy",
   "genreEnrichRunning",
   "genreEnrichBusy",
+  "usdbQualityRunning",
+  "usdbQualityBusy",
   "lastfmKeyMissing",
   "envSetupRunning",
   "aiEnvMissing",

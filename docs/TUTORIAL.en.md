@@ -145,6 +145,8 @@ Below the downloads is the **Creations** section for songs you build yourself �
 - The list loads more as you scroll ("showing X of Y").
 - **"Edit"** on each row opens the song in the [correction editor](#10-fixing-notes-the-correction-editor), **"Folder"** opens it in Explorer.
 - **"Refresh"** reconciles the list with what is actually on disk (e.g. after deleting something by hand).
+- **USDB quality data:** the **USDB** column shows the USDB rating (★ 4.5; the views are in the tooltip), a check badge for songs with a **songcheck** (checked by the USDB team) and a sparkle icon for **golden notes**. You can also sort by **Best rating** and **Most views**, and filter with **★ 3 / 4 / 4.5 and up**, **Songcheck only** and **Golden notes only**. Songs without data stay visible as long as none of these filters is on.
+- **"Refresh USDB quality data"** fetches these values for the whole library: the app pages through the USDB lists (100 songs per request, at most one request per second — a few minutes for a large library) instead of asking for every song. You need to be logged in to USDB; downloads cannot be started meanwhile. You can cancel at any time: what was read up to then stays saved, and no song is wrongly marked as "not checked". New downloads bring rating, views and golden notes along from the search.
 
 ## 7. Filling in genres automatically
 

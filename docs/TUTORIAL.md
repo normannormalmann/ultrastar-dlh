@@ -145,6 +145,8 @@ Unter den Downloads steht der Bereich **Erstellungen** für selbst gebaute Songs
 - Die Liste lädt beim Scrollen automatisch nach („X von Y angezeigt").
 - **„Bearbeiten"** an jeder Zeile öffnet den Song im [Korrektur-Editor](#10-noten-korrigieren-der-korrektur-editor), **„Ordner"** öffnet ihn im Explorer.
 - **„Aktualisieren"** gleicht die Liste mit dem tatsächlichen Plattenbestand ab (z.B. nach manuellem Löschen).
+- **USDB-Qualitätsdaten:** Die Spalte **USDB** zeigt die USDB-Bewertung (★ 4,5; die Aufrufe stehen im Tooltip), ein Häkchen-Symbol für Songs mit **Songcheck** (vom USDB-Team geprüft) und ein Funkel-Symbol für **Golden Notes**. Sortieren kannst du zusätzlich nach **Beste Bewertung** und **Meiste Aufrufe**, filtern mit **Bewertung ab ★ 3 / 4 / 4,5**, **Nur Songcheck** und **Nur Golden Notes**. Songs ohne Daten bleiben sichtbar, solange keiner dieser Filter aktiv ist.
+- **„USDB-Qualitätsdaten aktualisieren"** holt diese Angaben für die ganze Bibliothek nach: Die App liest dazu die USDB-Listen seitenweise (100 Songs pro Anfrage, höchstens eine Anfrage pro Sekunde — bei einer großen Bibliothek einige Minuten) und fragt nicht jeden Song einzeln ab. Du musst bei USDB angemeldet sein; Downloads lassen sich währenddessen nicht starten. Abbrechen ist jederzeit möglich: Was bis dahin gelesen wurde, bleibt gespeichert, und kein Song wird fälschlich als „nicht geprüft" markiert. Neue Downloads bringen Bewertung, Aufrufe und Golden Notes gleich aus der Suche mit.
 
 ## 7. Genres automatisch nachtragen
 

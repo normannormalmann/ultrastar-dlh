@@ -40,11 +40,16 @@ import type {
   EventChannel,
   OnboardingStep,
   SearchRequest,
+  UsdbQualityResult,
   UsdbUpdatesStartRequest,
 } from "../shared/ipcContract.ts";
 import { scanAndRepairVideos } from "../../core/download/repairSongs.ts";
 import { importArchive } from "../../core/download/importArchive.ts";
 import { enrichGenres } from "../../core/download/enrichGenres.ts";
+import {
+  collectUsdbQuality,
+  storeUsdbQuality,
+} from "../../core/library/usdbQuality.ts";
 import { deezerProvider } from "../../core/api/genres/deezer.ts";
 import { makeLastfmProvider } from "../../core/api/genres/lastfm.ts";
 import { musicbrainzProvider } from "../../core/api/genres/musicbrainz.ts";
@@ -137,7 +142,12 @@ import {
   installUpdate,
 } from "./updater.ts";
 import type { EditorSaveRequest, Song } from "../shared/ipcContract.ts";
-import { CodedError } from "../shared/appErrors.ts";
+import {
+  type AppErrorCode,
+  CodedError,
+  errorCodeOf,
+  errorDetailOf,
+} from "../shared/appErrors.ts";
 import {
   fixOverlapsInLibrary,
   isEditorOpen,
@@ -177,6 +187,9 @@ let repairRunning = false;
 let archiveImportRunning = false;
 let genreEnrichRunning = false;
 let genreEnrichCancel = false;
+/** The USDB quality refresh (usdbQuality:refresh) reads USDB's lists. */
+let usdbQualityRunning = false;
+let usdbQualityCancel = false;
 
 /**
  * All invoke handlers. The type forces EXACTLY the channels from the
@@ -352,15 +365,25 @@ const work = createWorkExclusion({
   repairBusy: () => repairRunning,
 });
 
+/**
+ * What keeps downloads and the video repair from starting: the USDB run,
+ * or the quality refresh, whose list requests share the USDB clock that
+ * downloads do not use.
+ */
+const downloadBlocker = (): AppErrorCode | null =>
+  work.blockerForDownloads() ??
+  (usdbQualityRunning ? "usdbQualityRunning" : null);
+
 // Re-checked when a download is marked active (downloadSongItem).
-setDownloadGuard(() => work.blockerForDownloads());
+setDownloadGuard(downloadBlocker);
 
 /**
- * Refuses a download or the video repair while the USDB run or a batch is
- * busy: the error goes to the renderer, the caller returns.
+ * Refuses a download or the video repair while the USDB run, a batch or
+ * the quality refresh is busy: the error goes to the renderer, the caller
+ * returns.
  */
 const refusedForUsdb = (context: string): boolean => {
-  const code = work.blockerForDownloads();
+  const code = downloadBlocker();
   if (!code) return false;
   broadcast("event:error", { context, code, message: code });
   return true;
@@ -712,6 +735,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
         state.activeDownloads.length > 0 ||
         repairRunning ||
         genreEnrichRunning ||
+        usdbQualityRunning ||
         state.libraryLoading
       ) {
         throw new CodedError("archiveImportBusy");
@@ -950,6 +974,7 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
         state.activeDownloads.length > 0 ||
         repairRunning ||
         archiveImportRunning ||
+        usdbQualityRunning ||
         state.libraryLoading
       ) {
         throw new CodedError("genreEnrichBusy");
@@ -991,6 +1016,86 @@ export const handlers: Record<InvokeChannel, (payload?: any) => Promise<any>> =
 
     "genres:cancel": async () => {
       genreEnrichCancel = true;
+    },
+
+    "usdbQuality:refresh": async (): Promise<UsdbQualityResult> => {
+      if (usdbQualityRunning) throw new CodedError("usdbQualityRunning");
+      const cookie = state.cookie;
+      if (!cookie) throw new CodedError("usdbLoginRequired");
+      // Downloads and the video repair ask USDB outside the request clock.
+      const other = work.blockerForUsdb();
+      if (other) throw new CodedError(other);
+      if (usdbUpdates().isBusy()) throw new CodedError("usdbUpdatesRunning");
+      if (
+        state.activeDownloads.length > 0 ||
+        archiveImportRunning ||
+        genreEnrichRunning ||
+        state.libraryLoading
+      ) {
+        throw new CodedError("usdbQualityBusy");
+      }
+
+      usdbQualityRunning = true;
+      usdbQualityCancel = false;
+      try {
+        // Every list page goes out on the USDB clock of the update run. A
+        // pause USDB asks for rejects with "usdbPause" and the minutes left;
+        // the read waits them out and asks for the same page again.
+        const data = await Effect.runPromise(
+          collectUsdbQuality(
+            (params) =>
+              Effect.tryPromise({
+                try: () =>
+                  usdbUpdates().request(() =>
+                    Effect.runPromise(searchSongs(params, cookie)),
+                  ),
+                catch: (e) => (e instanceof Error ? e : new Error(String(e))),
+              }),
+            {
+              onProgress: (p) => broadcast("event:usdbQualityProgress", p),
+              shouldCancel: () => usdbQualityCancel,
+              pauseMsOf: (error) => {
+                if (errorCodeOf(error) !== "usdbPause") return null;
+                const minutes = Number(errorDetailOf(error));
+                return (Number.isFinite(minutes) && minutes > 0 ? minutes : 1) * 60_000;
+              },
+            },
+          ),
+        );
+        broadcast("event:usdbQualityProgress", {
+          phase: "saving",
+          done: data.pages,
+          total: data.pages,
+        });
+        // Whatever was read is stored, also after a cancel or a failure:
+        // storeUsdbQuality never concludes "not songchecked" from a
+        // songcheck list that was not read whole.
+        const updated = await state.withDirectWriter(async () => {
+          const count = await Effect.runPromise(
+            storeUsdbQuality(data, new Date().toISOString()),
+          );
+          if (count > 0) await reloadDownloadedEntries();
+          return count;
+        });
+        // A first page without rows: USDB did not take the session.
+        if (data.stopped === "empty") throw new CodedError("usdbLoginRequired");
+        if (data.stopped === "failed")
+          throw data.error ?? new CodedError("usdbRequestsFailing");
+        return {
+          updated,
+          pages: data.pages,
+          songcheckComplete: data.songcheckComplete,
+          ratingsComplete: data.ratingsComplete,
+          cancelled: data.stopped === "cancelled",
+        };
+      } finally {
+        usdbQualityRunning = false;
+        broadcast("event:usdbQualityProgress", null);
+      }
+    },
+
+    "usdbQuality:cancel": async () => {
+      usdbQualityCancel = true;
     },
 
     "update:check": async () => checkForUpdate(),

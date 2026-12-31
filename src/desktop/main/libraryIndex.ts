@@ -2,7 +2,10 @@ import type { Song } from "../../core/api/usdb/search.ts";
 import { sanitizeForPath } from "../../core/download/naming.ts";
 import { pathKey } from "../../core/library/inspect.ts";
 import type { ResolvedEntry } from "../../core/library/migrateEntries.ts";
-import type { DownloadedEntry } from "../../core/storage/downloaded.ts";
+import {
+  type DownloadedEntry,
+  keepUsdbQuality,
+} from "../../core/storage/downloaded.ts";
 
 const bump = <K>(counts: Map<K, number>, key: K, delta: number): void => {
   const next = (counts.get(key) ?? 0) + delta;
@@ -76,9 +79,13 @@ export const fillFromDropped = <E extends DownloadedEntry>(
       filled.relDir = donor.relDir;
     }
   }
-  return Object.keys(filled).length > 0
-    ? ({ ...kept, ...filled } as E)
-    : kept;
+  const merged =
+    Object.keys(filled).length > 0 ? ({ ...kept, ...filled } as E) : kept;
+  // USDB quality belongs to one USDB song: only a donor with the same id gives.
+  return donors.reduce<E>(
+    (entry, donor) => keepUsdbQuality(entry, donor),
+    merged,
+  );
 };
 
 /**
