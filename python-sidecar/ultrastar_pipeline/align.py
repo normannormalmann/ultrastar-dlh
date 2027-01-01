@@ -553,12 +553,22 @@ def align(
     if modellwahl.ALIGNER == globalAlign.NAME:
         # No anchors, no windows: the whole text in one pass over the song.
         wortteile = [_ctc_tokens(w, language) for w in flach]
-        gemessen_global = _ohne_zeichen_bei_zahlwoertern(
-            globalAlign.richte_global_aus(wortteile, modell, metadaten, audio, device),
-            flach,
-            wortteile,
-        )
-        zeiten_global = interpoliere(gemessen_global, flach, language, audio_dauer)
+        try:
+            gemessen_global = _ohne_zeichen_bei_zahlwoertern(
+                globalAlign.richte_global_aus(wortteile, modell, metadaten, audio, device),
+                flach,
+                wortteile,
+            )
+            zeiten_global = interpoliere(gemessen_global, flach, language, audio_dauer)
+        except ValueError as exc:
+            # The text does not fit this audio in one pass (more text than
+            # the audio has time for, audio too short). The alignment in
+            # windows between the anchors can still place what was heard.
+            zeiten_global = None
+            neue_warnungen.append(
+                f"Ausrichtung am ganzen Lied nicht moeglich ({exc}); "
+                "abschnittsweise ausgerichtet, Timing pruefen."
+            )
     else:
         zeiten_global = None
     geprueft = select_anchors(anker, [silbengewicht(w, language) for w in flach], audio_dauer)

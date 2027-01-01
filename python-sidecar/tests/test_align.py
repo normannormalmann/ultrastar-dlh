@@ -20,6 +20,13 @@ from ultrastar_pipeline.errors import ModelLoadFailed
 from ultrastar_pipeline.notes import AlignedWord
 
 
+@pytest.fixture(autouse=True)
+def _anker_aligner(monkeypatch):
+    """Most tests here are about the alignment in windows between anchors,
+    which is no longer the default; a test of the global aligner sets it."""
+    monkeypatch.setattr(modellwahl, "ALIGNER", "wav2vec2")
+
+
 def w(text, i=0):
     """AlignedWord mit Platzhalter-Zeiten; line_index absichtlich falsch (99),
     damit ein Test wirklich prueft, dass zeilen_zuordnen ihn ueberschreibt."""
@@ -627,6 +634,19 @@ def test_character_times_reach_the_words_and_survive_the_cache(tmp_path, monkeyp
     zweite = align(Path("egal.wav"), ["Hallo du"], "de", tmp_path, "hashZ", "cpu", [], [None, None])
     assert len(aufrufe) == 1  # the second call was a cache hit
     assert zweite == erste
+
+
+def test_a_text_the_global_aligner_cannot_place_falls_back_to_the_windows(tmp_path, monkeypatch):
+    _globaler_aufbau(monkeypatch, [])
+
+    def zu_viel_text(*_):
+        raise ValueError("Liedtext ist laenger, als das Audio Zeit dafuer hat")
+
+    monkeypatch.setattr(align_modul.globalAlign, "richte_global_aus", zu_viel_text)
+    warnungen: list[str] = []
+    woerter = align(Path("egal.wav"), ["Hallo du"], "de", tmp_path, "hashF", "cpu", warnungen, [None, None])
+    assert [w.text for w in woerter] == ["Hallo", "du"]
+    assert any("abschnittsweise ausgerichtet" in w for w in warnungen)
 
 
 def test_a_spelled_out_number_has_no_character_times(tmp_path, monkeypatch):

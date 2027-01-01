@@ -230,7 +230,7 @@ def test_model_load_failure_is_reported_with_its_cause(tmp_path, monkeypatch, ca
 SCHALTER = [
     ("silben", "SILBEN", "gleich", "ctc"),
     ("pitch_rueckfall", "PITCH_RUECKFALL", "0", "1"),
-    ("notenende", "NOTENENDE", "wort", "stimme"),
+    ("notenende", "NOTENENDE", "stimme", "wort"),
     ("onset", "ONSET", "fest", "stimme"),
     ("align_modell", "ALIGN_MODELL", "", "ein/modell"),
     ("melisma", "MELISMA", "0", "1"),

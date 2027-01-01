@@ -59,10 +59,10 @@ def schalter(monkeypatch, **werte):
 # --- defaults ---------------------------------------------------------------
 
 
-def test_every_lever_is_off_by_default():
+def test_only_the_note_end_lever_is_on_by_default():
     assert modellwahl.SILBEN == "gleich"
     assert modellwahl.PITCH_RUECKFALL == "0"
-    assert modellwahl.NOTENENDE == "wort"
+    assert modellwahl.NOTENENDE == "stimme"
     assert modellwahl.ONSET == "fest"
     assert modellwahl.ALIGN_MODELL == ""
     assert modellwahl.MELISMA == "0"
@@ -106,7 +106,10 @@ def _build_notes_vor_den_schaltern(words, pitch, bpm, language):
     return noten, gap_ms
 
 
-def test_the_default_reproduces_the_builder_from_before_the_levers():
+def test_all_levers_off_reproduce_the_builder_from_before_the_levers(monkeypatch):
+    # USC_NOTENENDE is on by default now; with it off as well, nothing of
+    # the levers may show.
+    schalter(monkeypatch, NOTENENDE="wort")
     zufall = random.Random(7)
     texte = ["Hallo", "Welt", "Banane", "ich", "Melodie", "don't", "Straße", "20", "Lied"]
     words, t = [], 0.37
@@ -317,6 +320,7 @@ def test_an_estimated_note_stays_flagged(monkeypatch):
 
 def test_a_note_ends_where_the_voice_stops(monkeypatch):
     pitch = spur((1.0, 1.4, 60))            # last voiced frame at 1.39
+    schalter(monkeypatch, NOTENENDE="wort")
     ohne, *_ = build_notes([w("ah", 1.0, 2.0)], pitch, BPM, "de")
     schalter(monkeypatch, NOTENENDE="stimme")
     mit, *_ = build_notes([w("ah", 1.0, 2.0)], pitch, BPM, "de")
@@ -361,6 +365,7 @@ def test_cutting_never_extends_a_note_and_never_moves_an_onset(monkeypatch):
         words.append(w(zufall.choice(["Hallo", "ich", "Banane"]), t, t + dauer))
         t += dauer + zufall.choice([0.0, 0.05, 0.4])
     pitch = [PitchPoint(i * 0.016, 60.0, zufall.random() < 0.5, 0.9, "x") for i in range(int(t / 0.016) + 5)]
+    schalter(monkeypatch, NOTENENDE="wort")
     ohne, umbrueche, gap, zuordnung = build_notes(words, pitch, BPM, "de")
     schalter(monkeypatch, NOTENENDE="stimme")
     mit, umbrueche_mit, gap_mit, zuordnung_mit = build_notes(words, pitch, BPM, "de")

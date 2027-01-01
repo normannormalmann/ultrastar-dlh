@@ -19,7 +19,11 @@ import os
 
 SEPARATOR = os.environ.get("USC_SEPARATOR", "htdemucs")
 ASR = os.environ.get("USC_ASR", "large-v2")
-ALIGNER = os.environ.get("USC_ALIGNER", "wav2vec2")
+# "wav2vec2-global": one forced alignment over the whole vocal stem. Default
+# since January 2027: on 137 held-out songs with a USDB songcheck it put 63 %
+# of the notes within 100 ms of the reference instead of 49 % ("wav2vec2",
+# the alignment in windows between the anchors of the transcription).
+ALIGNER = os.environ.get("USC_ALIGNER", "wav2vec2-global")
 PITCH = os.environ.get("USC_PITCH", "swift-f0")
 
 # How far all notes are moved ahead of the measured onsets, in ms. The
@@ -29,9 +33,9 @@ PITCH = os.environ.get("USC_PITCH", "swift-f0")
 # without a new measurement. 0 keeps today's behaviour; an arm sets it.
 ONSET_KORREKTUR_MS = int(os.environ.get("USC_ONSET_KORREKTUR_MS", "0"))
 
-# Recognition levers. Each default is the behaviour before the lever existed:
-# with none of them set the output is byte for byte what it was. All of them
-# are reported in meta.stageVersions; the ones that change the result of a
+# Recognition levers. Each default is the behaviour before the lever existed,
+# except USC_NOTENENDE, which the measurement of January 2027 turned on. All
+# of them are reported in meta.stageVersions; the ones that change the result of a
 # cached stage are part of that stage's cache key, but only when they are
 # set, so that existing cache entries stay valid for the default.
 #
@@ -53,8 +57,11 @@ PITCH_RUECKFALL = os.environ.get("USC_PITCH_RUECKFALL", "0")
 AN_AUS_WERTE = ("0", "1")
 
 # Where a note ends. "wort": where the aligner ends the syllable. "stimme":
-# cut back to where the voice stops, if that is clearly earlier.
-NOTENENDE = os.environ.get("USC_NOTENENDE", "wort")
+# cut back to where the voice stops, if that is clearly earlier. Default
+# since January 2027: more of each note is singable (+4 points on the
+# development songs, +3 together with the global aligner on the held-out
+# ones) and the note ends are closer to the reference.
+NOTENENDE = os.environ.get("USC_NOTENENDE", "stimme")
 NOTENENDE_WERTE = ("wort", "stimme")
 
 # Where a word after a pause begins. "fest": where the aligner puts it.
