@@ -1,10 +1,26 @@
 // src/core/create/evaluate.ts
 import { beatToMs } from "./format.ts";
 
+/** Note type as the file writes it: normal, golden, freestyle, rap. */
+export type NoteKind = ":" | "*" | "F" | "R";
+
+export type ReferenceSyllable = {
+  syllable: string;
+  onsetMs: number;
+  pitch: number;
+  /**
+   * End of the note (onset plus length) and its type. parseReferenceTxt
+   * always sets both; they are optional so that callers who build a song by
+   * hand for the timing comparison need not invent them.
+   */
+  endMs?: number;
+  kind?: NoteKind;
+};
+
 export type ReferenceSong = {
   bpm: number;
   gap: number;
-  syllables: { syllable: string; onsetMs: number; pitch: number }[];
+  syllables: ReferenceSyllable[];
 };
 
 export type Metrics = {
@@ -74,7 +90,7 @@ const zahlAusHeader = (txt: string, name: string, standard: number): number => {
 export const parseReferenceTxt = (txt: string): ReferenceSong => {
   const bpm = zahlAusHeader(txt, "BPM", 0);
   const gap = zahlAusHeader(txt, "GAP", 0);
-  const syllables: { syllable: string; onsetMs: number; pitch: number }[] = [];
+  const syllables: ReferenceSyllable[] = [];
 
   let duett = false;
   for (const roh of txt.split("\n")) {
@@ -84,12 +100,15 @@ export const parseReferenceTxt = (txt: string): ReferenceSong => {
     // Woerter einer Zeile zu einer Silbe verschmelzen.
     const zeile = roh.replace(/\r$/, "");
     if (/^P\s*\d/.test(zeile)) duett = true;
-    const m = /^[:*FR]\s+(-?\d+)\s+(\d+)\s+(-?\d+)\s?(.*)$/.exec(zeile);
-    if (!m?.[1]) continue;
+    const m = /^([:*FR])\s+(-?\d+)\s+(\d+)\s+(-?\d+)\s?(.*)$/.exec(zeile);
+    if (!m?.[2]) continue;
+    const beat = Number.parseInt(m[2], 10);
     syllables.push({
-      syllable: m[4] ?? "",
-      onsetMs: beatToMs(Number.parseInt(m[1], 10), bpm, gap),
-      pitch: Number.parseInt(m[3] ?? "0", 10),
+      syllable: m[5] ?? "",
+      onsetMs: beatToMs(beat, bpm, gap),
+      pitch: Number.parseInt(m[4] ?? "0", 10),
+      endMs: beatToMs(beat + Number.parseInt(m[3] ?? "0", 10), bpm, gap),
+      kind: m[1] as NoteKind,
     });
   }
   // Duett: die Stimmen stehen als Bloecke in der Datei (P1, dann P2), singen

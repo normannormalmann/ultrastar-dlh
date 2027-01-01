@@ -14,7 +14,7 @@ import unicodedata
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from . import modelle, modellwahl, separate
+from . import globalAlign, modelle, modellwahl, separate
 from .anchors import GemessenesWort, QUELLE_INTERPOLIERT, QUELLE_REALIGN, normalisiere
 from .alignmentTiming import select_anchors, validate_window
 from .cache import atomic_write_bytes, stage_path
@@ -46,6 +46,8 @@ class WortZeit:
     ende: float
     score: float
     quelle: str
+    # Character start times of the measurement (GemessenesWort.zeichen).
+    zeichen: tuple[float, ...] | None = None
 
 
 _VOKALGRUPPE = re.compile(r"[aeiouy]+")
@@ -87,7 +89,7 @@ def interpoliere(
     for i in range(n):
         a = anker[i]
         if a is not None:
-            zeiten[i] = WortZeit(woerter[i], a.start, a.ende, a.score, a.quelle)
+            zeiten[i] = WortZeit(woerter[i], a.start, a.ende, a.score, a.quelle, a.zeichen)
 
     i = 0
     while i < n:
@@ -428,6 +430,48 @@ def richte_fenster_aus(
     return befoerdert
 
 
+def _schalter_parameter() -> dict[str, str]:
+    """Cache key entries of the levers that change what this stage returns.
+    Present only when a lever is set: the key of a default run stays what it
+    was, so the entries written before the levers existed are still found.
+
+    USC_SILBEN=ctc adds the character times of the global aligner to the
+    words. A default entry does not have them, and reading one would turn
+    every word into the equal-split fallback without a sign of it. The lever
+    is therefore part of the key (for that aligner only: the anchor aligner
+    measures no characters, its result does not depend on it)."""
+    parameter: dict[str, str] = {}
+    if modellwahl.SILBEN == "ctc" and modellwahl.ALIGNER == globalAlign.NAME:
+        parameter["silben"] = "ctc"
+    if modellwahl.ALIGN_MODELL:
+        parameter["align_modell"] = modellwahl.ALIGN_MODELL
+    return parameter
+
+
+def _wort_fuer_cache(wort: AlignedWord) -> dict:
+    """The cached form of a word. Character times are written only where
+    there are some: every other entry keeps the exact shape it had before
+    the field existed, which a sidecar from before it can still read."""
+    felder = dict(wort.__dict__)
+    if felder["zeichen_zeiten"] is None:
+        del felder["zeichen_zeiten"]
+    return felder
+
+
+def _ohne_zeichen_bei_zahlwoertern(
+    gemessen: list[GemessenesWort | None],
+    woerter: list[str],
+    wortteile: list[list[str]],
+) -> list[GemessenesWort | None]:
+    """A number that was spelled out for the aligner ("20" as "twenty") has
+    the characters of the spoken words, not of the text: they say nothing
+    about where a syllable of the written word begins."""
+    return [
+        g if g is None or teile == [wort] else replace(g, zeichen=None)
+        for g, wort, teile in zip(gemessen, woerter, wortteile, strict=True)
+    ]
+
+
 def align(
     vocals: Path,
     lines: list[str],
@@ -474,6 +518,7 @@ def align(
             "aligner": modellwahl.ALIGNER,
             "separate_stage_version": separate.STAGE_VERSION,
             "separate_model": separate.MODELL,
+            **_schalter_parameter(),
         },
         STAGE_VERSION,
         ".json",
@@ -505,18 +550,39 @@ def align(
     audio_dauer = float(len(audio)) / 16000.0
 
     neue_warnungen: list[str] = []
+    if modellwahl.ALIGNER == globalAlign.NAME:
+        # No anchors, no windows: the whole text in one pass over the song.
+        wortteile = [_ctc_tokens(w, language) for w in flach]
+        try:
+            gemessen_global = _ohne_zeichen_bei_zahlwoertern(
+                globalAlign.richte_global_aus(wortteile, modell, metadaten, audio, device),
+                flach,
+                wortteile,
+            )
+            zeiten_global = interpoliere(gemessen_global, flach, language, audio_dauer)
+        except ValueError as exc:
+            # The text does not fit this audio in one pass (more text than
+            # the audio has time for, audio too short). The alignment in
+            # windows between the anchors can still place what was heard.
+            zeiten_global = None
+            neue_warnungen.append(
+                f"Ausrichtung am ganzen Lied nicht moeglich ({exc}); "
+                "abschnittsweise ausgerichtet, Timing pruefen."
+            )
+    else:
+        zeiten_global = None
     geprueft = select_anchors(anker, [silbengewicht(w, language) for w in flach], audio_dauer)
     verworfen = sum(a is not None and b is None for a, b in zip(anker, geprueft))
-    if verworfen:
+    if verworfen and zeiten_global is None:
         neue_warnungen.append(
             f"{verworfen} zeitlich unplausible Wortanker verworfen; betroffene Abschnitte werden neu ausgerichtet."
         )
-    zeiten = None
+    zeiten = zeiten_global
     anzahl_anker = sum(a is not None for a in geprueft)
     # Sparse ASR can bind a repeated phrase to the wrong verse even when its
     # timestamps are individually valid. Try the complete known text once,
     # within the same resource limits, before trusting these hard boundaries.
-    if (0 < anzahl_anker / len(flach) < MIN_ANCHOR_COVERAGE
+    if (zeiten is None and 0 < anzahl_anker / len(flach) < MIN_ANCHOR_COVERAGE
             and audio_dauer <= MAX_WINDOW_SECONDS and len(flach) <= MAX_WINDOW_WORDS):
         kandidat = interpoliere([None] * len(flach), flach, language, audio_dauer)
         versuch_warnungen: list[str] = []
@@ -553,6 +619,15 @@ def align(
             confidence=z.score,
             line_index=0,  # wird durch zeilen_zuordnen ersetzt
             quelle=z.quelle,
+            # Only where they are used: without the lever the words, and
+            # with them the cache entry, are exactly what they were. A list,
+            # not a tuple: the cache stores JSON, and a hit must return the
+            # same value as the run that wrote it.
+            zeichen_zeiten=(
+                list(z.zeichen)
+                if z.zeichen is not None and modellwahl.SILBEN == "ctc"
+                else None
+            ),
         )
         for z in zeiten
     ]
@@ -565,7 +640,7 @@ def align(
     atomic_write_bytes(
         ziel,
         json.dumps(
-            {"words": [w.__dict__ for w in woerter], "warnungen": neue_warnungen},
+            {"words": [_wort_fuer_cache(w) for w in woerter], "warnungen": neue_warnungen},
             ensure_ascii=False,
         ).encode("utf8"),
     )

@@ -22,7 +22,13 @@ from .align import (
 )
 from .cache import atomic_write_bytes, audio_fingerprint
 from .contract import baue_song_data
-from .notes import build_notes, export_bpm, NoteTimingError, STAGE_VERSION as NOTES_STAGE_VERSION
+from .notes import (
+    build_notes,
+    export_bpm,
+    NoteTimingError,
+    pruefe_schalter,
+    STAGE_VERSION as NOTES_STAGE_VERSION,
+)
 from .pitch import STAGE_VERSION as PITCH_STAGE_VERSION, track_pitch
 from .progress import emit_error, emit_progress
 from .errors import AudioDecodeError, ModelLoadFailed
@@ -104,11 +110,20 @@ def _stage_versions() -> dict[str, str]:
         "transcribe": TRANSCRIBE_STAGE_VERSION,
         "align": ALIGN_STAGE_VERSION,
         "pitch": PITCH_STAGE_VERSION,
+        "onset_korrektur_ms": str(modellwahl.ONSET_KORREKTUR_MS),
         "notes": NOTES_STAGE_VERSION,
         "separate_model": modellwahl.SEPARATOR,
         "asr_model": modellwahl.ASR,
         "aligner": modellwahl.ALIGNER,
         "pitch_model": modellwahl.PITCH,
+        # The recognition levers. Always present, also at their defaults: a
+        # result must say what it was made with, not only what was changed.
+        "silben": modellwahl.SILBEN,
+        "pitch_rueckfall": modellwahl.PITCH_RUECKFALL,
+        "notenende": modellwahl.NOTENENDE,
+        "onset": modellwahl.ONSET,
+        "align_modell": modellwahl.ALIGN_MODELL,
+        "melisma": modellwahl.MELISMA,
     }
 
 
@@ -217,6 +232,9 @@ def verarbeite_auftrag(auftrag: Auftrag) -> int:
         )
 
     try:
+        # Before the first model runs: a mistyped lever fails in a second,
+        # not after the separation.
+        pruefe_schalter()
         emit_progress("tempo", 0.0)
         bpm = auftrag.bpm if auftrag.bpm is not None else _erkenne_bpm(auftrag.audio)
         emit_progress("tempo", 1.0)
@@ -281,6 +299,12 @@ def verarbeite_auftrag(auftrag: Auftrag) -> int:
         musical_bpm = bpm
         bpm = export_bpm(musical_bpm)
         noten, umbrueche, gap, wort_zu_note = build_notes(woerter, verlauf, bpm, auftrag.language)
+        estimated_pitch = sum(n.pitch_status == "estimated" for n in noten)
+        if estimated_pitch:
+            warnungen.append(
+                f"{estimated_pitch} von {len(noten)} Noten mit geschätzter Tonhöhe "
+                "(schwache Messung): als normale Noten gespeichert und zur Prüfung markiert."
+            )
         missing_pitch = sum(n.pitch_status == "missing" for n in noten)
         if missing_pitch:
             warnungen.append(

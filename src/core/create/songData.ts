@@ -8,9 +8,23 @@ export type Note = {
   pitch: number;
   syllable: string;
   confidence?: number;
-  pitchStatus?: "measured" | "missing";
+  /**
+   * "missing": no pitch at all, written as an unscored freestyle note.
+   * "estimated": a pitch from weak evidence (USC_PITCH_RUECKFALL in the
+   * sidecar), written as a normal note but never trusted - see
+   * ESTIMATED_PITCH_MAX_CONFIDENCE.
+   */
+  pitchStatus?: "measured" | "estimated" | "missing";
   timingConfidence?: number;
 };
+
+/**
+ * An estimated pitch cannot be confident: whatever the file says, its
+ * confidence is capped here. Below UNSURE_BELOW (edit/syncHints.ts), so the
+ * correction editor always marks the note; the sidecar's own ceiling
+ * (GESCHAETZT_KONFIDENZ_MAX in notes.py) is the same value.
+ */
+export const ESTIMATED_PITCH_MAX_CONFIDENCE = 0.4;
 
 export type LineBreak = { afterNoteIndex: number; beat: number };
 
@@ -111,10 +125,19 @@ export const parseSongData = (input: unknown): SongData => {
       note.confidence = zahl(n.confidence, `notes[${i}].confidence`);
     }
     if (n.pitchStatus !== undefined) {
-      if (n.pitchStatus !== "measured" && n.pitchStatus !== "missing")
+      if (
+        n.pitchStatus !== "measured" &&
+        n.pitchStatus !== "estimated" &&
+        n.pitchStatus !== "missing"
+      )
         throw new Error(`songData: notes[${i}].pitchStatus is invalid`);
       note.pitchStatus = n.pitchStatus;
       if (n.pitchStatus === "missing") note.confidence = 0;
+      if (n.pitchStatus === "estimated")
+        note.confidence = Math.min(
+          note.confidence ?? 0,
+          ESTIMATED_PITCH_MAX_CONFIDENCE,
+        );
     }
     if (n.timingConfidence !== undefined) {
       const confidence = zahl(

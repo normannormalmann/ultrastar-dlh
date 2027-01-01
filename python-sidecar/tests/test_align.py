@@ -20,6 +20,13 @@ from ultrastar_pipeline.errors import ModelLoadFailed
 from ultrastar_pipeline.notes import AlignedWord
 
 
+@pytest.fixture(autouse=True)
+def _anker_aligner(monkeypatch):
+    """Most tests here are about the alignment in windows between anchors,
+    which is no longer the default; a test of the global aligner sets it."""
+    monkeypatch.setattr(modellwahl, "ALIGNER", "wav2vec2")
+
+
 def w(text, i=0):
     """AlignedWord mit Platzhalter-Zeiten; line_index absichtlich falsch (99),
     damit ein Test wirklich prueft, dass zeilen_zuordnen ihn ueberschreibt."""
@@ -591,3 +598,136 @@ def test_word_limit_bounds_ctc_even_for_short_audio(tmp_path, monkeypatch):
     result = align(Path("x.wav"), [" ".join(["la"] * 161)], "de", tmp_path, "dense", "cpu", [], [None] * 161)
     assert not calls and len(result) == 161
     assert all(w.quelle == "interpolated" for w in result)
+
+
+# --- Recognition levers: character times (USC_SILBEN) and USC_ALIGN_MODELL ---
+
+
+def _globaler_aufbau(monkeypatch, aufrufe: list) -> None:
+    """The global aligner with a stubbed measurement: one word per text
+    word, each with the start of its characters."""
+    monkeypatch.setitem(sys.modules, "ultrastar_pipeline.modelBackend", _vierpass_platzhalter([], []))
+    monkeypatch.setattr(modellwahl, "ALIGNER", align_modul.globalAlign.NAME)
+
+    def richte_global_aus(wortteile, modell, metadaten, audio, device):
+        aufrufe.append(wortteile)
+        return [
+            GemessenesWort(
+                1.0 + 2 * i, 2.0 + 2 * i, 0.5, "realign",
+                zeichen=tuple(1.0 + 2 * i + 0.1 * k for k in range(sum(len(t) for t in teile))),
+            )
+            for i, teile in enumerate(wortteile)
+        ]
+
+    monkeypatch.setattr(align_modul.globalAlign, "richte_global_aus", richte_global_aus)
+
+
+def test_character_times_reach_the_words_and_survive_the_cache(tmp_path, monkeypatch):
+    aufrufe: list = []
+    _globaler_aufbau(monkeypatch, aufrufe)
+    monkeypatch.setattr(modellwahl, "SILBEN", "ctc")
+    erste = align(Path("egal.wav"), ["Hallo du"], "de", tmp_path, "hashZ", "cpu", [], [None, None])
+    assert erste[0].zeichen_zeiten == pytest.approx([1.0, 1.1, 1.2, 1.3, 1.4])
+    assert erste[1].zeichen_zeiten == pytest.approx([3.0, 3.1])
+    assert isinstance(erste[0].zeichen_zeiten, list)
+
+    zweite = align(Path("egal.wav"), ["Hallo du"], "de", tmp_path, "hashZ", "cpu", [], [None, None])
+    assert len(aufrufe) == 1  # the second call was a cache hit
+    assert zweite == erste
+
+
+def test_a_text_the_global_aligner_cannot_place_falls_back_to_the_windows(tmp_path, monkeypatch):
+    _globaler_aufbau(monkeypatch, [])
+
+    def zu_viel_text(*_):
+        raise ValueError("Liedtext ist laenger, als das Audio Zeit dafuer hat")
+
+    monkeypatch.setattr(align_modul.globalAlign, "richte_global_aus", zu_viel_text)
+    warnungen: list[str] = []
+    woerter = align(Path("egal.wav"), ["Hallo du"], "de", tmp_path, "hashF", "cpu", warnungen, [None, None])
+    assert [w.text for w in woerter] == ["Hallo", "du"]
+    assert any("abschnittsweise ausgerichtet" in w for w in warnungen)
+
+
+def test_a_spelled_out_number_has_no_character_times(tmp_path, monkeypatch):
+    aufrufe: list = []
+    _globaler_aufbau(monkeypatch, aufrufe)
+    monkeypatch.setattr(modellwahl, "SILBEN", "ctc")
+    woerter = align(Path("egal.wav"), ["Hallo 20"], "de", tmp_path, "hashN", "cpu", [], [None, None])
+    assert aufrufe == [[["Hallo"], ["zwanzig"]]]
+    assert woerter[0].zeichen_zeiten is not None
+    assert woerter[1].zeichen_zeiten is None
+    assert woerter[1].quelle == "realign"
+
+
+def test_without_the_lever_words_and_cache_entry_are_what_they_were(tmp_path, monkeypatch):
+    """The default must not change by a byte: no character times on the
+    words, no new field in the cache file (an older sidecar reading the same
+    cache builds AlignedWord(**entry) and would trip over it), same key."""
+    aufrufe: list = []
+    _globaler_aufbau(monkeypatch, aufrufe)
+    woerter = align(Path("egal.wav"), ["Hallo du"], "de", tmp_path, "hashD", "cpu", [], [None, None])
+    assert all(wort.zeichen_zeiten is None for wort in woerter)
+    ziel = _cache_pfad(tmp_path, "hashD", ["Hallo du"], [None, None])
+    gespeichert = json.loads(ziel.read_text(encoding="utf8"))
+    assert [sorted(eintrag) for eintrag in gespeichert["words"]] == [
+        ["confidence", "end", "line_index", "quelle", "start", "text"]
+    ] * 2
+
+
+def test_the_syllable_lever_has_its_own_cache_entry_for_the_global_aligner(tmp_path, monkeypatch):
+    """A default entry has no character times. Reading it under USC_SILBEN=ctc
+    would silently measure the equal split under the lever's name."""
+    aufrufe: list = []
+    _globaler_aufbau(monkeypatch, aufrufe)
+    align(Path("egal.wav"), ["Hallo du"], "de", tmp_path, "hashS", "cpu", [], [None, None])
+    monkeypatch.setattr(modellwahl, "SILBEN", "ctc")
+    woerter = align(Path("egal.wav"), ["Hallo du"], "de", tmp_path, "hashS", "cpu", [], [None, None])
+    assert len(aufrufe) == 2
+    assert woerter[0].zeichen_zeiten is not None
+
+
+def test_the_syllable_lever_does_not_touch_the_anchor_aligners_cache(tmp_path, monkeypatch):
+    """The anchor aligner measures no characters: same result, same entry."""
+    lines, anker = ["eins"], [None]
+    atomic_write_bytes(
+        _cache_pfad(tmp_path, "hashA", lines, anker),
+        json.dumps({"words": [], "warnungen": []}).encode("utf8"),
+    )
+    monkeypatch.setattr(modellwahl, "SILBEN", "ctc")
+    assert align(Path("egal.wav"), lines, "de", tmp_path, "hashA", "cpu", [], anker) == []
+
+
+def test_another_align_model_invalidates_the_align_cache(tmp_path, monkeypatch):
+    lines, anker = ["eins"], [None]
+    atomic_write_bytes(
+        _cache_pfad(tmp_path, "hashM", lines, anker),
+        json.dumps({"words": [], "warnungen": []}).encode("utf8"),
+    )
+    geladen: list[dict] = []
+
+    def load_align_model(**k):
+        geladen.append(k)
+        raise ValueError('The chosen align_model "gibts-nicht" could not be found in huggingface')
+
+    platzhalter = types.ModuleType("ultrastar_pipeline.modelBackend")
+    platzhalter.load_align_model = load_align_model
+    monkeypatch.setitem(sys.modules, "ultrastar_pipeline.modelBackend", platzhalter)
+
+    assert align(Path("egal.wav"), lines, "de", tmp_path, "hashM", "cpu", [], anker) == []
+    monkeypatch.setattr(modellwahl, "ALIGN_MODELL", "gibts-nicht")
+    # An unknown name is a load failure that names it, not an unsupported language.
+    with pytest.raises(ModelLoadFailed, match="gibts-nicht"):
+        align(Path("egal.wav"), lines, "de", tmp_path, "hashM", "cpu", [], anker)
+    assert geladen == [{"language_code": "de", "device": "cpu", "model_name": "gibts-nicht"}]
+
+
+def test_an_old_cache_entry_without_character_times_still_loads(tmp_path):
+    lines, anker = ["eins"], [None]
+    alt = {"text": "eins", "start": 1.0, "end": 1.5, "confidence": 0.4, "line_index": 0, "quelle": "realign"}
+    atomic_write_bytes(
+        _cache_pfad(tmp_path, "hashO", lines, anker),
+        json.dumps({"words": [alt], "warnungen": []}).encode("utf8"),
+    )
+    (wort,) = align(Path("egal.wav"), lines, "de", tmp_path, "hashO", "cpu", [], anker)
+    assert wort.zeichen_zeiten is None and wort.start == 1.0

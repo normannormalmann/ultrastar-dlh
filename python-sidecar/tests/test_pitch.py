@@ -8,6 +8,9 @@ Unterschied" gelesen werden muessen.
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 from ultrastar_pipeline import modellwahl, pitch, separate
 from ultrastar_pipeline.cache import atomic_write_bytes, stage_path
@@ -240,3 +243,43 @@ def test_preload_checks_the_selected_pitch_backend(monkeypatch):
     monkeypatch.setitem(sys.modules, 'torchcrepe', SimpleNamespace(load=SimpleNamespace(model=lambda device,model: calls.append((device,model)))))
     pitch.preload_pitch('cuda')
     assert calls == ['swift', ('cuda','full')]
+
+
+def test_a_float32_rounding_overshoot_of_the_confidence_does_not_fail_the_song(tmp_path, monkeypatch):
+    """Regression, "Right Time To Thiel": SwiftF0 returned a confidence of
+    1.0000001192092896 (float32 1 + 2**-23) for the frame at 185.89596875 s,
+    and the range check turned that into "ungueltige Messwerte"."""
+    import numpy as np
+
+    overshoot = np.float32(1.0) + np.float32(2.0**-23)
+    assert float(overshoot) == 1.0000001192092896
+    result = SimpleNamespace(
+        timestamps=np.array([185.87996875, 185.89596875, 185.91196875]),
+        pitch_hz=np.array([329.1, 440 * 2 ** ((63.9470041076181 - 69) / 12), 329.2]),
+        voicing=np.array([True, True, True]),
+        confidence=np.array([0.99, overshoot, 0.98], dtype=np.float32),
+    )
+    monkeypatch.setattr(pitch.modelle, 'hole_swiftf0', lambda: SimpleNamespace(detect_from_file=lambda path: result))
+    monkeypatch.setattr(modellwahl, "PITCH", "swift-f0")
+    points = pitch.track_pitch(Path('fake.wav'), tmp_path, 'thiel')
+    assert [p.confidence for p in points][1] == 1.0
+    assert points[1].voiced and points[1].midi == pytest.approx(63.9470041076181)
+
+
+@pytest.mark.parametrize("wert", [1.01, -0.01, float("nan"), 1.0 + 1e-5])
+def test_a_confidence_outside_the_rounding_distance_is_still_invalid(tmp_path, monkeypatch, wert):
+    import numpy as np
+
+    result = SimpleNamespace(
+        timestamps=np.array([0.0]), pitch_hz=np.array([220.0]),
+        voicing=np.array([True]), confidence=np.array([wert]),
+    )
+    monkeypatch.setattr(pitch.modelle, 'hole_swiftf0', lambda: SimpleNamespace(detect_from_file=lambda path: result))
+    monkeypatch.setattr(modellwahl, "PITCH", "swift-f0")
+    with pytest.raises(ValueError, match="ungueltige Messwerte"):
+        pitch.track_pitch(Path('fake.wav'), tmp_path, 'x')
+
+
+def test_rounding_just_below_zero_is_zero():
+    assert pitch._wahrscheinlichkeit(-(2.0**-23)) == 0.0
+    assert pitch._wahrscheinlichkeit(0.42) == 0.42

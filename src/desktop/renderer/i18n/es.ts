@@ -1318,6 +1318,16 @@ export const es: Katalog = {
         ],
         tour: [],
       },
+      "1.11.0": {
+        points: [
+          "Crear canciones: la letra se alinea ahora con toda la canción de una vez. En una prueba con 137 canciones revisadas, el 63 % de las notas queda a menos de 100 ms, antes el 49 %; los errores graves son ya poco frecuentes.",
+          "Las notas terminan donde se detiene la voz, en lugar de alargarse hasta la palabra siguiente.",
+          "Crear una canción tarda aproximadamente la mitad.",
+          "Biblioteca: la valoración de USDB, las visitas, las notas doradas y el songcheck se pueden consultar, ordenar y filtrar.",
+          "Corregido: en algunas canciones la creación se interrumpía al medir el tono.",
+        ],
+        tour: [],
+      },
     },
   },
 };

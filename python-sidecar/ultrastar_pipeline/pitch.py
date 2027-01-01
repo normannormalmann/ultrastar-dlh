@@ -101,6 +101,24 @@ def _torchcrepe_punkte(
     ]
 
 
+# SwiftF0 computes its confidence in float32. A probability that should be
+# exactly 1 can come out one rounding step above it (measured: 1.0000001192...,
+# which is 1 + 2**-23, on two frames of one song) - a valid value that the
+# strict range check below would reject, failing the whole song. Only this
+# rounding distance is folded back; anything further out is still an error.
+FLOAT32_RUNDUNG = 4 * 2.0**-23
+
+
+def _wahrscheinlichkeit(wert: float) -> float:
+    """A float32 probability as a float in [0, 1]: rounding overshoot is
+    clamped, every other value (also NaN) passes through for the validator."""
+    if 1.0 < wert <= 1.0 + FLOAT32_RUNDUNG:
+        return 1.0
+    if -FLOAT32_RUNDUNG <= wert < 0.0:
+        return 0.0
+    return wert
+
+
 def _verlauf_swiftf0(vocals: Path) -> list[PitchPoint]:
     # SwiftF0 ist eine Klasse, keine Funktion, und PitchResult liefert die
     # Stimmhaftigkeit schon als Wahrheitswert pro Frame — ein zweiter Aufruf
@@ -108,7 +126,7 @@ def _verlauf_swiftf0(vocals: Path) -> list[PitchPoint]:
     ergebnis = modelle.hole_swiftf0().detect_from_file(str(vocals))
     return [
         PitchPoint(time=float(t), midi=_hz_zu_midi(float(f)), voiced=bool(v),
-                   confidence=float(c), source="swift-f0")
+                   confidence=_wahrscheinlichkeit(float(c)), source="swift-f0")
         for t, f, v, c in zip(
             ergebnis.timestamps, ergebnis.pitch_hz, ergebnis.voicing, ergebnis.confidence, strict=True
         )

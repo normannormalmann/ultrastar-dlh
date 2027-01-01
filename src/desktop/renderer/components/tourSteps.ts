@@ -42,6 +42,8 @@ const NEWS: Record<WhatsNewVersion, readonly Place[]> = {
   ],
   // A fix release: points only, no tour.
   "1.10.1": [],
+  // Points only: the recognition changed, not the screens.
+  "1.11.0": [],
 };
 
 const zip = (places: readonly Place[], texts: readonly TourStepText[]) =>

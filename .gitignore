@@ -56,6 +56,7 @@ playwright-report/
 scripts/reference-corpus.json
 scripts/*-corpus.json
 scripts/*-ergebnis.json
+scripts/*-ergebnis.txt
 .pipeline-cache/
 .eval-lyrics.txt
 .eval-song-data.json
