@@ -17,7 +17,10 @@
 // run (a forced Windows restart costs hours otherwise) continues where it
 // stopped: start the same command again. Delete a block's file to repeat it.
 //
-// The baseline runs with the current code and no overrides; `--env` values
+// The baseline runs with the current code and no overrides unless
+// `--basis-env NAME=value` gives it some (both sides then get them: the way
+// to measure a switch on top of another that is not the default yet). Such a
+// baseline needs a run name of its own. `--env` values
 // apply to the arm only. Both use the interpreter in PIPELINE_PYTHON (default:
 // the app's environment) with this checkout's python-sidecar on PYTHONPATH -
 // the copy installed in that environment is older than the checkout.
@@ -165,6 +168,7 @@ const main = async (): Promise<void> => {
   const armEnv = parseEnvPairs(values(argv, "--env"));
   if (Object.keys(armEnv).length === 0)
     throw new Error("An arm without --env is the baseline again.");
+  const basisEnv = parseEnvPairs(values(argv, "--basis-env"));
 
   const manifest = JSON.parse(await readFile(corpus, "utf8")) as {
     songs: unknown[];
@@ -207,8 +211,8 @@ const main = async (): Promise<void> => {
     if (name.startsWith("USC_")) delete baseEnv[name];
 
   for (const [name, env] of [
-    [basis, baseEnv],
-    [arm, { ...baseEnv, ...armEnv }],
+    [basis, { ...baseEnv, ...basisEnv }],
+    [arm, { ...baseEnv, ...basisEnv, ...armEnv }],
   ] as const) {
     for (const offset of offsets) {
       const out = blockFile(name, offset);
