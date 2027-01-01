@@ -32,6 +32,7 @@ import {
   appendDownloadedEntry,
   type DownloadedEntry,
   loadDownloadedEntries,
+  qualityOfSong,
 } from "../core/storage/downloaded.ts";
 import {
   appendFailedDownload,
@@ -352,6 +353,7 @@ export const App: FC = () => {
               dirName: result.dirName,
               songDir: result.songDir,
               downloadedAt: new Date().toISOString(),
+              ...qualityOfSong(song, new Date().toISOString()),
             }),
           );
           setDownloadedEntries(updated);

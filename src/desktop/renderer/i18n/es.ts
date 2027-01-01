@@ -171,6 +171,30 @@ export const es: Katalog = {
     sortArtist: "Intérprete A–Z",
     sortTitle: "Título A–Z",
     sortYear: "Año ascendente",
+    sortRating: "Mejor valoración",
+    sortViews: "Más visitas",
+    ratingAny: "Valoración: todas",
+    ratingMin: (stars: string) => `desde ★ ${stars}`,
+    colRating: "USDB",
+    songcheckMark: "Songcheck: revisada por el equipo de USDB",
+    goldenMark: "Con golden notes",
+    viewsTitle: (views: string) => `${views} visitas en USDB`,
+    qualityRefresh: "Actualizar datos de calidad de USDB",
+    qualityRefreshing: "Leyendo las listas de USDB…",
+    qualityHint:
+      "Datos de calidad de USDB: lee la valoración, las visitas, las golden notes y el songcheck de todas las canciones desde las listas de USDB (unos minutos).",
+    qualityLast: (date: string) => ` Última actualización: ${date}.`,
+    qualitySongcheckList: (done: string, total: string) =>
+      `Leyendo la lista de songcheck… (página ${done}/${total})`,
+    qualityRatingList: (done: string, total: string) =>
+      `Leyendo valoraciones… (página ${done}/${total})`,
+    qualitySaving: "Guardando los datos de calidad de USDB…",
+    qualityPaused: (minutes: number) =>
+      ` · USDB pide una pausa, se continúa en unos ${minutes} min`,
+    qualityResult: (updated: string, pages: string) =>
+      `Datos de calidad de USDB guardados para ${updated} canciones (${pages} páginas leídas)`,
+    qualitySongcheckOpen:
+      " · lista de songcheck incompleta: ninguna canción se marcó como «no revisada»",
     refreshLabel: "Actualizar lista",
     refreshTitle: "Actualizar lista (vuelve a comprobar lo que hay en disco)",
     refreshing: "Actualizando…",
@@ -1172,6 +1196,10 @@ export const es: Katalog = {
       genreEnrichRunning: "La búsqueda de géneros ya está en curso.",
       genreEnrichBusy:
         "No se pueden completar géneros mientras haya descargas, una importación o una reparación en curso.",
+      usdbQualityRunning:
+        "Los datos de calidad de USDB se están actualizando. Inténtalo de nuevo después.",
+      usdbQualityBusy:
+        "No se puede actualizar mientras haya descargas, una importación, la búsqueda de géneros o la carga de la biblioteca en curso.",
       lastfmKeyMissing:
         "Last.fm necesita una clave de API (Ajustes → Fuente de géneros).",
       envSetupRunning: "Ya hay una instalación en curso.",

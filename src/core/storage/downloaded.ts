@@ -21,10 +21,89 @@ export type DownloadedEntry = {
   bpm?: number;
   realBpm?: number;
   explicit?: boolean;
+  /** USDB rating, 0.5 to 5 in half stars; absent when unrated or unknown. */
+  rating?: number;
+  /** USDB view count. */
+  views?: number;
+  /** USDB lists the song with golden notes. */
+  goldenNotes?: boolean;
+  /** Checked by the USDB team; absent while unknown, which is not "no". */
+  songcheck?: boolean;
+  /** ISO time the USDB quality fields above were read. */
+  usdbQualityAt?: string;
 };
+
+/** The USDB quality fields of an entry. */
+export type UsdbQuality = Pick<
+  DownloadedEntry,
+  "rating" | "views" | "goldenNotes" | "songcheck" | "usdbQualityAt"
+>;
+
+const QUALITY_FIELDS = [
+  "rating",
+  "views",
+  "goldenNotes",
+  "songcheck",
+  "usdbQualityAt",
+] as const satisfies readonly (keyof UsdbQuality)[];
 
 const optionalString = (value: unknown): boolean =>
   value === undefined || typeof value === "string";
+
+const optionalBoolean = (value: unknown): boolean =>
+  value === undefined || typeof value === "boolean";
+
+export const isRating = (value: unknown): value is number =>
+  typeof value === "number" && value >= 0 && value <= 5;
+
+export const isViews = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && (value as number) >= 0;
+
+/**
+ * What a USDB list row says about a song's quality, as entry fields. Values
+ * that are not what USDB can deliver are left out (a queued song travelled
+ * through the renderer). `songcheck` is only ever true here: a row without
+ * the mark comes from a search that did not ask for it.
+ */
+export const qualityOfSong = (
+  song: {
+    rating?: unknown;
+    views?: unknown;
+    goldenNotes?: unknown;
+    songcheck?: unknown;
+  },
+  at: string,
+): UsdbQuality => {
+  const quality: UsdbQuality = {
+    ...(isRating(song.rating) ? { rating: song.rating } : {}),
+    ...(isViews(song.views) ? { views: song.views } : {}),
+    ...(typeof song.goldenNotes === "boolean"
+      ? { goldenNotes: song.goldenNotes }
+      : {}),
+    ...(song.songcheck === true ? { songcheck: true } : {}),
+  };
+  return Object.keys(quality).length > 0
+    ? { ...quality, usdbQualityAt: at }
+    : quality;
+};
+
+/**
+ * `next` with the USDB quality fields it lacks taken from `previous`, when
+ * both name the same USDB song: an entry written again (repair, another
+ * download of the song) keeps what is known. Returns `next` itself when
+ * there is nothing to take over.
+ */
+export const keepUsdbQuality = <E extends DownloadedEntry>(
+  next: E,
+  previous: DownloadedEntry | undefined,
+): E => {
+  if (!previous || previous.apiId !== next.apiId) return next;
+  const kept: Partial<Record<keyof UsdbQuality, unknown>> = {};
+  for (const field of QUALITY_FIELDS)
+    if (next[field] === undefined && previous[field] !== undefined)
+      kept[field] = previous[field];
+  return Object.keys(kept).length > 0 ? ({ ...next, ...kept } as E) : next;
+};
 
 const readEntriesFromDisk = async (
   path: string,
@@ -42,7 +121,12 @@ const readEntriesFromDisk = async (
           typeof e.title === "string" &&
           typeof e.dirName === "string" &&
           optionalString(e.rootId) &&
-          optionalString(e.relDir),
+          optionalString(e.relDir) &&
+          (e.rating === undefined || isRating(e.rating)) &&
+          (e.views === undefined || isViews(e.views)) &&
+          optionalBoolean(e.goldenNotes) &&
+          optionalBoolean(e.songcheck) &&
+          optionalString(e.usdbQualityAt),
       )
     )
       throw new Error("Invalid downloaded.json; refusing to overwrite it");
@@ -153,7 +237,8 @@ export const updateDownloadedEntries = (
 /**
  * Puts the entry first and drops the others of the same songDir. An entry
  * without a root (repair, terminal version) takes over the root fields of
- * the entry it replaces: same songDir, same place below the root.
+ * the entry it replaces: same songDir, same place below the root. The USDB
+ * quality fields of a replaced entry of the same song stay (keepUsdbQuality).
  */
 export const appendDownloadedEntry = (
   entry: DownloadedEntry,
@@ -162,9 +247,15 @@ export const appendDownloadedEntry = (
     const replaced = existing.find(
       (e) => e.songDir === entry.songDir && e.rootId !== undefined,
     );
-    const stored =
+    const placed =
       entry.rootId === undefined && replaced
         ? { ...entry, rootId: replaced.rootId, relDir: replaced.relDir }
         : entry;
+    const stored = keepUsdbQuality(
+      placed,
+      existing.find(
+        (e) => e.songDir === entry.songDir && e.apiId === entry.apiId,
+      ),
+    );
     return [stored, ...existing.filter((e) => e.songDir !== entry.songDir)];
   });

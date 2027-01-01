@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   buildFormBody,
+  markSongcheck,
   parseSongFromTable,
   parseSongsFromSearch,
 } from "./search.ts";
@@ -161,4 +162,25 @@ test("decodes each HTML entity only once without interpreting the decoded text a
     const song = parseSongFromTable(songRow(42, encoded!, "Title", "English"));
     expect(song?.artist).toBe(expected);
   }
+});
+
+test("reads USDB's own result count next to the page count", () => {
+  const page = parseSongsFromSearch(
+    "<br>There are 412 results on 21 pages<table></table>",
+  );
+  expect(page.totalSongs).toBe(412);
+  expect(parseSongsFromSearch("<table></table>").totalSongs).toBeUndefined();
+});
+
+test("marks the rows of a songcheck search, and only those", () => {
+  const page = {
+    totalPages: 1,
+    songs: [{ apiId: 1, artist: "A", title: "T", languages: ["english"] }],
+  };
+  expect(markSongcheck(page, { songcheck: true }).songs[0]?.songcheck).toBe(
+    true,
+  );
+  // Any other search says nothing about the songcheck: unknown, not false.
+  expect(markSongcheck(page, { golden: true })).toBe(page);
+  expect("songcheck" in (markSongcheck(page, {}).songs[0] ?? {})).toBe(false);
 });
