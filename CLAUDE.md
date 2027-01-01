@@ -21,6 +21,13 @@
 - Avoid calling `Effect.runPromise` on a sub-Effect from *inside* another `Effect.tryPromise`/`Effect.gen` — use `yield*` to compose Effects directly instead.
 - Exception, on purpose: the file-transaction modules in `core/` (trash, the USDB journal/apply, the USDB logs and stores, videoGapFix, song-file resolution) are plain `async` with coded errors (`core/codedError.ts`). Their crash-safety ordering (journal before the first change, revision checks, rollback) is easier to read and verify as straight-line code.
 
+## Recognition changes (python-sidecar)
+- A change to what the sidecar produces (alignment, pitch, notes) is measured before it becomes a default, never judged on single songs. New behaviour goes in as a switch in `modellwahl.py` (`USC_*`) first.
+- Corpus: songs from the local library that have a USDB songcheck (`scripts/buildSongcheckCorpus.ts`). A development set for trying things, a disjoint test set that is run once, for the final configuration only. Manifests and result files contain titles and local paths and stay untracked (`scripts/*-corpus.json`, `scripts/*-ergebnis.*`).
+- `bun run scripts/runArm.ts --arm <name> --env USC_X=value --corpus <manifest> --basis <name>` runs baseline and arm and writes the paired comparison. The decision rule is fixed by its arguments before the run: timing changes `--primaer m.anteilUnter100ms --schwelle 5 --nicht-schlechter singbar.singbarGesamt:1`, pitch and note changes `--primaer singbar.singbarGesamt --schwelle 3 --nicht-schlechter m.anteilUnter100ms:1`. `--basis-env` measures on top of a switch that is not the default yet.
+- The singable-time score uses the pitch tracker's own voicing: it cannot credit a note where the tracker heard no voice. Check such changes against the reference as well.
+- Release gate: before a tag that changes sidecar output, run the development set once against the previous release's defaults; the share of notes within 100 ms must not drop by more than 1 point. Reference (January 2027, 137 test songs): 63 % within 100 ms, 51 % singable time.
+
 ## Dependencies
 - Use Bun (`bun install`, `bun run <script>`, `bun test`) — see `.cursor/rules/use-bun-instead-of-node-vite-npm-pnpm.mdc`.
 - Pin dependency versions (caret ranges); don't use `"latest"` as a version specifier.

@@ -1308,6 +1308,16 @@ export const en: Katalog = {
         ],
         tour: [],
       },
+      "1.11.0": {
+        points: [
+          "Creating songs: the lyrics are now aligned to the whole song in one pass. In a test with 137 checked songs, 63 % of the notes are within 100 ms, up from 49 %; gross outliers have become rare.",
+          "Notes end where the voice stops instead of running on to the next word.",
+          "Creating a song takes about half as long.",
+          "Library: USDB rating, views, golden notes and songcheck can be fetched, sorted and filtered.",
+          "Fixed: for some songs, creation stopped during pitch detection.",
+        ],
+        tour: [],
+      },
     },
   },
 };

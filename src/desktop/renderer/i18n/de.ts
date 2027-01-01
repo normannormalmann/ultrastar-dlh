@@ -1352,6 +1352,16 @@ export const de = {
         ],
         tour: [],
       },
+      "1.11.0": {
+        points: [
+          "Songs erstellen: Der Text wird jetzt am ganzen Lied auf einmal ausgerichtet. Im Test mit 137 geprüften Songs sitzen 63 % der Noten auf weniger als 100 ms genau, vorher 49 %; grobe Ausreißer sind selten geworden.",
+          "Noten enden dort, wo die Stimme aufhört, statt bis zum nächsten Wort zu laufen.",
+          "Die Erstellung eines Songs dauert etwa halb so lang.",
+          "Bibliothek: USDB-Bewertung, Aufrufe, goldene Noten und Songcheck lassen sich abrufen, sortieren und filtern.",
+          "Behoben: Bei einzelnen Songs brach die Erstellung bei der Tonhöhenmessung ab.",
+        ],
+        tour: [],
+      },
     } satisfies Record<WhatsNewVersion, VersionNews>,
   },
 };
